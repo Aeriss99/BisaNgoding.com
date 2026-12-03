@@ -161,7 +161,47 @@ export type Card =
   | PraktikJavaCard
   | PraktikExcelCard
   | PraktikPythonCard
-  | CekGitHubCard;
+  | CekGitHubCard
+  | SkenarioCard
+  | PanduanLaptopCard;
+
+/** Satu pilihan di kartu skenario. Tepat satu pilihan per langkah bertanda `terbaik`. */
+export interface PilihanSkenario {
+  teks: string;
+  /** Apa yang terjadi kalau pilihan ini diambil (ditampilkan setelah dipilih). */
+  akibat: string;
+  terbaik?: boolean;
+}
+
+/**
+ * Kartu skenario kerja (kelas Kerja Jadi SE dan Microservices): situasi nyata, pengguna memilih tindakan
+ * dan melihat akibatnya. Langkah berikutnya terbuka setelah pilihan terbaik ditemukan.
+ */
+export interface SkenarioCard {
+  type: 'skenario';
+  judul: string;
+  /** Siapa pengguna di cerita ini, contoh "Kamu backend engineer yang sedang on-call". */
+  peran: string;
+  /** Kejadian awal. Boleh memakai `kode` dan **tebal**. */
+  situasi: string;
+  langkah: { pertanyaan: string; pilihan: PilihanSkenario[] }[];
+  /** Pelajaran dari skenario ini, tampil setelah langkah terakhir. */
+  penutup: string;
+}
+
+/**
+ * Panduan yang dikerjakan di laptop sendiri (misalnya Docker Compose sungguhan). Situs tidak memeriksa
+ * hasilnya; pengguna mencentang langkah yang sudah dicoba. Tidak menahan tombol Lanjut.
+ */
+export interface PanduanLaptopCard {
+  type: 'panduan_laptop';
+  judul: string;
+  pembuka: string;
+  /** Yang perlu disiapkan di laptop sebelum mulai. */
+  syarat: string[];
+  langkah: { teks: string; kode?: string; hasil?: string }[];
+  penutup: string;
+}
 
 /** Proyek Akhir sungguhan: memeriksa satu tahap di repo GitHub pengguna lewat API publik (src/lib/cekGithub.ts). */
 export interface CekGitHubCard {

@@ -1,0 +1,131 @@
+{
+  "id": "ms-pola-04",
+  "moduleId": "ms-pola",
+  "order": 4,
+  "title": "Event Sourcing",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Biasanya database menyimpan **keadaan terakhir**: saldo dompet digital Budi sekarang Rp150.000. Bagaimana saldo itu terbentuk, kapan isi ulang, kapan bayar, tidak tersimpan di tabel saldo, kecuali dicatat terpisah.\n\n**Event sourcing** membalik cara itu. Yang disimpan adalah **semua kejadian** secara berurutan, dan keadaan sekarang dihitung dari kejadian-kejadian itu:\n\n```text\nDompetDibuat        Budi\nSaldoDiisi          200.000\nPembayaranDilakukan  75.000\nSaldoDiisi           25.000\n```\n\nSaldo sekarang = 200.000 − 75.000 + 25.000 = **150.000**.\n\nKejadian yang sudah dicatat **tidak pernah diubah atau dihapus**. Kalau ada kesalahan, ditambahkan kejadian baru yang mengoreksinya."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan buku tabungan bank. Bank tidak hanya menulis \"saldo: 150.000\" lalu menghapus angka lama. Setiap setoran dan penarikan dicatat satu baris di bawah baris sebelumnya. Kalau teller salah input, ia tidak menghapus baris itu, tapi menambah baris koreksi.\n\nKarena semua baris tersimpan, kamu bisa tahu saldo di tanggal berapa pun, dan bisa melacak setiap rupiah. Event sourcing adalah buku tabungan untuk data aplikasi."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\nSetiap entitas, misalnya satu dompet, punya aliran event sendiri di **event store**. Untuk memproses perintah baru:\n\n1. **Muat** semua event dompet itu.\n2. **Hitung ulang** keadaannya dengan memutar event dari awal.\n3. **Periksa aturan bisnis**, misalnya saldo cukup untuk membayar.\n4. Kalau boleh, **tambahkan** event baru ke ujung aliran.\n\n```java\nDompet muat(String dompetId) {\n    var dompet = new Dompet(dompetId);\n    for (var e : eventStore.baca(dompetId)) {\n        dompet.terapkan(e);   // SaldoDiisi menambah, PembayaranDilakukan mengurangi\n    }\n    return dompet;\n}\n```\n\nEvent baru disimpan sekaligus dengan pemeriksaan versi: kalau ada proses lain yang menambah event ke dompet yang sama lebih dulu, penyimpanan ditolak dan perintah dicoba ulang. Ini mencegah dua pembayaran bersamaan sama-sama lolos.\n\nEvent store bisa berupa database khusus seperti **EventStoreDB**, atau tabel biasa di PostgreSQL dengan kolom aliran, versi, jenis event, dan isi."
+    },
+    {
+      "type": "theory",
+      "content": "### Kelebihan dan kerumitannya\n\n| Kelebihan | Kerumitan |\n|---|---|\n| **Jejak audit lengkap**: setiap perubahan tercatat, siapa dan kapan | Cara berpikir berbeda dari CRUD biasa |\n| **Perjalanan waktu**: keadaan di waktu mana pun bisa dihitung | Query seperti \"semua dompet dengan saldo di atas 1 juta\" butuh model baca terpisah (CQRS) |\n| Event bisa langsung diterbitkan ke service lain | Bentuk event lama harus tetap bisa dibaca bertahun-tahun |\n| Model baca baru bisa dibangun dari sejarah lengkap | Aliran panjang butuh **snapshot**, yaitu keadaan tersimpan setiap N event supaya tidak memutar ulang dari awal |\n\nKarena itu event sourcing **jarang dipakai untuk seluruh aplikasi**. Ia cocok untuk bagian yang sejarahnya bernilai tinggi: buku besar keuangan, dompet digital, alur persetujuan, atau sistem yang wajib diaudit."
+    },
+    {
+      "type": "theory",
+      "content": "### Tidak sama dengan arsitektur event-driven\n\nDua istilah ini sering tertukar:\n\n- **Arsitektur event-driven**: service saling berkabar lewat event (seperti `PesananDibuat` ke Kafka). Database masing-masing service tetap menyimpan keadaan terakhir.\n- **Event sourcing**: cara **satu service menyimpan datanya sendiri**, yaitu sebagai urutan event.\n\nSebuah sistem bisa event-driven tanpa event sourcing, dan itu yang paling umum. Kalau sebuah service memakai event sourcing, event internalnya juga tidak harus sama dengan event yang diterbitkan ke service lain. Event internal boleh sangat rinci, sedangkan event publik dipilih dan dijaga stabil untuk tim lain."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Memakai event sourcing di semua service**\n\nKerumitan bertambah besar tanpa manfaat untuk data yang sejarahnya tidak penting.\n\n**2. Mengubah atau menghapus event lama**\n\nKehilangan jaminan audit dan bisa merusak semua keadaan yang dihitung darinya. Koreksi dengan event baru.\n\n**3. Tanpa snapshot untuk aliran panjang**\n\nMemuat 100.000 event setiap kali memproses perintah sangat lambat.\n\n**4. Query langsung ke event store untuk tampilan**\n\nEvent store bagus untuk satu aliran, bukan untuk pencarian lintas entitas. Pakai model baca.\n\n**5. Menerbitkan event internal apa adanya ke service lain**\n\nSetiap perubahan detail internal merusak consumer. Terbitkan event publik yang stabil."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Saldo yang tidak bisa dijelaskan",
+      "peran": "Kamu di tim dompet digital yang menyimpan saldo sebagai satu angka di tabel.",
+      "situasi": "Seorang pengguna mengeluh saldonya berkurang Rp50.000 tanpa sebab. Tim audit bertanya: \"Apa saja yang terjadi pada saldo ini tiga bulan terakhir?\" Tabelmu hanya menyimpan angka saldo terakhir.",
+      "langkah": [
+        {
+          "pertanyaan": "Kenapa pertanyaan audit sulit dijawab?",
+          "pilihan": [
+            {
+              "teks": "Karena saldo disimpan sebagai keadaan terakhir; perubahan sebelumnya ditimpa",
+              "akibat": "Tepat. Tanpa catatan kejadian, sejarah saldo harus ditebak dari log yang tersebar.",
+              "terbaik": true
+            },
+            {
+              "teks": "Karena database terlalu kecil",
+              "akibat": "Ukuran database tidak berhubungan. Datanya memang tidak pernah disimpan."
+            },
+            {
+              "teks": "Karena pengguna salah ingat",
+              "akibat": "Bisa saja, tapi tanpa sejarah kamu tidak bisa membuktikannya."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Tim memutuskan memakai event sourcing. Untuk bagian mana?",
+          "pilihan": [
+            {
+              "teks": "Seluruh aplikasi, termasuk profil, banner promo, dan pengaturan notifikasi",
+              "akibat": "Kerumitan berlipat untuk data yang sejarahnya tidak penting."
+            },
+            {
+              "teks": "Buku besar dompet: setiap isi ulang, pembayaran, dan koreksi disimpan sebagai event",
+              "akibat": "Benar. Bagian yang wajib diaudit mendapat sejarah lengkap, bagian lain tetap sederhana.",
+              "terbaik": true
+            },
+            {
+              "teks": "Hanya halaman admin",
+              "akibat": "Masalah audit ada di data saldo, bukan di halaman admin."
+            }
+          ]
+        }
+      ],
+      "penutup": "Event sourcing menyimpan semua kejadian dan menghitung keadaan darinya. Cocok untuk bagian yang sejarahnya sangat penting, bukan untuk seluruh aplikasi."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Dalam event sourcing, keadaan sekarang didapat dengan...",
+          "options": [
+            "Memutar ulang semua event dari awal",
+            "Membaca satu kolom saldo",
+            "Bertanya ke pengguna",
+            "Menghapus event lama"
+          ],
+          "answer": 0,
+          "explanation": "Keadaan dihitung dari urutan event.",
+          "remedial": "- Event sourcing menyimpan semua kejadian, bukan hanya keadaan terakhir.\n- Keadaan sekarang dihitung dengan memutar ulang event; snapshot mempercepatnya.\n- Event tidak pernah diubah; koreksi dengan event baru.\n- Cocok untuk bagian yang sejarahnya bernilai tinggi seperti buku besar.\n- Event sourcing berbeda dengan arsitektur event-driven."
+        },
+        {
+          "question": "Event yang sudah tersimpan ternyata salah. Cara memperbaikinya...",
+          "options": [
+            "Mengubah isi event lama",
+            "Menghapus event lama",
+            "Menambah event baru yang mengoreksinya",
+            "Membiarkannya"
+          ],
+          "answer": 2,
+          "explanation": "Event tidak pernah diubah atau dihapus.",
+          "remedial": "- Event sourcing menyimpan semua kejadian, bukan hanya keadaan terakhir.\n- Keadaan sekarang dihitung dengan memutar ulang event; snapshot mempercepatnya.\n- Event tidak pernah diubah; koreksi dengan event baru.\n- Cocok untuk bagian yang sejarahnya bernilai tinggi seperti buku besar.\n- Event sourcing berbeda dengan arsitektur event-driven."
+        },
+        {
+          "question": "Snapshot di event sourcing dipakai untuk...",
+          "options": [
+            "Mempercepat pemuatan aliran event yang panjang",
+            "Menghapus event",
+            "Mengirim email",
+            "Mengganti event store"
+          ],
+          "answer": 0,
+          "explanation": "Tidak perlu memutar ulang dari awal setiap kali.",
+          "remedial": "- Event sourcing menyimpan semua kejadian, bukan hanya keadaan terakhir.\n- Keadaan sekarang dihitung dengan memutar ulang event; snapshot mempercepatnya.\n- Event tidak pernah diubah; koreksi dengan event baru.\n- Cocok untuk bagian yang sejarahnya bernilai tinggi seperti buku besar.\n- Event sourcing berbeda dengan arsitektur event-driven."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Event sourcing menyimpan semua kejadian, bukan hanya keadaan terakhir.",
+        "Keadaan sekarang dihitung dengan memutar ulang event; snapshot mempercepatnya.",
+        "Event tidak pernah diubah; koreksi dengan event baru.",
+        "Cocok untuk bagian yang sejarahnya bernilai tinggi seperti buku besar.",
+        "Event sourcing berbeda dengan arsitektur event-driven."
+      ]
+    }
+  ]
+}

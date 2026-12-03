@@ -10,6 +10,33 @@ const contentDir = path.join(__dirname, '../content');
 // Minimal validation based on schema requirements
 const CardSchema = z.union([
   z.object({
+    type: z.literal('skenario'),
+    judul: z.string().min(1),
+    peran: z.string().min(1),
+    situasi: z.string().min(1),
+    penutup: z.string().min(1),
+    langkah: z
+      .array(
+        z.object({
+          pertanyaan: z.string().min(1),
+          pilihan: z
+            .array(z.object({ teks: z.string().min(1), akibat: z.string().min(1), terbaik: z.boolean().optional() }).strict())
+            .min(2)
+            .refine((p) => p.filter((x) => x.terbaik).length === 1, 'tepat satu pilihan terbaik'),
+        }).strict()
+      )
+      .min(1)
+      .max(3),
+  }).strict(),
+  z.object({
+    type: z.literal('panduan_laptop'),
+    judul: z.string().min(1),
+    pembuka: z.string().min(1),
+    syarat: z.array(z.string().min(1)).min(1),
+    langkah: z.array(z.object({ teks: z.string().min(1), kode: z.string().optional(), hasil: z.string().optional() }).strict()).min(2),
+    penutup: z.string().min(1),
+  }).strict(),
+  z.object({
     type: z.literal('theory'),
     content: z.string(),
     image: z.object({ src: z.string(), alt: z.string() }).optional(),

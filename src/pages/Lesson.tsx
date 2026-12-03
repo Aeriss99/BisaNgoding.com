@@ -40,6 +40,7 @@ import { HtmlCssPreviewCardComponent } from '../components/cards/HtmlCssPreviewC
 import { PratinjauTailwind } from '../lib/tailwindPreview';
 import { CekGitHubCardComponent } from '../components/cards/CekGitHubCard';
 import { PraktikTerminalCardComponent } from '../components/cards/PraktikTerminalCard';
+import { SkenarioCardComponent, PanduanLaptopCardComponent } from '../components/cards/SkenarioCard';
 import { PraktikGitHubCardComponent } from '../components/cards/PraktikGitHubCard';
 import { PraktikJavaCardComponent } from '../components/cards/PraktikJavaCard';
 import { PraktikExcelCardComponent } from '../components/cards/PraktikExcelCard';
@@ -469,6 +470,12 @@ export default function LessonPage() {
       case 'cek_github':
         return <CekGitHubCardComponent card={c} onSuccess={handleChallengeSuccess} />;
 
+      case 'skenario':
+        return <SkenarioCardComponent card={c} onSuccess={handleChallengeSuccess} />;
+
+      case 'panduan_laptop':
+        return <PanduanLaptopCardComponent card={c} />;
+
       case 'praktik_github':
         return (
           <PraktikGitHubCardComponent card={c} onSuccess={handleChallengeSuccess} />
@@ -639,6 +646,7 @@ export default function LessonPage() {
     card.type === 'praktik_java' ||
     card.type === 'praktik_excel' ||
     card.type === 'praktik_python' ||
+    card.type === 'skenario' ||
     card.type === 'cek_github';
 
   // Multiple choice shows its own 'next' button when correct, but code challenge / fill blank can use the footer one if passed

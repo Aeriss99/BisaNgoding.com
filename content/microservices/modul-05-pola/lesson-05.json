@@ -1,0 +1,131 @@
+{
+  "id": "ms-pola-05",
+  "moduleId": "ms-pola",
+  "order": 5,
+  "title": "API dan Event yang Terus Berkembang",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di monolith, mengganti nama field cukup dengan mengubah semua tempat yang memakainya dalam satu commit. Di microservices, pemakai API dan event-mu ada di **repo tim lain**, dirilis di **waktu berbeda**. Kamu tidak bisa mengubah semuanya sekaligus.\n\nEvent bahkan lebih sulit: event yang sudah tersimpan di Kafka berminggu-minggu, atau di event store bertahun-tahun, tetap akan dibaca dengan bentuk lamanya.\n\nMateri terakhir ini membahas cara mengubah API dan event **tanpa merusak** service lain: perubahan yang kompatibel, versi, dan pemeriksaan otomatis."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan kamu mengganti nomor HP. Kamu tidak langsung membuang nomor lama hari itu juga. Kamu memakai dua nomor beberapa bulan, mengabari semua kontak, memasang pesan \"nomor baru saya...\", dan baru mematikan nomor lama setelah yakin semua orang sudah pindah.\n\nMengubah API dan event juga begitu: tambah yang baru, biarkan yang lama tetap jalan, kabari pemakainya, baru hapus yang lama setelah semua pindah."
+    },
+    {
+      "type": "theory",
+      "content": "### Perubahan yang aman dan yang berbahaya\n\n| Aman (kompatibel) | Berbahaya (merusak) |\n|---|---|\n| Menambah field opsional baru | Menghapus field |\n| Menambah endpoint baru | Mengganti nama field |\n| Menambah nilai enum baru, kalau consumer siap menerima nilai tak dikenal | Mengubah tipe field, misalnya angka menjadi teks |\n| Melonggarkan validasi masukan | Mengetatkan validasi masukan, menjadikan field wajib |\n\nAgar penambahan benar-benar aman, consumer harus menjadi **tolerant reader**: membaca field yang ia butuhkan dan **mengabaikan field yang tidak dikenal**.\n\nDi Spring Boot dengan Jackson, mengabaikan field tak dikenal sudah menjadi perilaku bawaan. Kalau ada yang mengaktifkan `FAIL_ON_UNKNOWN_PROPERTIES`, setiap penambahan field di service lain akan merusak consumer itu."
+    },
+    {
+      "type": "theory",
+      "content": "### Langkah mengubah yang merusak\n\nUntuk perubahan yang memang merusak, misalnya mengganti `harga` menjadi `hargaJual`, pakai pola **expand dan contract**:\n\n1. **Expand**: tambahkan `hargaJual`, tetap kirim `harga`.\n2. **Migrasi**: kabari tim pemakai, tandai `harga` sebagai *deprecated* di dokumentasi, dan pantau siapa yang masih membacanya.\n3. **Contract**: setelah semua pindah, hapus `harga`.\n\nKalau perubahannya terlalu besar, buat **versi baru**: `/v2/produk` untuk API, atau topik baru seperti `pesanan-dibuat.v2` untuk event. Versi lama tetap berjalan sampai semua pemakai pindah, lalu dimatikan dengan tanggal yang diumumkan.\n\nContract test dari materi pengujian adalah cara memastikan tidak ada pemakai yang masih membutuhkan bentuk lama."
+    },
+    {
+      "type": "theory",
+      "content": "### Schema registry untuk event\n\nUntuk event di Kafka, banyak perusahaan memakai **schema registry**, misalnya Confluent Schema Registry atau Apicurio. Bentuk event ditulis sebagai skema (Avro, Protobuf, atau JSON Schema) dan didaftarkan.\n\nSetiap kali producer mendaftarkan versi skema baru, registry memeriksa **aturan kompatibilitas** yang dipilih:\n\n| Mode | Artinya |\n|---|---|\n| `BACKWARD` | Consumer dengan skema baru tetap bisa membaca event lama |\n| `FORWARD` | Consumer dengan skema lama tetap bisa membaca event baru |\n| `FULL` | Keduanya sekaligus |\n\nKalau perubahan melanggar aturan, misalnya menghapus field wajib, pendaftaran skema ditolak, dan producer tidak bisa menerbitkan event dengan bentuk itu. Kesalahan ketahuan saat build atau deploy, bukan setelah consumer rusak di produksi."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengganti nama field langsung**\n\nSemua consumer yang membaca nama lama langsung rusak.\n\n**2. Consumer menolak field tak dikenal**\n\nSetiap penambahan kecil di producer merusak consumer. Jadilah tolerant reader.\n\n**3. Menghapus versi lama tanpa tahu siapa yang masih memakai**\n\nPantau pemakaian dan umumkan tanggal penghentian.\n\n**4. Membuat versi baru untuk setiap perubahan kecil**\n\nPuluhan versi yang harus dirawat bersamaan. Pakai versi baru hanya untuk perubahan yang benar-benar merusak.\n\n**5. Lupa bahwa event lama tetap tersimpan**\n\nConsumer baru yang membaca dari awal topik akan bertemu event bentuk lama. Kode harus tetap bisa membacanya."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Mengganti nama field di event",
+      "peran": "Kamu di tim pesanan. Event `PesananDibuat` dibaca oleh lima service lain.",
+      "situasi": "Field `total` di event ingin kamu ganti menjadi `totalBayar` karena sekarang ada `totalSebelumDiskon` juga.",
+      "langkah": [
+        {
+          "pertanyaan": "Bagaimana caranya?",
+          "pilihan": [
+            {
+              "teks": "Ganti langsung dan umumkan di channel engineering",
+              "akibat": "Dua service yang belum sempat membaca pengumuman rusak begitu event baru terbit."
+            },
+            {
+              "teks": "Buat topik baru untuk setiap perubahan field",
+              "akibat": "Topik baru memang pilihan untuk perubahan besar, tapi untuk satu field ini terlalu berat."
+            },
+            {
+              "teks": "Expand dan contract: kirim `totalBayar` di samping `total`, minta consumer pindah, hapus `total` setelah semuanya pindah",
+              "akibat": "Tepat. Tidak ada consumer yang rusak, dan setiap tim pindah sesuai jadwalnya.",
+              "terbaik": true
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Salah satu consumer gagal membaca event begitu field `totalSebelumDiskon` ditambahkan. Kenapa?",
+          "pilihan": [
+            {
+              "teks": "Consumer itu menolak field yang tidak dikenal, misalnya karena FAIL_ON_UNKNOWN_PROPERTIES diaktifkan",
+              "akibat": "Benar. Consumer harus menjadi tolerant reader yang mengabaikan field baru.",
+              "terbaik": true
+            },
+            {
+              "teks": "Kafka tidak mendukung field baru",
+              "akibat": "Kafka tidak peduli isi event. Masalahnya di cara consumer membacanya."
+            },
+            {
+              "teks": "Field baru harus diberi nama huruf besar",
+              "akibat": "Penamaan tidak menyebabkan kegagalan ini."
+            }
+          ]
+        }
+      ],
+      "penutup": "Tambah dulu, pindahkan pemakai, baru hapus. Consumer harus mengabaikan field yang tidak dikenal, dan schema registry menolak perubahan yang merusak."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Perubahan mana yang aman untuk API yang dipakai tim lain?",
+          "options": [
+            "Menghapus field",
+            "Mengganti nama field",
+            "Menambah field opsional baru",
+            "Mengubah tipe field"
+          ],
+          "answer": 2,
+          "explanation": "Consumer yang toleran mengabaikan field baru.",
+          "remedial": "- Pemakai API dan event ada di tim lain dengan jadwal rilis berbeda.\n- Menambah field opsional aman; menghapus, mengganti nama, dan mengubah tipe merusak.\n- Consumer harus tolerant reader yang mengabaikan field tak dikenal.\n- Expand dan contract, atau versi baru untuk perubahan besar.\n- Schema registry memeriksa kompatibilitas skema event."
+        },
+        {
+          "question": "Urutan pola expand dan contract adalah...",
+          "options": [
+            "Hapus dulu, lalu tambah",
+            "Tambah yang baru, pindahkan pemakai, lalu hapus yang lama",
+            "Ganti langsung",
+            "Buat versi baru untuk setiap perubahan"
+          ],
+          "answer": 1,
+          "explanation": "Pemakai pindah tanpa ada yang rusak.",
+          "remedial": "- Pemakai API dan event ada di tim lain dengan jadwal rilis berbeda.\n- Menambah field opsional aman; menghapus, mengganti nama, dan mengubah tipe merusak.\n- Consumer harus tolerant reader yang mengabaikan field tak dikenal.\n- Expand dan contract, atau versi baru untuk perubahan besar.\n- Schema registry memeriksa kompatibilitas skema event."
+        },
+        {
+          "question": "Schema registry dengan aturan kompatibilitas berguna untuk...",
+          "options": [
+            "Menolak perubahan skema event yang merusak sebelum diterbitkan",
+            "Mempercepat Kafka",
+            "Menghapus event lama",
+            "Mengirim email"
+          ],
+          "answer": 0,
+          "explanation": "Kesalahan ketahuan sebelum consumer rusak.",
+          "remedial": "- Pemakai API dan event ada di tim lain dengan jadwal rilis berbeda.\n- Menambah field opsional aman; menghapus, mengganti nama, dan mengubah tipe merusak.\n- Consumer harus tolerant reader yang mengabaikan field tak dikenal.\n- Expand dan contract, atau versi baru untuk perubahan besar.\n- Schema registry memeriksa kompatibilitas skema event."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Pemakai API dan event ada di tim lain dengan jadwal rilis berbeda.",
+        "Menambah field opsional aman; menghapus, mengganti nama, dan mengubah tipe merusak.",
+        "Consumer harus tolerant reader yang mengabaikan field tak dikenal.",
+        "Expand dan contract, atau versi baru untuk perubahan besar.",
+        "Schema registry memeriksa kompatibilitas skema event."
+      ]
+    }
+  ]
+}

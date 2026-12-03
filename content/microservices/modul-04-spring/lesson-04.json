@@ -1,0 +1,131 @@
+{
+  "id": "ms-spring-04",
+  "moduleId": "ms-spring",
+  "order": 4,
+  "title": "Konfigurasi, Health Check, dan Siap Dideploy",
+  "estimatedMinutes": 11,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Service yang sama berjalan di banyak tempat: laptop engineer, CI, staging, dan produksi. Alamat database, alamat Kafka, dan kata sandinya berbeda di setiap tempat, tapi **kodenya harus sama persis**.\n\nSelain itu, Docker Compose dan Kubernetes perlu cara bertanya ke service: \"Kamu sudah siap menerima permintaan? Kamu masih sehat?\" Spring Boot menyediakan jawabannya lewat **Actuator**.\n\nMateri ini membahas tiga hal yang membuat service siap dideploy: konfigurasi per lingkungan, health check, dan berhenti dengan rapi."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan satu resep kue yang dipakai di tiga cabang toko. Resepnya sama, tapi oven di setiap cabang berbeda suhu. Resep yang baik menulis \"panggang sampai matang, cek dengan tusuk gigi\", bukan angka mati untuk satu oven saja.\n\nKode service adalah resep yang sama. Konfigurasi adalah pengaturan oven di setiap cabang. Health check adalah tusuk gigi: cara memeriksa apakah kuenya sudah siap disajikan."
+    },
+    {
+      "type": "theory",
+      "content": "### Konfigurasi per lingkungan\n\nSpring Boot membaca konfigurasi dari beberapa sumber, dan sumber yang lebih spesifik menimpa yang umum:\n\n1. `application.yml` di dalam aplikasi: nilai bawaan.\n2. `application-dev.yml` atau `application-prod.yml`: aktif kalau **profil** itu dipilih, misalnya dengan `SPRING_PROFILES_ACTIVE=prod`.\n3. **Variabel lingkungan**: `KATALOG_URL` otomatis menimpa `katalog.url`.\n\nDi Kubernetes, variabel lingkungan biasanya datang dari **ConfigMap** (pengaturan biasa) dan **Secret** (kata sandi).\n\nUntuk konfigurasi milik aplikasi sendiri, kelompokkan dengan `@ConfigurationProperties`:\n\n```java\n@ConfigurationProperties(prefix = \"pesanan\")\nrecord PesananProperties(int maksItem, Duration batasBayar) {}\n```\n\n```yaml\npesanan:\n  maks-item: 50\n  batas-bayar: 30m\n```\n\nSatu class memuat semua pengaturan pesanan, dan nilainya divalidasi saat aplikasi mulai, bukan saat dipakai pertama kali."
+    },
+    {
+      "type": "theory",
+      "content": "### Health check dengan Actuator\n\nTambahkan dependency `spring-boot-starter-actuator`, lalu atur:\n\n```yaml\nmanagement:\n  endpoints:\n    web:\n      exposure:\n        include: health,info,prometheus\n  endpoint:\n    health:\n      probes:\n        enabled: true\n```\n\nEndpoint yang tersedia:\n\n| Endpoint | Pertanyaannya |\n|---|---|\n| `/actuator/health/liveness` | Apakah proses masih hidup? Kalau tidak, Kubernetes me-restart. |\n| `/actuator/health/readiness` | Apakah siap menerima permintaan? Kalau tidak, tidak diberi lalu lintas. |\n| `/actuator/prometheus` | Metrik untuk Prometheus dan Grafana. |\n\nEndpoint `prometheus` membutuhkan dependency `micrometer-registry-prometheus`.\n\nDi Kubernetes, kedua probe dipasang di Deployment. Di Docker Compose, `healthcheck` bisa memanggil `/actuator/health/readiness`.\n\nReadiness sebaiknya **tidak** ikut gagal hanya karena service lain sedang down. Kalau semua service saling bergantung di readiness, satu gangguan bisa membuat semuanya keluar dari rotasi bersamaan."
+    },
+    {
+      "type": "theory",
+      "content": "### Berhenti dengan rapi\n\nSaat rilis, Kubernetes mematikan Pod lama. Kalau Pod mati mendadak, permintaan yang sedang diproses ikut gagal. Aktifkan **graceful shutdown**:\n\n```yaml\nserver:\n  shutdown: graceful\nspring:\n  lifecycle:\n    timeout-per-shutdown-phase: 20s\n```\n\nSaat diminta berhenti, Spring Boot berhenti menerima permintaan baru, menyelesaikan yang sedang berjalan (paling lama 20 detik), baru mati.\n\nSatu kebiasaan penting lainnya: log ditulis ke **standar output** (layar konsol), bukan file di dalam container. Docker dan Kubernetes mengumpulkan output itu ke sistem log terpusat. Kalau perlu format JSON untuk sistem log, Spring Boot 3.4 ke atas mendukungnya lewat `logging.structured.format.console`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Alamat dan kata sandi produksi ditulis di kode**\n\nKode harus sama di semua lingkungan. Bedakan lewat profil dan variabel lingkungan.\n\n**2. Membuka semua endpoint Actuator ke publik**\n\nEndpoint seperti `env` bisa membocorkan konfigurasi. Buka seperlunya, dan jangan lewat gateway publik.\n\n**3. Readiness bergantung pada semua service lain**\n\nSatu service down bisa membuat semua service keluar dari rotasi bersamaan.\n\n**4. Tanpa graceful shutdown**\n\nSetiap rilis menggagalkan sebagian permintaan yang sedang berjalan.\n\n**5. Log ke file di dalam container**\n\nFile hilang saat container dihapus, dan tidak terkumpul di sistem log."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Setiap rilis ada pesanan gagal",
+      "peran": "Kamu di tim pesanan. Service-mu dideploy ke Kubernetes dengan rolling update.",
+      "situasi": "Setiap kali rilis, sekitar 30 pesanan gagal dengan error koneksi terputus, tepat saat Pod lama dimatikan.",
+      "langkah": [
+        {
+          "pertanyaan": "Apa penyebab yang paling mungkin?",
+          "pilihan": [
+            {
+              "teks": "Database terlalu kecil",
+              "akibat": "Masalahnya hanya muncul saat rilis, bukan saat beban tinggi."
+            },
+            {
+              "teks": "Pengguna menekan tombol terlalu cepat",
+              "akibat": "Polanya terlalu tepat dengan waktu rilis untuk disebabkan pengguna."
+            },
+            {
+              "teks": "Pod lama dimatikan mendadak saat masih memproses permintaan",
+              "akibat": "Tepat. Tanpa graceful shutdown, permintaan yang sedang berjalan ikut terputus.",
+              "terbaik": true
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Apa perbaikannya?",
+          "pilihan": [
+            {
+              "teks": "Aktifkan `server.shutdown: graceful` dengan batas waktu, dan pastikan readiness probe terpasang",
+              "akibat": "Benar. Pod lama berhenti menerima permintaan baru, menyelesaikan yang berjalan, baru mati.",
+              "terbaik": true
+            },
+            {
+              "teks": "Rilis hanya tengah malam",
+              "akibat": "Pesanan tengah malam tetap ada, hanya lebih sedikit. Masalahnya tidak hilang."
+            },
+            {
+              "teks": "Matikan rolling update dan rilis sekaligus",
+              "akibat": "Semua Pod mati bersamaan. Lebih banyak pesanan yang gagal."
+            }
+          ]
+        }
+      ],
+      "penutup": "Service yang siap dideploy punya konfigurasi per lingkungan, health check yang tepat, dan berhenti dengan rapi."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Variabel lingkungan KATALOG_URL di Spring Boot akan...",
+          "options": [
+            "Diabaikan",
+            "Menimpa nilai katalog.url di application.yml",
+            "Menghapus application.yml",
+            "Membuat error"
+          ],
+          "answer": 1,
+          "explanation": "Sumber yang lebih spesifik menimpa nilai bawaan.",
+          "remedial": "- Kode sama di semua lingkungan; bedanya lewat profil, ConfigMap, Secret, dan variabel lingkungan.\n- @ConfigurationProperties mengelompokkan dan memvalidasi pengaturan.\n- Actuator menyediakan liveness, readiness, dan metrik.\n- Readiness jangan bergantung pada semua service lain.\n- Aktifkan graceful shutdown; log ke standar output."
+        },
+        {
+          "question": "Readiness probe menjawab pertanyaan...",
+          "options": [
+            "Apakah siap menerima permintaan",
+            "Berapa memori yang dipakai",
+            "Siapa yang menulis kodenya",
+            "Kapan rilis berikutnya"
+          ],
+          "answer": 0,
+          "explanation": "Pod yang belum siap tidak diberi lalu lintas.",
+          "remedial": "- Kode sama di semua lingkungan; bedanya lewat profil, ConfigMap, Secret, dan variabel lingkungan.\n- @ConfigurationProperties mengelompokkan dan memvalidasi pengaturan.\n- Actuator menyediakan liveness, readiness, dan metrik.\n- Readiness jangan bergantung pada semua service lain.\n- Aktifkan graceful shutdown; log ke standar output."
+        },
+        {
+          "question": "Graceful shutdown membuat service saat dimatikan...",
+          "options": [
+            "Langsung mati",
+            "Berhenti menerima permintaan baru dan menyelesaikan yang sedang berjalan",
+            "Restart terus",
+            "Menghapus database"
+          ],
+          "answer": 1,
+          "explanation": "Permintaan yang sedang berjalan tidak ikut gagal.",
+          "remedial": "- Kode sama di semua lingkungan; bedanya lewat profil, ConfigMap, Secret, dan variabel lingkungan.\n- @ConfigurationProperties mengelompokkan dan memvalidasi pengaturan.\n- Actuator menyediakan liveness, readiness, dan metrik.\n- Readiness jangan bergantung pada semua service lain.\n- Aktifkan graceful shutdown; log ke standar output."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Kode sama di semua lingkungan; bedanya lewat profil, ConfigMap, Secret, dan variabel lingkungan.",
+        "@ConfigurationProperties mengelompokkan dan memvalidasi pengaturan.",
+        "Actuator menyediakan liveness, readiness, dan metrik.",
+        "Readiness jangan bergantung pada semua service lain.",
+        "Aktifkan graceful shutdown; log ke standar output."
+      ]
+    }
+  ]
+}

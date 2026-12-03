@@ -26,6 +26,8 @@ const LABEL_KARTU: Record<Card['type'], string> = {
   praktik_excel: 'PRAKTIK DI EXCEL',
   praktik_python: 'PRAKTIK DI KONSOL PYTHON',
   cek_github: 'PERIKSA DI GITHUB',
+  skenario: 'SKENARIO KERJA',
+  panduan_laptop: 'COBA DI LAPTOP',
 };
 
 export function labelKartu(type: Card['type']): string {

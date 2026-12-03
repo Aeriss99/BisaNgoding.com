@@ -1,0 +1,131 @@
+{
+  "id": "ms-pola-02",
+  "moduleId": "ms-pola",
+  "order": 2,
+  "title": "Idempotency Key dan Deduplikasi",
+  "estimatedMinutes": 11,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di jaringan, permintaan bisa terkirim tapi jawabannya hilang. Aplikasi HP menekan Bayar, server memproses pembayaran, tapi sinyal pengguna putus sebelum jawaban sampai. Aplikasi mencoba lagi. Kalau server memproses ulang, **pembeli ditagih dua kali**.\n\nDi materi sebelumnya kita membuat consumer Kafka idempoten. Materi ini membahas hal yang sama untuk **API**: bagaimana membuat permintaan yang diulang tetap hanya berdampak sekali.\n\nBeberapa operasi HTTP sudah idempoten secara alami: `GET`, `PUT`, dan `DELETE`. `POST`, seperti membuat pembayaran, tidak. Untuk itu dipakai **idempotency key**."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan kamu mengirim uang lewat teller bank dan diberi slip bernomor. Kamu ragu apakah kirimannya sudah diproses, lalu datang lagi dengan slip yang sama. Teller melihat nomornya: \"Slip ini sudah diproses tadi, ini buktinya.\" Uangmu tidak terkirim dua kali.\n\nIdempotency key adalah nomor slip itu. Klien membuatnya sekali untuk satu niat, dan memakai nomor yang sama setiap kali mencoba ulang."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerja idempotency key\n\n1. Klien membuat ID unik (misalnya UUID) untuk satu niat pembayaran, lalu mengirimnya di header:\n\n```text\nPOST /pembayaran\nIdempotency-Key: 6f1c2a7e-3b8d-4e5f-9a10-2c4d6e8f0a1b\n```\n\n2. Server memeriksa tabel `idempotensi`. Kalau kunci itu **belum ada**, server memproses dan menyimpan kunci beserta jawabannya.\n3. Kalau kunci itu **sudah ada**, server tidak memproses lagi, tapi mengembalikan **jawaban yang sama** dengan yang pertama.\n\n```java\n@Transactional\npublic HasilBayar bayar(String kunci, PermintaanBayar req) {\n    var lama = idempotensiRepo.findById(kunci);\n    if (lama.isPresent()) {\n        return lama.get().hasil();\n    }\n    var hasil = prosesPembayaran(req);\n    idempotensiRepo.save(new Idempotensi(kunci, hasil));\n    return hasil;\n}\n```\n\nPayment gateway besar seperti Stripe dan banyak payment gateway lokal mendukung pola ini di API mereka."
+    },
+    {
+      "type": "theory",
+      "content": "### Detail yang sering terlewat\n\n- **Kunci unik di database**: kolom kunci diberi constraint unik. Kalau dua permintaan dengan kunci sama datang hampir bersamaan, salah satunya gagal disimpan, sehingga tidak ada dua pemrosesan.\n- **Permintaan yang masih diproses**: kalau permintaan kedua datang saat yang pertama belum selesai, server bisa menjawab `409 Conflict` dan meminta klien mencoba lagi sebentar.\n- **Isi berbeda dengan kunci sama**: kalau kunci sama tapi jumlah uangnya berbeda, itu kesalahan klien. Tolak dengan `422`.\n- **Masa berlaku**: kunci tidak perlu disimpan selamanya. Simpan misalnya 24 jam, lalu hapus.\n\nUntuk consumer event, prinsipnya sama: tabel `event_tercatat` dengan ID event sebagai kunci unik, diperiksa dan diisi dalam transaksi yang sama dengan perubahan datanya."
+    },
+    {
+      "type": "theory",
+      "content": "### Idempoten secara alami\n\nCara lain yang sering lebih sederhana: rancang operasinya supaya diulang pun hasilnya sama.\n\n| Tidak idempoten | Idempoten |\n|---|---|\n| `stok = stok - 1` setiap event diterima | `UPDATE stok SET dipesan = true WHERE pesanan_id = 'P-9'` |\n| `tambahPoin(100)` | `catatPoin(pesananId, 100)` dengan pesananId unik |\n| `kirimEmail()` setiap event | Kirim hanya kalau status email pesanan itu belum \"terkirim\" |\n\nKalau operasi dirancang sebagai \"**jadikan keadaannya X**\" alih-alih \"**tambahkan Y**\", mengulangnya tidak merusak apa pun.\n\nKombinasi ketiganya, yaitu idempotency key di API, deduplikasi di consumer, dan operasi yang idempoten secara alami, membuat sistem tahan terhadap pengiriman ulang yang memang pasti terjadi."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Klien membuat kunci baru di setiap percobaan ulang**\n\nServer menganggapnya permintaan berbeda. Kunci dibuat sekali per niat, lalu dipakai ulang.\n\n**2. Memeriksa kunci tanpa constraint unik**\n\nDua permintaan bersamaan sama-sama lolos pemeriksaan dan diproses dua kali.\n\n**3. Menyimpan kunci di luar transaksi pemrosesan**\n\nKalau pemrosesan gagal setelah kunci disimpan, percobaan berikutnya ditolak padahal belum pernah berhasil.\n\n**4. Mengembalikan error untuk kunci yang sudah ada**\n\nKlien bingung apakah pembayarannya berhasil. Kembalikan jawaban yang sama dengan yang pertama.\n\n**5. Menganggap POST otomatis aman diulang**\n\nPOST tidak idempoten secara alami. Operasi uang dan stok wajib dilindungi."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Tertagih dua kali",
+      "peran": "Kamu di tim pembayaran.",
+      "situasi": "Seorang pembeli ditagih dua kali untuk satu pesanan. Log menunjukkan aplikasi HP mengirim `POST /pembayaran` dua kali dengan selang 8 detik, karena jawaban pertama tidak sampai akibat sinyal putus.",
+      "langkah": [
+        {
+          "pertanyaan": "Perbaikan yang tepat di sisi server?",
+          "pilihan": [
+            {
+              "teks": "Menolak semua pembayaran kedua dari pengguna yang sama dalam 1 menit",
+              "akibat": "Pembeli yang memang membayar dua pesanan berbeda ikut ditolak."
+            },
+            {
+              "teks": "Mematikan fitur percobaan ulang di aplikasi HP",
+              "akibat": "Pembeli yang sinyalnya putus tidak tahu apakah pembayarannya berhasil."
+            },
+            {
+              "teks": "Mendukung header Idempotency-Key: kunci yang sama mengembalikan hasil pertama tanpa memproses ulang",
+              "akibat": "Tepat. Percobaan ulang aman, dan pembayaran berbeda tetap bisa diproses.",
+              "terbaik": true
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Bagaimana aplikasi HP membuat kuncinya?",
+          "pilihan": [
+            {
+              "teks": "Buat UUID sekali saat pembeli menekan Bayar, simpan, dan pakai lagi untuk setiap percobaan ulang pesanan itu",
+              "akibat": "Benar. Satu niat bayar, satu kunci.",
+              "terbaik": true
+            },
+            {
+              "teks": "Buat UUID baru setiap kali mengirim",
+              "akibat": "Setiap percobaan ulang punya kunci berbeda. Server tetap memproses dua kali."
+            },
+            {
+              "teks": "Pakai ID pengguna sebagai kunci",
+              "akibat": "Semua pembayaran pengguna itu dianggap sama, sehingga pesanan kedua tidak pernah bisa dibayar."
+            }
+          ]
+        }
+      ],
+      "penutup": "Idempotency key membuat permintaan yang diulang hanya berdampak sekali. Kunci dibuat sekali per niat dan dijaga constraint unik di database."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Metode HTTP mana yang tidak idempoten secara alami?",
+          "options": [
+            "GET",
+            "PUT",
+            "DELETE",
+            "POST"
+          ],
+          "answer": 3,
+          "explanation": "POST membuat sesuatu yang baru setiap kali dipanggil.",
+          "remedial": "- Jaringan bisa menghilangkan jawaban, sehingga klien mencoba ulang.\n- POST tidak idempoten secara alami; operasi uang dan stok perlu idempotency key.\n- Kunci dibuat sekali per niat, disimpan dengan hasilnya, dan dijaga constraint unik.\n- Kunci yang sama mengembalikan hasil pertama.\n- Rancang operasi sebagai \"jadikan keadaannya X\" supaya aman diulang."
+        },
+        {
+          "question": "Server menerima idempotency key yang sudah pernah diproses. Sebaiknya...",
+          "options": [
+            "Memproses lagi",
+            "Mengembalikan jawaban yang sama dengan permintaan pertama",
+            "Mengembalikan error 500",
+            "Menghapus kuncinya"
+          ],
+          "answer": 1,
+          "explanation": "Klien mendapat kepastian tanpa pemrosesan ganda.",
+          "remedial": "- Jaringan bisa menghilangkan jawaban, sehingga klien mencoba ulang.\n- POST tidak idempoten secara alami; operasi uang dan stok perlu idempotency key.\n- Kunci dibuat sekali per niat, disimpan dengan hasilnya, dan dijaga constraint unik.\n- Kunci yang sama mengembalikan hasil pertama.\n- Rancang operasi sebagai \"jadikan keadaannya X\" supaya aman diulang."
+        },
+        {
+          "question": "Kenapa kolom kunci perlu constraint unik?",
+          "options": [
+            "Supaya dua permintaan bersamaan tidak sama-sama diproses",
+            "Supaya query lebih lambat",
+            "Karena aturan HTTP",
+            "Supaya kunci bisa diubah"
+          ],
+          "answer": 0,
+          "explanation": "Pemeriksaan biasa bisa sama-sama lolos jika datang bersamaan.",
+          "remedial": "- Jaringan bisa menghilangkan jawaban, sehingga klien mencoba ulang.\n- POST tidak idempoten secara alami; operasi uang dan stok perlu idempotency key.\n- Kunci dibuat sekali per niat, disimpan dengan hasilnya, dan dijaga constraint unik.\n- Kunci yang sama mengembalikan hasil pertama.\n- Rancang operasi sebagai \"jadikan keadaannya X\" supaya aman diulang."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Jaringan bisa menghilangkan jawaban, sehingga klien mencoba ulang.",
+        "POST tidak idempoten secara alami; operasi uang dan stok perlu idempotency key.",
+        "Kunci dibuat sekali per niat, disimpan dengan hasilnya, dan dijaga constraint unik.",
+        "Kunci yang sama mengembalikan hasil pertama.",
+        "Rancang operasi sebagai \"jadikan keadaannya X\" supaya aman diulang."
+      ]
+    }
+  ]
+}

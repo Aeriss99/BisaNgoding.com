@@ -1,0 +1,131 @@
+{
+  "id": "ms-pola-01",
+  "moduleId": "ms-pola",
+  "order": 1,
+  "title": "Pola Outbox",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di materi Kafka ada pertanyaan yang belum terjawab. Service pesanan melakukan dua hal: **menyimpan pesanan ke database**, lalu **mengirim event ke Kafka**. Bagaimana kalau salah satunya gagal?\n\n- Pesanan tersimpan, tapi Kafka sedang gangguan. Event tidak terkirim. Email, poin, dan gudang tidak pernah tahu ada pesanan.\n- Event terkirim, tapi penyimpanan pesanan gagal dan dibatalkan. Gudang menyiapkan barang untuk pesanan yang tidak ada.\n\nKeduanya tidak bisa dibungkus satu transaksi, karena database dan Kafka adalah dua sistem berbeda. Masalah ini disebut **dual write**, dan solusi yang paling umum adalah **pola outbox**."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan petugas kantor pos yang menerima paket. Ia tidak langsung berlari ke truk setiap kali ada paket. Ia mencatat paket di buku besar **dan** menaruhnya di rak keluar, dalam satu gerakan. Setiap sepuluh menit, petugas lain mengambil semua paket di rak keluar, memasukkannya ke truk, lalu mencoret catatannya.\n\nKalau truk terlambat, paket tetap aman di rak keluar. Tidak ada paket yang tercatat tapi hilang. Tabel outbox adalah rak keluar itu."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerja outbox\n\n1. Saat membuat pesanan, service menyimpan **dua baris dalam satu transaksi database**: baris di tabel `pesanan`, dan baris event di tabel `outbox`.\n2. Proses terpisah (*relay*) membaca tabel `outbox` dan mengirim isinya ke Kafka.\n3. Setelah terkirim, baris outbox ditandai terkirim atau dihapus.\n\n```java\n@Transactional\npublic Pesanan buat(PesananBaru input) {\n    var pesanan = pesananRepo.save(Pesanan.dari(input));\n    outboxRepo.save(new OutboxEvent(\n            \"pesanan-dibuat\",\n            pesanan.getId(),\n            json(new PesananDibuat(pesanan.getId(), pesanan.getPenggunaId(), pesanan.getTotal()))));\n    return pesanan;\n}\n```\n\nKarena keduanya satu transaksi, hasilnya hanya dua kemungkinan: **pesanan dan event sama-sama tersimpan**, atau **sama-sama batal**. Tidak ada lagi keadaan setengah jadi."
+    },
+    {
+      "type": "theory",
+      "content": "### Dua cara menjalankan relay\n\n| Cara | Bagaimana | Kelebihan dan kekurangan |\n|---|---|---|\n| **Polling** | Job berkala membaca `SELECT ... FROM outbox WHERE terkirim = false`, mengirim ke Kafka, lalu menandai terkirim | Sederhana, cukup dengan Spring `@Scheduled`. Ada jeda sesuai interval dan beban query berkala |\n| **Change Data Capture (CDC)** | Alat seperti **Debezium** membaca log perubahan database dan meneruskan baris outbox baru ke Kafka | Hampir seketika dan tidak membebani query. Butuh infrastruktur tambahan |\n\nUntuk tim yang baru mulai, polling setiap satu sampai lima detik sering sudah cukup.\n\nPerhatikan: relay bisa mengirim event, lalu mati sebelum sempat menandainya terkirim. Setelah hidup lagi, event itu dikirim ulang. Jadi outbox menjamin event **terkirim minimal sekali**, dan consumer tetap harus **idempoten**."
+    },
+    {
+      "type": "theory",
+      "content": "### Merawat tabel outbox\n\nBeberapa kebiasaan agar outbox tetap sehat:\n\n- **Urutan**: ambil event berdasarkan urutan waktu dibuat, dan kirim dengan key yang sama untuk entitas yang sama, supaya urutan per pesanan terjaga.\n- **Bersihkan**: hapus atau arsipkan baris yang sudah terkirim secara berkala, supaya tabel tidak membengkak.\n- **Pantau**: buat metrik jumlah baris outbox yang belum terkirim dan umurnya. Kalau angkanya terus naik, relay atau Kafka sedang bermasalah.\n- **Beberapa salinan relay**: kalau service punya beberapa salinan, pastikan satu baris tidak diambil dua relay sekaligus, misalnya dengan `SELECT ... FOR UPDATE SKIP LOCKED` di PostgreSQL.\n\nPola yang sama juga dipakai di **saga** dari modul Komunikasi: setiap langkah saga menyimpan perubahan dan event berikutnya dalam satu transaksi lokal."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengirim ke Kafka di dalam transaksi database**\n\nKalau transaksi dibatalkan setelah `send`, event sudah terlanjur keluar untuk data yang tidak ada.\n\n**2. Mengirim ke Kafka setelah commit tanpa outbox**\n\nKalau aplikasi mati tepat setelah commit, event hilang selamanya.\n\n**3. Mengira outbox menjamin tepat sekali**\n\nOutbox menjamin minimal sekali. Consumer tetap harus idempoten.\n\n**4. Tabel outbox tidak pernah dibersihkan**\n\nJutaan baris lama memperlambat query relay.\n\n**5. Tidak memantau antrean outbox**\n\nEvent yang tertahan berjam-jam baru ketahuan saat pengguna mengeluh."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Pesanan tanpa email",
+      "peran": "Kamu di tim pesanan. Service-mu menyimpan pesanan, lalu mengirim event ke Kafka setelah commit.",
+      "situasi": "Kafka sempat gangguan 3 menit tadi pagi. Hari ini 140 pembeli melapor pesanannya tercatat tapi tidak ada email konfirmasi, dan gudang tidak menyiapkan barangnya.",
+      "langkah": [
+        {
+          "pertanyaan": "Apa yang terjadi pada 140 pesanan itu?",
+          "pilihan": [
+            {
+              "teks": "Pesanan tersimpan, tapi event-nya gagal terkirim dan tidak pernah dicoba lagi",
+              "akibat": "Tepat. Ini masalah dual write: dua sistem, tanpa jaminan keduanya berhasil bersama.",
+              "terbaik": true
+            },
+            {
+              "teks": "Service email rusak",
+              "akibat": "Gudang juga tidak menerima apa pun. Masalahnya di sisi pengiriman event."
+            },
+            {
+              "teks": "Pembeli salah memasukkan email",
+              "akibat": "140 pembeli sekaligus pada jam yang sama terlalu kebetulan."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Perbaikan arsitektur yang tepat?",
+          "pilihan": [
+            {
+              "teks": "Retry kirim ke Kafka 3 kali di dalam kode",
+              "akibat": "Kalau aplikasi mati di tengah retry atau gangguan lebih lama, event tetap hilang."
+            },
+            {
+              "teks": "Simpan event ke tabel outbox dalam transaksi yang sama, lalu relay mengirimnya ke Kafka",
+              "akibat": "Benar. Kalau Kafka gangguan, event menunggu di outbox dan terkirim setelah Kafka pulih.",
+              "terbaik": true
+            },
+            {
+              "teks": "Pindahkan semua service ke satu database",
+              "akibat": "Itu menghapus manfaat database per service, dan tidak semua sistem bisa disatukan."
+            }
+          ]
+        }
+      ],
+      "penutup": "Menyimpan ke database dan mengirim ke broker tidak bisa dalam satu transaksi. Outbox menyimpan event bersama datanya, lalu relay mengirimnya minimal sekali."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Masalah dual write terjadi ketika...",
+          "options": [
+            "Data harus ditulis ke dua sistem berbeda tanpa satu transaksi bersama",
+            "Dua engineer menulis kode yang sama",
+            "Satu tabel punya dua kolom",
+            "Ada dua salinan service"
+          ],
+          "answer": 0,
+          "explanation": "Database dan Kafka tidak bisa di-commit bersama.",
+          "remedial": "- Dual write: database dan broker tidak bisa di-commit dalam satu transaksi.\n- Outbox menyimpan event di tabel yang sama transaksinya dengan data.\n- Relay mengirim event lewat polling atau CDC seperti Debezium.\n- Outbox menjamin minimal sekali; consumer tetap idempoten.\n- Bersihkan dan pantau tabel outbox."
+        },
+        {
+          "question": "Dalam pola outbox, event disimpan...",
+          "options": [
+            "Di Kafka saja",
+            "Di tabel outbox dalam transaksi yang sama dengan datanya",
+            "Di file log",
+            "Di memori aplikasi"
+          ],
+          "answer": 1,
+          "explanation": "Data dan event tersimpan atau batal bersama.",
+          "remedial": "- Dual write: database dan broker tidak bisa di-commit dalam satu transaksi.\n- Outbox menyimpan event di tabel yang sama transaksinya dengan data.\n- Relay mengirim event lewat polling atau CDC seperti Debezium.\n- Outbox menjamin minimal sekali; consumer tetap idempoten.\n- Bersihkan dan pantau tabel outbox."
+        },
+        {
+          "question": "Kenapa consumer tetap harus idempoten walaupun memakai outbox?",
+          "options": [
+            "Relay bisa mengirim event yang sama lebih dari sekali",
+            "Outbox menghapus event",
+            "Kafka tidak menyimpan event",
+            "Karena aturan Spring"
+          ],
+          "answer": 0,
+          "explanation": "Outbox menjamin minimal sekali, bukan tepat sekali.",
+          "remedial": "- Dual write: database dan broker tidak bisa di-commit dalam satu transaksi.\n- Outbox menyimpan event di tabel yang sama transaksinya dengan data.\n- Relay mengirim event lewat polling atau CDC seperti Debezium.\n- Outbox menjamin minimal sekali; consumer tetap idempoten.\n- Bersihkan dan pantau tabel outbox."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Dual write: database dan broker tidak bisa di-commit dalam satu transaksi.",
+        "Outbox menyimpan event di tabel yang sama transaksinya dengan data.",
+        "Relay mengirim event lewat polling atau CDC seperti Debezium.",
+        "Outbox menjamin minimal sekali; consumer tetap idempoten.",
+        "Bersihkan dan pantau tabel outbox."
+      ]
+    }
+  ]
+}
