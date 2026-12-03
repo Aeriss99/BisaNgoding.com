@@ -1,7 +1,34 @@
-import { useMemo, useRef, useEffect } from 'react';
+import { useMemo, useRef, useEffect, useState } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
 import { ekstensiBahasa } from '../../lib/editorBahasa';
+import { lipatMenjorok } from '../../lib/editorLipat';
+
+const temaGeser = EditorView.theme({
+  '.cm-scroller': {
+    overflowX: 'auto',
+    backgroundImage: 'linear-gradient(to left, #fff 40%, rgba(255,255,255,0)), radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,.22), rgba(0,0,0,0))',
+    backgroundPosition: 'right center, right center',
+    backgroundRepeat: 'no-repeat',
+    backgroundSize: '28px 100%, 12px 100%',
+    backgroundAttachment: 'local, scroll',
+  },
+});
+
+/** true di layar HP (lebar < 640px), ikut berubah kalau layar diputar. */
+function useLayarSempit(): boolean {
+  const kueri = '(max-width: 639px)';
+  const cek = () => typeof window !== 'undefined' && !!window.matchMedia?.(kueri).matches;
+  const [sempit, setSempit] = useState(cek);
+  useEffect(() => {
+    const mq = window.matchMedia?.(kueri);
+    if (!mq?.addEventListener) return;
+    const ubah = () => setSempit(mq.matches);
+    mq.addEventListener('change', ubah);
+    return () => mq.removeEventListener('change', ubah);
+  }, []);
+  return sempit;
+}
 
 /** One editor configuration for playgrounds and challenges in every supported language. */
 export function CodeEditor({ value, onChange, language, resetKey = 0 }: {
@@ -11,10 +38,13 @@ export function CodeEditor({ value, onChange, language, resetKey = 0 }: {
   resetKey?: number;
 }) {
   const view = useRef<EditorView | null>(null);
+  const sempit = useLayarSempit();
   const extensions = useMemo(() => [
     ...ekstensiBahasa(language),
-    EditorView.lineWrapping,
-    EditorView.theme({ '&': { fontSize: '14px', lineHeight: '1.6', fontVariantLigatures: 'none' } }),
+    // Layar HP: kode tidak dilipat supaya bentuknya utuh seperti di IDE; baris panjang digeser ke samping.
+    // Bayangan di tepi kanan muncul selama masih ada kode yang tersembunyi di kanan.
+    ...(sempit ? [temaGeser] : [EditorView.lineWrapping, lipatMenjorok]),
+    EditorView.theme({ '&': { fontSize: sempit ? '13px' : '14px', lineHeight: '1.6', fontVariantLigatures: 'none' } }),
     EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     EditorView.domEventHandlers({
       beforeinput(e, view) {
@@ -30,7 +60,7 @@ export function CodeEditor({ value, onChange, language, resetKey = 0 }: {
         return false;
       }
     }),
-  ], [language]);
+  ], [language, sempit]);
   useEffect(() => {
     if (view.current) {
       view.current.scrollDOM.scrollLeft = 0;
