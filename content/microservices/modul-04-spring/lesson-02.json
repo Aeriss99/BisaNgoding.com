@@ -1,0 +1,131 @@
+{
+  "id": "ms-spring-02",
+  "moduleId": "ms-spring",
+  "order": 2,
+  "title": "Memanggil Service Lain dengan RestClient",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Service pesanan perlu tahu harga dan stok produk dari service katalog sebelum membuat pesanan. Ini contoh **komunikasi sinkron**: pesanan memanggil API katalog dan menunggu jawabannya.\n\nSpring Boot 3.2 ke atas menyediakan **`RestClient`**, cara modern dan ringkas untuk memanggil API lain. Sebelumnya orang memakai `RestTemplate` (masih bisa dipakai) atau `WebClient` (untuk gaya reaktif).\n\nMateri Resilience sudah membahas bahwa service lain pasti suatu saat lambat atau gagal. Di sini kita melihat cara menerapkannya di kode: **timeout**, penanganan status error, dan circuit breaker."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan kasir yang harus menelepon gudang untuk menanyakan stok sebelum menerima pesanan. Kasir yang baik tidak menunggu di telepon selamanya. Ia menunggu paling lama sepuluh detik, lalu bilang ke pembeli, \"Maaf, stok belum bisa dicek, coba sebentar lagi.\" Kalau gudang menjawab \"barang itu tidak ada\", kasir menyampaikannya dengan jelas, bukan panik.\n\n`RestClient` adalah telepon kasir itu. Timeout adalah batas sepuluh detik. Penanganan status error adalah cara kasir menyampaikan jawaban gudang dengan benar."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat RestClient dengan timeout\n\nBuat satu `RestClient` sebagai bean, dengan alamat katalog dari konfigurasi dan timeout yang jelas:\n\n```java\n@Configuration\nclass KlienKonfigurasi {\n    @Bean\n    RestClient katalogClient(@Value(\"${katalog.url}\") String url) {\n        var factory = new SimpleClientHttpRequestFactory();\n        factory.setConnectTimeout(Duration.ofSeconds(1));\n        factory.setReadTimeout(Duration.ofSeconds(2));\n        return RestClient.builder()\n                .baseUrl(url)\n                .requestFactory(factory)\n                .build();\n    }\n}\n```\n\n```yaml\nkatalog:\n  url: http://katalog:8080\n```\n\n- **Connect timeout**: batas waktu membuka koneksi.\n- **Read timeout**: batas waktu menunggu jawaban.\n\nTanpa timeout, satu service katalog yang macet bisa membuat semua thread pesanan menunggu, lalu pesanan ikut macet. Alamat `http://katalog:8080` memakai **nama service**, sesuai service discovery di Docker Compose atau Kubernetes."
+    },
+    {
+      "type": "theory",
+      "content": "### Memanggil dan menangani error\n\n```java\n@Component\nclass KatalogKlien {\n    private final RestClient client;\n\n    KatalogKlien(RestClient katalogClient) {\n        this.client = katalogClient;\n    }\n\n    ProdukInfo ambil(long produkId) {\n        return client.get()\n                .uri(\"/produk/{id}\", produkId)\n                .retrieve()\n                .onStatus(status -> status.value() == 404, (req, res) -> {\n                    throw new ProdukTidakAda(produkId);\n                })\n                .body(ProdukInfo.class);\n    }\n}\n\nrecord ProdukInfo(long id, long harga, int stok) {}\n```\n\n- `ProdukInfo` adalah **salinan bentuk data milik pesanan**, hanya berisi field yang dibutuhkan pesanan. Pesanan tidak memakai class dari kode katalog.\n- Status **404** diubah menjadi exception yang bermakna bagi pesanan, misalnya dijawab ke pengguna \"produk tidak tersedia\".\n- Status 5xx dan timeout akan dilempar sebagai exception oleh `RestClient`, lalu ditangani lapisan resilience."
+    },
+    {
+      "type": "theory",
+      "content": "### Menambah circuit breaker\n\nDengan **Resilience4j** (dibahas di kelas Java Resilience4j), method pemanggil bisa dibungkus circuit breaker dan fallback:\n\n```java\n@CircuitBreaker(name = \"katalog\", fallbackMethod = \"katalogTidakTersedia\")\nProdukInfo ambil(long produkId) { /* seperti di atas */ }\n\nProdukInfo katalogTidakTersedia(long produkId, Throwable e) {\n    throw new LayananSementaraTidakTersedia(\"katalog\");\n}\n```\n\n```yaml\nresilience4j:\n  circuitbreaker:\n    instances:\n      katalog:\n        sliding-window-size: 20\n        failure-rate-threshold: 50\n        wait-duration-in-open-state: 30s\n```\n\nPerhatikan fallback-nya: untuk harga dan stok, **tidak ada nilai cadangan yang aman**. Menebak harga atau menganggap stok ada bisa merugikan. Fallback yang jujur adalah menolak pesanan sementara dengan pesan yang jelas (\"coba beberapa saat lagi\"), dan circuit breaker menjaga service katalog tidak dibanjiri saat sedang pulih."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Tanpa timeout**\n\nBawaan beberapa klien HTTP adalah menunggu sangat lama. Satu service lambat menular ke semua pemanggilnya.\n\n**2. Memakai class milik service lain**\n\nMengimpor `ProdukDto` dari kode katalog membuat kedua service terikat. Buat salinan bentuk data sendiri.\n\n**3. Membuat RestClient baru di setiap panggilan**\n\nPengaturan dan koneksi terbuang setiap kali. Buat sekali sebagai bean.\n\n**4. Fallback yang menebak data penting**\n\nHarga, saldo, dan stok tidak boleh ditebak. Lebih baik menolak dengan jujur.\n\n**5. Retry untuk semua error**\n\nError 404 atau 400 tidak akan berubah kalau diulang. Retry hanya untuk kegagalan sementara seperti timeout atau 503."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Katalog lambat, pesanan ikut macet",
+      "peran": "Kamu di tim pesanan. Service-mu memanggil katalog dengan RestClient tanpa pengaturan timeout.",
+      "situasi": "Katalog sedang lambat karena query berat, menjawab setelah 40 detik. Dalam lima menit, semua thread service pesanan habis dan pesanan untuk produk mana pun gagal.",
+      "langkah": [
+        {
+          "pertanyaan": "Apa perbaikan pertama di service pesanan?",
+          "pilihan": [
+            {
+              "teks": "Tambah jumlah thread server menjadi 10 kali lipat",
+              "akibat": "Thread tambahan ikut habis menunggu katalog. Masalah hanya tertunda."
+            },
+            {
+              "teks": "Pasang connect timeout dan read timeout yang singkat di RestClient",
+              "akibat": "Tepat. Panggilan ke katalog yang lambat berhenti setelah 2 detik, dan thread pesanan tidak lagi habis.",
+              "terbaik": true
+            },
+            {
+              "teks": "Panggil katalog dua kali bersamaan supaya salah satunya cepat",
+              "akibat": "Beban katalog yang sedang lambat justru berlipat."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Katalog gagal terus selama 10 menit. Apa fallback yang tepat untuk harga produk?",
+          "pilihan": [
+            {
+              "teks": "Memakai harga Rp0 supaya pesanan tetap bisa dibuat",
+              "akibat": "Perusahaan rugi besar, dan pesanan harus dibatalkan manual satu per satu."
+            },
+            {
+              "teks": "Memakai harga terakhir yang pernah dilihat seminggu lalu",
+              "akibat": "Harga bisa sudah berubah. Pembeli dan perusahaan sama-sama bisa dirugikan."
+            },
+            {
+              "teks": "Menolak pesanan sementara dengan pesan \"coba beberapa saat lagi\", sambil circuit breaker menahan panggilan ke katalog",
+              "akibat": "Benar. Jujur ke pengguna, dan katalog diberi waktu pulih.",
+              "terbaik": true
+            }
+          ]
+        }
+      ],
+      "penutup": "Setiap panggilan ke service lain butuh timeout. Fallback untuk data penting seperti harga harus jujur, bukan menebak."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Fungsi read timeout pada RestClient adalah...",
+          "options": [
+            "Batas waktu menunggu jawaban dari service lain",
+            "Batas ukuran data",
+            "Jumlah percobaan ulang",
+            "Waktu cache"
+          ],
+          "answer": 0,
+          "explanation": "Tanpa batas, satu service lambat membuat pemanggil ikut macet.",
+          "remedial": "- RestClient (Spring Boot 3.2+) dipakai untuk memanggil API service lain secara sinkron.\n- Selalu pasang connect timeout dan read timeout.\n- Pakai salinan bentuk data milik sendiri, bukan class dari service lain.\n- Ubah status seperti 404 menjadi exception yang bermakna.\n- Circuit breaker dan fallback yang jujur; jangan menebak harga atau stok."
+        },
+        {
+          "question": "Service pesanan butuh data produk dari katalog. Bentuk data yang sebaiknya dipakai...",
+          "options": [
+            "Class ProdukDto yang diimpor dari kode katalog",
+            "Salinan bentuk data milik pesanan yang hanya berisi field yang dibutuhkan",
+            "Entity JPA milik katalog",
+            "String JSON mentah di seluruh kode"
+          ],
+          "answer": 1,
+          "explanation": "Service tidak boleh terikat pada class milik service lain.",
+          "remedial": "- RestClient (Spring Boot 3.2+) dipakai untuk memanggil API service lain secara sinkron.\n- Selalu pasang connect timeout dan read timeout.\n- Pakai salinan bentuk data milik sendiri, bukan class dari service lain.\n- Ubah status seperti 404 menjadi exception yang bermakna.\n- Circuit breaker dan fallback yang jujur; jangan menebak harga atau stok."
+        },
+        {
+          "question": "Retry sebaiknya dipakai untuk...",
+          "options": [
+            "Semua error, termasuk 404",
+            "Kegagalan sementara seperti timeout atau 503",
+            "Input yang salah (400)",
+            "Tidak pernah"
+          ],
+          "answer": 1,
+          "explanation": "404 dan 400 tidak akan berubah kalau diulang.",
+          "remedial": "- RestClient (Spring Boot 3.2+) dipakai untuk memanggil API service lain secara sinkron.\n- Selalu pasang connect timeout dan read timeout.\n- Pakai salinan bentuk data milik sendiri, bukan class dari service lain.\n- Ubah status seperti 404 menjadi exception yang bermakna.\n- Circuit breaker dan fallback yang jujur; jangan menebak harga atau stok."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "RestClient (Spring Boot 3.2+) dipakai untuk memanggil API service lain secara sinkron.",
+        "Selalu pasang connect timeout dan read timeout.",
+        "Pakai salinan bentuk data milik sendiri, bukan class dari service lain.",
+        "Ubah status seperti 404 menjadi exception yang bermakna.",
+        "Circuit breaker dan fallback yang jujur; jangan menebak harga atau stok."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "id": "ms-pola-03",
+  "moduleId": "ms-pola",
+  "order": 3,
+  "title": "CQRS: Memisahkan Tulis dan Baca",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Halaman \"Pesanan Saya\" di toko online menampilkan daftar pesanan lengkap dengan nama produk, gambar, status pengiriman, dan poin yang didapat. Datanya tersebar di empat service: pesanan, katalog, pengiriman, dan loyalitas.\n\nMemanggil empat service setiap kali halaman dibuka lambat dan rapuh. Membaca langsung dari database service lain dilarang.\n\nSolusinya sering berupa **CQRS** (*Command Query Responsibility Segregation*): memisahkan model untuk **mengubah data** (*command*) dari model untuk **membaca data** (*query*). Model baca dibuat khusus untuk kebutuhan tampilan, dan diperbarui lewat event."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan perpustakaan. Buku induk mencatat setiap buku masuk, dipinjam, dan dikembalikan dengan sangat teliti. Tapi pengunjung tidak membuka buku induk untuk mencari buku. Mereka memakai **katalog** yang disusun per judul, per pengarang, dan per topik, dan katalog itu diperbarui setiap kali ada buku baru.\n\nBuku induk adalah model tulis: teliti dan menjaga aturan. Katalog adalah model baca: disusun supaya pencarian cepat. Keduanya berisi informasi yang sama, tapi bentuknya berbeda karena tujuannya berbeda."
+    },
+    {
+      "type": "theory",
+      "content": "### Bentuk CQRS di microservices\n\nService **riwayat-pesanan** dibuat khusus untuk halaman Pesanan Saya:\n\n1. Ia mendengarkan event dari service lain: `PesananDibuat`, `ProdukDiperbarui`, `PaketDikirim`, `PoinDiberikan`.\n2. Setiap event memperbarui satu tabel baca yang **sudah siap tampil**:\n\n```text\nriwayat_pesanan\npesanan_id | pengguna_id | nama_produk | gambar | total | status_kirim | poin\nP-901      | 7           | Kopi Susu   | ...    | 45000 | DIKIRIM      | 45\n```\n\n3. Halaman Pesanan Saya cukup menjalankan satu query sederhana ke tabel itu.\n\nTabel baca seperti ini disebut **proyeksi** atau **read model**. Ia boleh berisi data yang \"diduplikasi\" dari banyak service, karena tujuannya memang menyajikan data dengan cepat.\n\nModel baca bisa memakai teknologi yang paling cocok: tabel SQL biasa, Elasticsearch untuk pencarian, atau Redis untuk data yang sangat sering dibaca."
+    },
+    {
+      "type": "theory",
+      "content": "### Konsekuensi: data baca sedikit terlambat\n\nKarena diperbarui lewat event, model baca **tertinggal sesaat** dari model tulis, biasanya dalam hitungan milidetik sampai detik. Ini adalah *eventual consistency* yang dibahas di modul Komunikasi.\n\nDampaknya ke pengalaman pengguna perlu dipikirkan. Contoh: pembeli baru menyelesaikan checkout lalu langsung membuka Pesanan Saya, dan pesanannya belum muncul.\n\nCara menanganinya:\n\n- Setelah checkout, tampilkan data pesanan dari **jawaban checkout itu sendiri**, bukan dari model baca.\n- Tampilkan keterangan seperti \"pesanan baru mungkin butuh beberapa detik untuk muncul\".\n- Untuk data yang harus selalu terbaru, seperti saldo saat transfer, baca dari model tulis.\n\nModel baca juga bisa **dibangun ulang**: hapus tabelnya, lalu putar ulang event dari awal (kalau broker masih menyimpannya). Ini berguna saat bentuk tampilan berubah."
+    },
+    {
+      "type": "theory",
+      "content": "### Kapan memakai CQRS\n\nCQRS menambah kerumitan: service tambahan, event tambahan, dan data yang sedikit terlambat. Pakai kalau manfaatnya jelas:\n\n| Cocok | Kurang cocok |\n|---|---|\n| Halaman yang menggabungkan data dari banyak service | Aplikasi CRUD sederhana dengan satu tabel |\n| Beban baca jauh lebih besar daripada tulis | Data yang harus selalu terbaru di setiap pembacaan |\n| Kebutuhan pencarian atau laporan yang berbeda bentuk dari data tulis | Tim kecil tanpa kebutuhan skala |\n\nCQRS juga tidak harus lintas service. Di dalam satu service pun, memisahkan query baca yang rumit dari logika tulis sering sudah membantu."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Memakai CQRS untuk semua hal**\n\nAplikasi CRUD sederhana jadi rumit tanpa manfaat.\n\n**2. Mengabaikan keterlambatan model baca**\n\nPengguna bingung pesanannya belum muncul. Rancang tampilan yang menangani jeda ini.\n\n**3. Menulis ke model baca dari banyak tempat**\n\nModel baca hanya diperbarui dari event. Kalau diubah langsung, isinya mudah berbeda dari kenyataan.\n\n**4. Consumer proyeksi tidak idempoten**\n\nEvent dobel membuat poin atau jumlah tercatat dua kali di tampilan.\n\n**5. Tidak bisa membangun ulang model baca**\n\nKalau event lama tidak tersimpan, perubahan bentuk tampilan memaksa migrasi data yang rumit."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Halaman Pesanan Saya lambat",
+      "peran": "Kamu di tim yang memegang halaman Pesanan Saya.",
+      "situasi": "Halaman itu memanggil service pesanan, katalog, pengiriman, dan loyalitas untuk setiap pesanan. Pengguna dengan 50 pesanan menunggu 6 detik, dan halaman error kalau salah satu service lambat.",
+      "langkah": [
+        {
+          "pertanyaan": "Pendekatan apa yang paling tepat?",
+          "pilihan": [
+            {
+              "teks": "Membaca langsung dari database keempat service dengan satu query JOIN",
+              "akibat": "Melanggar database per service. Setiap perubahan tabel tim lain merusak halamanmu."
+            },
+            {
+              "teks": "Membuat model baca riwayat-pesanan yang diperbarui dari event keempat service",
+              "akibat": "Tepat. Halaman cukup satu query ke tabel yang siap tampil, dan tidak ikut error saat satu service lambat.",
+              "terbaik": true
+            },
+            {
+              "teks": "Menambah server untuk keempat service",
+              "akibat": "Biaya naik, tapi halaman tetap menunggu empat panggilan untuk setiap pesanan."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Pembeli baru checkout dan langsung membuka Pesanan Saya, tapi pesanannya belum muncul. Bagaimana menanganinya?",
+          "pilihan": [
+            {
+              "teks": "Biarkan, nanti juga muncul",
+              "akibat": "Pembeli panik mengira pesanannya gagal, lalu checkout lagi."
+            },
+            {
+              "teks": "Kembalikan halaman ke cara lama yang memanggil empat service",
+              "akibat": "Masalah lambat dan rapuh kembali lagi."
+            },
+            {
+              "teks": "Tampilkan pesanan baru dari jawaban checkout, dan beri keterangan bahwa daftar diperbarui dalam beberapa detik",
+              "akibat": "Benar. Pengguna melihat pesanannya seketika, dan paham kenapa daftar sedikit terlambat.",
+              "terbaik": true
+            }
+          ]
+        }
+      ],
+      "penutup": "CQRS memisahkan model tulis dan model baca. Model baca cepat untuk tampilan, tapi sedikit terlambat, dan itu harus dirancang di sisi pengguna."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "CQRS memisahkan...",
+          "options": [
+            "Model untuk mengubah data dan model untuk membaca data",
+            "Frontend dan backend",
+            "Database dan Kafka",
+            "Tim PM dan tim engineer"
+          ],
+          "answer": 0,
+          "explanation": "Command untuk tulis, query untuk baca.",
+          "remedial": "- CQRS memisahkan model tulis (command) dan model baca (query).\n- Model baca dibangun dari event dan disusun siap tampil.\n- Model baca boleh menggabungkan data dari banyak service.\n- Model baca tertinggal sesaat; rancang tampilan untuk jeda itu.\n- Pakai CQRS kalau manfaatnya jelas, bukan untuk semua hal."
+        },
+        {
+          "question": "Model baca di CQRS biasanya diperbarui lewat...",
+          "options": [
+            "Event dari service yang memiliki datanya",
+            "Pengguna yang mengetik manual",
+            "Query langsung ke database service lain",
+            "Restart aplikasi"
+          ],
+          "answer": 0,
+          "explanation": "Proyeksi dibangun dari event.",
+          "remedial": "- CQRS memisahkan model tulis (command) dan model baca (query).\n- Model baca dibangun dari event dan disusun siap tampil.\n- Model baca boleh menggabungkan data dari banyak service.\n- Model baca tertinggal sesaat; rancang tampilan untuk jeda itu.\n- Pakai CQRS kalau manfaatnya jelas, bukan untuk semua hal."
+        },
+        {
+          "question": "Konsekuensi utama model baca adalah...",
+          "options": [
+            "Datanya bisa tertinggal sesaat dari model tulis",
+            "Datanya selalu salah",
+            "Tidak bisa dibaca",
+            "Menghapus model tulis"
+          ],
+          "answer": 0,
+          "explanation": "Ini eventual consistency yang harus ditangani di tampilan.",
+          "remedial": "- CQRS memisahkan model tulis (command) dan model baca (query).\n- Model baca dibangun dari event dan disusun siap tampil.\n- Model baca boleh menggabungkan data dari banyak service.\n- Model baca tertinggal sesaat; rancang tampilan untuk jeda itu.\n- Pakai CQRS kalau manfaatnya jelas, bukan untuk semua hal."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "CQRS memisahkan model tulis (command) dan model baca (query).",
+        "Model baca dibangun dari event dan disusun siap tampil.",
+        "Model baca boleh menggabungkan data dari banyak service.",
+        "Model baca tertinggal sesaat; rancang tampilan untuk jeda itu.",
+        "Pakai CQRS kalau manfaatnya jelas, bukan untuk semua hal."
+      ]
+    }
+  ]
+}

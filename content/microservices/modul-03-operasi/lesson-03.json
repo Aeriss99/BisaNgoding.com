@@ -31,6 +31,180 @@
       "content": "### Kesalahan yang sering terjadi\n\n**1. Mengira depends_on menunggu aplikasi siap**\n\nTanpa `condition: service_healthy`, `depends_on` hanya menunggu container **mulai**, bukan siap menerima koneksi. Service bisa gagal karena database belum siap.\n\n**2. Memakai localhost antar container**\n\nDi dalam container, `localhost` berarti container itu sendiri. Pakai nama service, misalnya `db-katalog`.\n\n**3. Kata sandi asli di compose.yaml**\n\nFile Compose biasanya masuk Git. Untuk laptop, kata sandi contoh tidak masalah. Untuk server sungguhan, pakai file `.env` yang tidak di-commit atau sistem secret.\n\n**4. Lupa volume**\n\nTanpa volume, data database hilang setiap kali container dihapus.\n\n**5. Membuka port semua service**\n\nMembuka port setiap service ke luar membuat gateway bisa dilewati."
     },
     {
+      "type": "praktik_terminal",
+      "judul": "Simulasi: Menjalankan Toko Online dengan Docker Compose",
+      "folder": "~/toko-online",
+      "pembuka": "Di folder ini ada `compose.yaml` seperti contoh di teori: gateway, katalog, pesanan, dua database, dan Kafka. Terminal ini simulasi: hasilnya sudah disiapkan, sama seperti yang akan kamu lihat di laptop.",
+      "langkah": [
+        {
+          "arahan": "Lihat aku dulu ya. Semua service kujalankan di latar belakang dengan `docker compose up -d`.",
+          "terima": [
+            "docker compose up -d"
+          ],
+          "keluaran": "[+] Running 8/8\n ✔ Network toko-online_default          Created\n ✔ Volume \"toko-online_data-katalog\"     Created\n ✔ Container toko-online-db-katalog-1   Healthy\n ✔ Container toko-online-db-pesanan-1   Started\n ✔ Container toko-online-kafka-1        Started\n ✔ Container toko-online-katalog-1      Started\n ✔ Container toko-online-pesanan-1      Started\n ✔ Container toko-online-gateway-1      Started",
+          "otomatis": true,
+          "petunjuk": "",
+          "benar": "Perhatikan `db-katalog` tertulis **Healthy**: Compose menunggu database siap sebelum menjalankan katalog, karena kita memakai `condition: service_healthy`.\n\nSekarang giliranmu."
+        },
+        {
+          "arahan": "Lihat status setiap container dengan `docker compose ps`.",
+          "terima": [
+            "docker compose ps"
+          ],
+          "keluaran": "NAME                       SERVICE      STATUS                    PORTS\ntoko-online-db-katalog-1   db-katalog   Up 40 seconds (healthy)   3306/tcp, 33060/tcp\ntoko-online-db-pesanan-1   db-pesanan   Up 40 seconds             3306/tcp, 33060/tcp\ntoko-online-gateway-1      gateway      Up 12 seconds             0.0.0.0:8080->8080/tcp\ntoko-online-kafka-1        kafka        Up 40 seconds             9092/tcp\ntoko-online-katalog-1      katalog      Up 18 seconds             8080/tcp\ntoko-online-pesanan-1      pesanan      Up 18 seconds             8080/tcp",
+          "petunjuk": "Ketik `docker compose ps`.",
+          "benar": "Hanya `gateway` yang punya `0.0.0.0:8080->8080`, artinya hanya gateway yang bisa dibuka dari laptop. Service lain hanya bisa dipanggil di jaringan internal Compose.\n\n(Di laptop, kolomnya lebih banyak: ada IMAGE, COMMAND, dan CREATED. Di sini kolom itu dihilangkan supaya muat di layar.)"
+        },
+        {
+          "arahan": "Cek apakah service pesanan berhasil terhubung ke database dan Kafka. Lihat lognya dengan `docker compose logs pesanan`.",
+          "terima": [
+            "docker compose logs pesanan"
+          ],
+          "alternatif": [
+            {
+              "terima": [
+                "docker compose logs -f pesanan"
+              ],
+              "keluaran": "pesanan-1  | 2026-12-03T10:15:02.114Z  INFO 1 --- [pesanan] [main] c.t.pesanan.PesananApplication : Starting PesananApplication v1.4.2\npesanan-1  | 2026-12-03T10:15:05.982Z  INFO 1 --- [pesanan] [main] com.zaxxer.hikari.HikariDataSource : HikariPool-1 - Start completed.\npesanan-1  | 2026-12-03T10:15:07.441Z  INFO 1 --- [pesanan] [main] o.a.k.clients.producer.KafkaProducer : [Producer clientId=pesanan-1] Instantiated an idempotent producer.\npesanan-1  | 2026-12-03T10:15:08.207Z  INFO 1 --- [pesanan] [main] c.t.pesanan.PesananApplication : Started PesananApplication in 6.4 seconds\n\n(-f terus mengikuti log baru. Di laptop, tekan Ctrl+C untuk berhenti.)"
+            }
+          ],
+          "keluaran": "pesanan-1  | 2026-12-03T10:15:02.114Z  INFO 1 --- [pesanan] [main] c.t.pesanan.PesananApplication : Starting PesananApplication v1.4.2\npesanan-1  | 2026-12-03T10:15:05.982Z  INFO 1 --- [pesanan] [main] com.zaxxer.hikari.HikariDataSource : HikariPool-1 - Start completed.\npesanan-1  | 2026-12-03T10:15:07.441Z  INFO 1 --- [pesanan] [main] o.a.k.clients.producer.KafkaProducer : [Producer clientId=pesanan-1] Instantiated an idempotent producer.\npesanan-1  | 2026-12-03T10:15:08.207Z  INFO 1 --- [pesanan] [main] c.t.pesanan.PesananApplication : Started PesananApplication in 6.4 seconds",
+          "petunjuk": "Ketik `docker compose logs pesanan`. Nama service ditulis di akhir.",
+          "benar": "`HikariPool-1 - Start completed` berarti koneksi database berhasil, dan `KafkaProducer` berarti Kafka terhubung. Pesanan siap.",
+          "salah": [
+            {
+              "terima": [
+                "docker compose logs"
+              ],
+              "reaksi": "Itu menampilkan log semua service bercampur. Tambahkan nama service di akhir: `docker compose logs pesanan`."
+            }
+          ]
+        },
+        {
+          "arahan": "Kamu baru mengubah kode katalog. Bangun ulang dan jalankan ulang **katalog saja**, tanpa mengganggu service lain: `docker compose up -d --build katalog`.",
+          "terima": [
+            "docker compose up -d --build katalog",
+            "docker compose up --build -d katalog"
+          ],
+          "keluaran": "[+] Building 14.2s (10/10) FINISHED\n => [katalog internal] load build definition from Dockerfile\n => [katalog 1/3] FROM docker.io/library/eclipse-temurin:21-jre\n => [katalog 2/3] WORKDIR /app\n => [katalog 3/3] COPY target/katalog.jar app.jar\n => [katalog] exporting to image\n[+] Running 2/2\n ✔ Container toko-online-db-katalog-1  Healthy\n ✔ Container toko-online-katalog-1     Started",
+          "petunjuk": "Urutannya: `docker compose up -d --build katalog`.",
+          "benar": "Hanya katalog yang dibangun ulang. Gateway, pesanan, dan Kafka tetap berjalan."
+        },
+        {
+          "arahan": "Pekerjaan hari ini selesai. Hentikan dan hapus semua container, tapi **jangan** hapus data database.",
+          "terima": [
+            "docker compose down"
+          ],
+          "keluaran": "[+] Running 7/7\n ✔ Container toko-online-gateway-1     Removed\n ✔ Container toko-online-pesanan-1     Removed\n ✔ Container toko-online-katalog-1     Removed\n ✔ Container toko-online-kafka-1       Removed\n ✔ Container toko-online-db-pesanan-1  Removed\n ✔ Container toko-online-db-katalog-1  Removed\n ✔ Network toko-online_default         Removed",
+          "tantangan": true,
+          "petunjuk": "Lihat tabel perintah di teori. Ada dua versi `down`; pilih yang tidak menghapus volume.",
+          "benar": "Container dan jaringan dihapus, tapi volume `data-katalog` tetap ada. Besok `docker compose up -d` lagi, datanya masih lengkap.",
+          "salah": [
+            {
+              "terima": [
+                "docker compose down -v"
+              ],
+              "reaksi": "`-v` ikut menghapus volume, jadi data database hilang. Untuk sekarang cukup `docker compose down`."
+            },
+            {
+              "terima": [
+                "docker compose stop"
+              ],
+              "reaksi": "`stop` hanya menghentikan container tanpa menghapusnya. Itu juga boleh, tapi tugasnya menghentikan dan menghapus container: pakai `docker compose down`."
+            }
+          ]
+        }
+      ],
+      "penutup": "Lima perintah yang paling sering dipakai engineer: `up -d`, `ps`, `logs`, `up -d --build <service>`, dan `down`. Coba versi sungguhannya di laptop lewat kartu berikutnya."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Database dan Adminer dengan Compose",
+      "pembuka": "Sekarang coba Docker Compose sungguhan di laptopmu. Kita jalankan dua service: database MySQL dan Adminer (aplikasi web untuk melihat isi database). Kamu akan melihat langsung healthcheck, panggilan dengan nama service, dan volume.",
+      "syarat": [
+        "Docker Desktop (Windows atau Mac) atau Docker Engine dengan plugin Compose (Linux), dalam keadaan berjalan",
+        "Terminal dan editor teks, misalnya VS Code",
+        "Koneksi internet untuk mengunduh image pertama kali (sekitar 700 MB)"
+      ],
+      "langkah": [
+        {
+          "teks": "Pastikan Docker dan Compose terpasang.",
+          "kode": "docker --version\ndocker compose version",
+          "hasil": "Docker version 27.3.1, build ce12230\nDocker Compose version v2.29.7"
+        },
+        {
+          "teks": "Buat folder `latihan-compose`, lalu di dalamnya buat file `compose.yaml` berisi:",
+          "kode": "services:\n  db:\n    image: mysql:8.4\n    environment:\n      MYSQL_ROOT_PASSWORD: rahasia\n      MYSQL_DATABASE: toko\n    healthcheck:\n      test: [\"CMD\", \"mysqladmin\", \"ping\", \"-uroot\", \"-prahasia\"]\n      interval: 5s\n      retries: 10\n    volumes:\n      - data-db:/var/lib/mysql\n\n  adminer:\n    image: adminer:4.8.1\n    ports:\n      - \"8081:8080\"\n    depends_on:\n      db:\n        condition: service_healthy\n\nvolumes:\n  data-db:"
+        },
+        {
+          "teks": "Dari dalam folder itu, jalankan semuanya. Perhatikan `db` menunggu **Healthy** dulu sebelum `adminer` dijalankan.",
+          "kode": "docker compose up -d\ndocker compose ps",
+          "hasil": "[+] Running 4/4\n ✔ Network latihan-compose_default      Created\n ✔ Volume \"latihan-compose_data-db\"     Created\n ✔ Container latihan-compose-db-1       Healthy\n ✔ Container latihan-compose-adminer-1  Started"
+        },
+        {
+          "teks": "Buka `http://localhost:8081` di browser. Isi: System **MySQL**, Server **db**, Username **root**, Password **rahasia**, Database **toko**, lalu Login.\n\nServer diisi `db`, bukan `localhost`, karena Adminer berjalan di container sendiri dan memanggil database dengan **nama service**."
+        },
+        {
+          "teks": "Di Adminer, klik **SQL command**, jalankan perintah ini, lalu lihat isi tabelnya.",
+          "kode": "CREATE TABLE produk (id INT PRIMARY KEY, nama VARCHAR(50));\nINSERT INTO produk VALUES (1, 'Kopi Susu');"
+        },
+        {
+          "teks": "Hapus semua container, lalu jalankan lagi. Buka Adminer dan login lagi: tabel `produk` masih ada, karena datanya disimpan di volume `data-db`.",
+          "kode": "docker compose down\ndocker compose up -d"
+        },
+        {
+          "teks": "Setelah selesai, bersihkan semuanya termasuk volume. Kali ini data ikut terhapus.",
+          "kode": "docker compose down -v"
+        }
+      ],
+      "penutup": "Kamu baru saja memakai tiga hal penting dari materi ini: healthcheck dengan `service_healthy`, panggilan antar container dengan nama service, dan volume yang menjaga data. Hanya Adminer yang membuka port ke laptop; database hanya bisa dicapai dari jaringan Compose."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Service gagal karena database belum siap",
+      "peran": "Kamu menjalankan toko online lokal dengan Docker Compose di laptop.",
+      "situasi": "Setelah `docker compose up -d`, service katalog langsung mati dengan error `Communications link failure`. Lima detik kemudian, database MySQL-nya baru siap.",
+      "langkah": [
+        {
+          "pertanyaan": "Apa penyebabnya?",
+          "pilihan": [
+            {
+              "teks": "`depends_on` hanya menunggu container database mulai, bukan siap menerima koneksi",
+              "akibat": "Tepat. MySQL butuh beberapa detik untuk siap. Katalog keburu mencoba konek dan gagal.",
+              "terbaik": true
+            },
+            {
+              "teks": "Kata sandi database salah",
+              "akibat": "Kalau kata sandi salah, errornya `Access denied`, dan katalog tetap gagal walaupun dijalankan belakangan."
+            },
+            {
+              "teks": "Docker Compose rusak dan harus diinstal ulang",
+              "akibat": "Compose bekerja sesuai rancangan. Yang kurang adalah aturan menunggu."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Bagaimana memperbaikinya di `compose.yaml`?",
+          "pilihan": [
+            {
+              "teks": "Tambah `sleep 30` sebelum katalog dijalankan",
+              "akibat": "Kadang terlalu lama, kadang masih kurang. Tidak bisa diandalkan."
+            },
+            {
+              "teks": "Tambahkan `healthcheck` di database, lalu di katalog tulis `depends_on` dengan `condition: service_healthy`",
+              "akibat": "Benar. Katalog baru dijalankan setelah database benar-benar menjawab.",
+              "terbaik": true
+            },
+            {
+              "teks": "Ganti alamat database menjadi `localhost`",
+              "akibat": "Di dalam container, `localhost` berarti container katalog itu sendiri. Koneksi pasti gagal."
+            }
+          ]
+        }
+      ],
+      "penutup": "`depends_on` tanpa healthcheck hanya menunggu container mulai. Pakai healthcheck dan `service_healthy`, dan panggil container lain dengan nama service-nya."
+    },
+    {
       "type": "understanding_check",
       "minCorrect": 2,
       "questions": [

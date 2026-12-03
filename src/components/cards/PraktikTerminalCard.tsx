@@ -84,7 +84,7 @@ function BlokTerminal({
   kursor?: boolean;
 }) {
   return (
-    <pre className="m-0 px-4 py-3 bg-[#1d1d1b] text-[#f5f1e6] rounded-[10px] font-mono text-[13px] leading-[20px] whitespace-pre-wrap [overflow-wrap:anywhere]">
+    <pre className="m-0 px-4 py-3 bg-[#1d1d1b] text-[#f5f1e6] rounded-[10px] font-mono text-[13px] leading-[20px] whitespace-pre overflow-x-auto">
       <span className="text-[#7ee2a8]">{teksPrompt(folder)}</span> {perintah}
       {kursor && (
         <span aria-hidden="true" className="inline-block w-[0.6em] h-[1.1em] align-text-bottom bg-[#f5f1e6] ml-[1px]" />

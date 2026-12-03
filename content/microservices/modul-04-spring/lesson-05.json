@@ -1,0 +1,131 @@
+{
+  "id": "ms-spring-05",
+  "moduleId": "ms-spring",
+  "order": 5,
+  "title": "Menguji Microservices",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Menguji satu aplikasi monolith sudah cukup menantang. Di microservices, ada tantangan tambahan: **bagaimana memastikan service-ku tetap cocok dengan service lain**, padahal setiap tim merilis sendiri-sendiri?\n\nMenjalankan seluruh toko online, dengan belasan service, untuk setiap test sangat lambat dan rapuh. Karena itu tim microservices memakai beberapa lapis test, masing-masing dengan tujuan berbeda:\n\n- **Unit test**: aturan bisnis di dalam satu class.\n- **Test integrasi**: service dengan database dan Kafka sungguhan, dijalankan di container.\n- **Contract test**: memastikan kesepakatan API antar service tidak dilanggar.\n- **Test end-to-end**: sedikit saja, untuk alur paling penting."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan pabrik mobil yang mendapat komponen dari banyak pemasok. Setiap pemasok menguji komponennya sendiri: rem diuji pengereman, lampu diuji menyala. Tapi itu belum cukup. Pabrik dan pemasok juga menyepakati **gambar teknis**: ukuran baut, posisi lubang, jenis colokan. Selama setiap pihak mengikuti gambar itu, komponen akan pas saat dirakit, tanpa harus merakit mobil utuh setiap kali.\n\nContract test adalah gambar teknis antar service. Test end-to-end adalah merakit mobil utuh, yang dilakukan sesekali saja."
+    },
+    {
+      "type": "theory",
+      "content": "### Test integrasi dengan Testcontainers\n\n**Testcontainers** menjalankan database atau Kafka sungguhan di container selama test berlangsung. Hasilnya jauh lebih bisa dipercaya daripada database tiruan di memori.\n\nSpring Boot 3.1 ke atas membuatnya ringkas dengan `@ServiceConnection`:\n\n```java\n@SpringBootTest\n@Testcontainers\nclass PesananRepositoryTest {\n\n    @Container\n    @ServiceConnection\n    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(\"postgres:16\");\n\n    @Autowired\n    PesananRepository repo;\n\n    @Test\n    void menyimpanDanMembacaPesanan() {\n        var p = repo.save(new Pesanan(\"P-1\", 7L, 45000));\n        assertThat(repo.findById(p.getId())).isPresent();\n    }\n}\n```\n\n`@ServiceConnection` otomatis mengisi alamat, nama pengguna, dan kata sandi database dari container, tanpa konfigurasi manual. Test ini butuh Docker di laptop dan di CI."
+    },
+    {
+      "type": "theory",
+      "content": "### Contract test\n\nService pesanan (consumer) bergantung pada API katalog (provider). **Contract test berbasis consumer** bekerja begini:\n\n1. Tim pesanan menulis **kontrak**: \"Kalau aku memanggil `GET /produk/7`, aku butuh jawaban 200 dengan field `id`, `harga`, dan `stok`.\"\n2. Test pesanan dijalankan terhadap tiruan katalog yang dibuat dari kontrak itu.\n3. Kontrak dibagikan ke tim katalog. **CI katalog** memeriksa bahwa API katalog sungguhan memenuhi semua kontrak dari consumer-nya.\n\nKalau tim katalog tidak sengaja menghapus field `stok`, CI katalog langsung merah **sebelum** rilis, bukan setelah pesanan rusak di produksi.\n\nAlat yang umum dipakai: **Pact** (lintas bahasa) dan **Spring Cloud Contract** (khusus Spring).\n\nUntuk menguji kode pemanggil saja, misalnya penanganan 404 atau timeout di `KatalogKlien`, server tiruan seperti **WireMock** bisa mensimulasikan jawaban katalog termasuk jawaban lambat."
+    },
+    {
+      "type": "theory",
+      "content": "### Berapa banyak test end-to-end?\n\nTest end-to-end menjalankan beberapa service bersama, misalnya dengan Docker Compose di CI, lalu menguji alur dari ujung ke ujung: pengguna checkout sampai email terkirim.\n\nTest ini paling meyakinkan, tapi juga paling **lambat** dan **rapuh**: gagal karena satu service lambat menyala, data test bentrok, atau jaringan CI tersendat. Kalau terlalu banyak, tim mulai mengabaikan test yang merah.\n\nPegangan umum adalah **piramida test**: banyak unit test di bawah, test integrasi dan contract test di tengah, dan hanya sedikit test end-to-end untuk alur paling penting seperti checkout dan pembayaran."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengandalkan test end-to-end untuk semuanya**\n\nLambat, rapuh, dan sulit menunjukkan bagian mana yang rusak.\n\n**2. Database tiruan di memori untuk test integrasi**\n\nH2 berperilaku berbeda dari PostgreSQL di banyak hal. Bug lolos ke produksi. Pakai Testcontainers.\n\n**3. Tanpa contract test antar tim**\n\nPerubahan API baru ketahuan setelah service lain rusak di produksi.\n\n**4. Test yang bergantung pada urutan atau data test lain**\n\nTest lulus di laptop, gagal di CI. Setiap test menyiapkan datanya sendiri.\n\n**5. Tidak menguji timeout dan error dari service lain**\n\nKode bahagia diuji, kode saat katalog lambat tidak pernah diuji. Gunakan WireMock untuk mensimulasikannya."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Field yang dihapus diam-diam",
+      "peran": "Kamu di tim katalog dan ingin merapikan API `GET /produk/{id}`.",
+      "situasi": "Kamu menghapus field `stok` dari jawaban API karena mengira tidak ada yang memakainya. Semua test katalog lulus.",
+      "langkah": [
+        {
+          "pertanyaan": "Tanpa contract test, kapan kesalahan ini biasanya ketahuan?",
+          "pilihan": [
+            {
+              "teks": "Saat review PR, karena reviewer pasti tahu siapa saja yang memakai stok",
+              "akibat": "Reviewer di tim katalog belum tentu tahu semua pemakai API-nya."
+            },
+            {
+              "teks": "Setelah rilis, saat service pesanan mulai gagal membuat pesanan",
+              "akibat": "Tepat. Itulah masalahnya: kesalahan ketahuan di produksi, oleh pengguna.",
+              "terbaik": true
+            },
+            {
+              "teks": "Tidak akan pernah ketahuan",
+              "akibat": "Pasti ketahuan, hanya di saat yang paling mahal."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Apa yang mencegahnya terulang?",
+          "pilihan": [
+            {
+              "teks": "Menambah satu test end-to-end untuk setiap field",
+              "akibat": "Ratusan test lambat dan rapuh. Tim akan mulai mengabaikannya."
+            },
+            {
+              "teks": "Melarang perubahan API sama sekali",
+              "akibat": "API tetap perlu berkembang. Yang dibutuhkan adalah peringatan sebelum melanggar kesepakatan."
+            },
+            {
+              "teks": "Contract test: kontrak dari consumer seperti pesanan diperiksa di CI katalog sebelum rilis",
+              "akibat": "Benar. CI katalog merah karena kontrak pesanan membutuhkan field stok.",
+              "terbaik": true
+            }
+          ]
+        }
+      ],
+      "penutup": "Contract test menjaga kesepakatan antar service di CI, sebelum rilis. Test end-to-end dipakai sedikit untuk alur paling penting."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Testcontainers dipakai untuk...",
+          "options": [
+            "Menjalankan database atau Kafka sungguhan di container selama test",
+            "Membuat tampilan aplikasi",
+            "Mengirim email",
+            "Menulis dokumentasi"
+          ],
+          "answer": 0,
+          "explanation": "Hasil test lebih bisa dipercaya daripada database tiruan di memori.",
+          "remedial": "- Microservices diuji berlapis: unit, integrasi, contract, dan sedikit end-to-end.\n- Testcontainers menjalankan database dan Kafka sungguhan saat test.\n- @ServiceConnection mengisi konfigurasi koneksi dari container otomatis.\n- Contract test menjaga kesepakatan API antar tim di CI sebelum rilis.\n- WireMock mensimulasikan jawaban service lain, termasuk error dan lambat."
+        },
+        {
+          "question": "Contract test berbasis consumer memeriksa bahwa...",
+          "options": [
+            "Provider masih memenuhi kebutuhan yang ditulis consumer-nya",
+            "Semua service menyala bersamaan",
+            "Tampilan aplikasi rapi",
+            "Database punya indeks"
+          ],
+          "answer": 0,
+          "explanation": "Pelanggaran kontrak ketahuan di CI provider sebelum rilis.",
+          "remedial": "- Microservices diuji berlapis: unit, integrasi, contract, dan sedikit end-to-end.\n- Testcontainers menjalankan database dan Kafka sungguhan saat test.\n- @ServiceConnection mengisi konfigurasi koneksi dari container otomatis.\n- Contract test menjaga kesepakatan API antar tim di CI sebelum rilis.\n- WireMock mensimulasikan jawaban service lain, termasuk error dan lambat."
+        },
+        {
+          "question": "Menurut piramida test, test end-to-end sebaiknya...",
+          "options": [
+            "Paling banyak",
+            "Sedikit, untuk alur paling penting",
+            "Tidak pernah ada",
+            "Menggantikan semua unit test"
+          ],
+          "answer": 1,
+          "explanation": "End-to-end lambat dan rapuh, jadi dipakai secukupnya.",
+          "remedial": "- Microservices diuji berlapis: unit, integrasi, contract, dan sedikit end-to-end.\n- Testcontainers menjalankan database dan Kafka sungguhan saat test.\n- @ServiceConnection mengisi konfigurasi koneksi dari container otomatis.\n- Contract test menjaga kesepakatan API antar tim di CI sebelum rilis.\n- WireMock mensimulasikan jawaban service lain, termasuk error dan lambat."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Microservices diuji berlapis: unit, integrasi, contract, dan sedikit end-to-end.",
+        "Testcontainers menjalankan database dan Kafka sungguhan saat test.",
+        "@ServiceConnection mengisi konfigurasi koneksi dari container otomatis.",
+        "Contract test menjaga kesepakatan API antar tim di CI sebelum rilis.",
+        "WireMock mensimulasikan jawaban service lain, termasuk error dan lambat."
+      ]
+    }
+  ]
+}

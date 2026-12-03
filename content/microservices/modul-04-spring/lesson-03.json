@@ -1,0 +1,131 @@
+{
+  "id": "ms-spring-03",
+  "moduleId": "ms-spring",
+  "order": 3,
+  "title": "Event dengan Kafka di Spring Boot",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setelah pesanan dibuat, beberapa service lain perlu tahu: notifikasi mengirim email, poin loyalitas menambah poin, gudang menyiapkan barang. Service pesanan tidak perlu menunggu mereka semua.\n\nCaranya: pesanan mengumumkan **event** `PesananDibuat` ke **Kafka**, lalu langsung menjawab pengguna. Setiap service yang tertarik membaca event itu dengan kecepatannya masing-masing.\n\nSpring Boot menyediakan **Spring for Apache Kafka**: `KafkaTemplate` untuk mengirim event, dan anotasi `@KafkaListener` untuk menerimanya."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan papan pengumuman di kantor kelurahan. Petugas menempel pengumuman \"Pendaftaran KTP dibuka\" lalu kembali bekerja. Siapa saja yang perlu tahu, misalnya RT, warga, atau sekolah, membacanya sendiri ketika sempat. Petugas tidak perlu menelepon satu per satu, dan tidak perlu tahu siapa saja yang membaca.\n\nKafka adalah papan pengumuman itu. Topik adalah satu papan khusus, misalnya papan `pesanan-dibuat`. Producer menempel pengumuman, consumer membacanya."
+    },
+    {
+      "type": "theory",
+      "content": "### Mengirim event\n\nEvent adalah fakta yang sudah terjadi, jadi namanya memakai bentuk lampau:\n\n```java\nrecord PesananDibuat(String pesananId, long penggunaId, long total, Instant waktu) {}\n\n@Service\nclass PesananService {\n    private final KafkaTemplate<String, PesananDibuat> kafka;\n\n    PesananService(KafkaTemplate<String, PesananDibuat> kafka) {\n        this.kafka = kafka;\n    }\n\n    void setelahPesananDisimpan(Pesanan p) {\n        var event = new PesananDibuat(p.getId(), p.getPenggunaId(), p.getTotal(), Instant.now());\n        kafka.send(\"pesanan-dibuat\", event.pesananId(), event);\n    }\n}\n```\n\n- Argumen kedua `send` adalah **key**. Event dengan key sama selalu masuk partisi yang sama, sehingga urutannya terjaga untuk pesanan yang sama.\n- Event hanya membawa data yang dibutuhkan pembaca. Service lain yang butuh detail lebih bisa memanggil API pesanan."
+    },
+    {
+      "type": "theory",
+      "content": "### Menerima event\n\nDi service notifikasi:\n\n```java\n@Component\nclass PesananListener {\n    private final EmailService email;\n    private final EventTercatatRepository tercatat;\n\n    PesananListener(EmailService email, EventTercatatRepository tercatat) {\n        this.email = email;\n        this.tercatat = tercatat;\n    }\n\n    @KafkaListener(topics = \"pesanan-dibuat\", groupId = \"notifikasi\")\n    @Transactional\n    void terima(PesananDibuat event) {\n        if (tercatat.existsById(event.pesananId())) {\n            return; // sudah pernah diproses\n        }\n        email.kirimKonfirmasi(event.penggunaId(), event.pesananId());\n        tercatat.save(new EventTercatat(event.pesananId()));\n    }\n}\n```\n\n- `groupId` menentukan **consumer group**. Semua salinan service notifikasi memakai group yang sama, sehingga setiap event hanya diproses satu salinan. Service poin memakai group lain, sehingga ia juga menerima semua event.\n- Pengecekan `existsById` membuat consumer **idempoten**: kalau event yang sama datang lagi, emailnya tidak terkirim dua kali."
+    },
+    {
+      "type": "theory",
+      "content": "### Konfigurasi dan event yang gagal\n\n```yaml\nspring:\n  kafka:\n    bootstrap-servers: kafka:9092\n    producer:\n      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer\n    consumer:\n      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer\n      properties:\n        spring.json.trusted.packages: \"com.tokokita.*\"\n```\n\nKalau memproses event terus gagal, misalnya karena data rusak, consumer bisa macet mengulang event yang sama selamanya. Solusi umum: coba ulang beberapa kali, lalu pindahkan event itu ke **dead letter topic** (misalnya `pesanan-dibuat.DLT`) untuk diperiksa manusia. Spring Kafka menyediakan `DefaultErrorHandler` dan `DeadLetterPublishingRecoverer` untuk ini.\n\nAda satu masalah yang belum terjawab: bagaimana kalau pesanan berhasil disimpan ke database, tapi pengiriman ke Kafka gagal? Jawabannya adalah **pola outbox** di modul berikutnya."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Consumer tidak idempoten**\n\nKafka bisa mengirim event yang sama lebih dari sekali. Tanpa pengecekan, email atau poin terkirim dua kali.\n\n**2. Memakai groupId yang sama untuk service berbeda**\n\nService notifikasi dan poin akan berbagi event, sehingga masing-masing hanya menerima sebagian.\n\n**3. Event berisi seluruh isi database**\n\nEvent raksasa sulit diubah dan membocorkan data yang tidak perlu. Kirim yang dibutuhkan saja.\n\n**4. Nama event berupa perintah**\n\n`KirimEmail` adalah perintah ke satu service. `PesananDibuat` adalah fakta yang bisa dipakai siapa saja.\n\n**5. Tidak menangani event yang terus gagal**\n\nSatu event rusak bisa menahan semua event di belakangnya. Pakai dead letter topic."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Poin masuk dua kali",
+      "peran": "Kamu di tim loyalitas. Service-mu membaca `PesananDibuat` dan menambah poin.",
+      "situasi": "Setelah deploy ulang semalam, beberapa pengguna mendapat poin dua kali untuk satu pesanan. Log menunjukkan event yang sama diproses dua kali.",
+      "langkah": [
+        {
+          "pertanyaan": "Apa perbaikan yang tepat?",
+          "pilihan": [
+            {
+              "teks": "Mencatat ID pesanan yang sudah diberi poin, dan melewati event yang ID-nya sudah tercatat, dalam transaksi yang sama",
+              "akibat": "Tepat. Consumer jadi idempoten: event dobel tidak lagi menambah poin dua kali.",
+              "terbaik": true
+            },
+            {
+              "teks": "Mematikan deploy di malam hari",
+              "akibat": "Duplikat tetap bisa terjadi kapan saja, misalnya saat service restart karena hal lain."
+            },
+            {
+              "teks": "Mengurangi poin secara manual setiap pagi",
+              "akibat": "Melelahkan, rawan terlewat, dan pengguna sempat melihat poin yang salah."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Tim notifikasi ingin ikut membaca topik yang sama. groupId apa yang mereka pakai?",
+          "pilihan": [
+            {
+              "teks": "Sama dengan tim loyalitas, supaya rapi",
+              "akibat": "Event dibagi antara dua service. Sebagian pesanan tidak mendapat poin, sebagian tidak mendapat email."
+            },
+            {
+              "teks": "groupId sendiri, misalnya \"notifikasi\"",
+              "akibat": "Benar. Setiap group menerima semua event, dan salinan dalam satu group berbagi beban.",
+              "terbaik": true
+            },
+            {
+              "teks": "Tanpa groupId sama sekali",
+              "akibat": "Pengaturan group diperlukan untuk mencatat posisi baca dan berbagi beban dengan benar."
+            }
+          ]
+        }
+      ],
+      "penutup": "Kafka bisa mengirim event lebih dari sekali, jadi consumer harus idempoten. Setiap service memakai consumer group sendiri."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Fungsi key saat mengirim event ke Kafka adalah...",
+          "options": [
+            "Event dengan key sama masuk partisi yang sama sehingga urutannya terjaga",
+            "Mengenkripsi event",
+            "Menentukan siapa consumer-nya",
+            "Menghapus event lama"
+          ],
+          "answer": 0,
+          "explanation": "Urutan dijaga per partisi.",
+          "remedial": "- KafkaTemplate mengirim event, @KafkaListener menerimanya.\n- Event adalah fakta lampau seperti PesananDibuat, membawa data secukupnya.\n- Key menjaga urutan event untuk entitas yang sama.\n- Setiap service memakai consumer group sendiri; consumer harus idempoten.\n- Event yang terus gagal dipindah ke dead letter topic."
+        },
+        {
+          "question": "Dua service berbeda ingin menerima semua event dari topik yang sama. Mereka harus...",
+          "options": [
+            "Memakai groupId yang sama",
+            "Memakai groupId berbeda",
+            "Membaca bergantian",
+            "Membuat topik baru masing-masing"
+          ],
+          "answer": 1,
+          "explanation": "Setiap consumer group menerima semua event.",
+          "remedial": "- KafkaTemplate mengirim event, @KafkaListener menerimanya.\n- Event adalah fakta lampau seperti PesananDibuat, membawa data secukupnya.\n- Key menjaga urutan event untuk entitas yang sama.\n- Setiap service memakai consumer group sendiri; consumer harus idempoten.\n- Event yang terus gagal dipindah ke dead letter topic."
+        },
+        {
+          "question": "Event yang terus gagal diproses sebaiknya...",
+          "options": [
+            "Diulang selamanya",
+            "Dihapus diam-diam",
+            "Dipindahkan ke dead letter topic setelah beberapa percobaan",
+            "Diabaikan"
+          ],
+          "answer": 2,
+          "explanation": "Dead letter topic mencegah satu event menahan yang lain.",
+          "remedial": "- KafkaTemplate mengirim event, @KafkaListener menerimanya.\n- Event adalah fakta lampau seperti PesananDibuat, membawa data secukupnya.\n- Key menjaga urutan event untuk entitas yang sama.\n- Setiap service memakai consumer group sendiri; consumer harus idempoten.\n- Event yang terus gagal dipindah ke dead letter topic."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "KafkaTemplate mengirim event, @KafkaListener menerimanya.",
+        "Event adalah fakta lampau seperti PesananDibuat, membawa data secukupnya.",
+        "Key menjaga urutan event untuk entitas yang sama.",
+        "Setiap service memakai consumer group sendiri; consumer harus idempoten.",
+        "Event yang terus gagal dipindah ke dead letter topic."
+      ]
+    }
+  ]
+}

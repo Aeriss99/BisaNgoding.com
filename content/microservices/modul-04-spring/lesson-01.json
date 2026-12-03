@@ -1,0 +1,131 @@
+{
+  "id": "ms-spring-01",
+  "moduleId": "ms-spring",
+  "order": 1,
+  "title": "Satu Service Spring Boot",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di tiga modul sebelumnya kita membahas microservices dari sisi konsep. Modul ini menunjukkan bentuknya dalam kode, memakai **Spring Boot 3** dan Java 21, sesuai yang banyak dipakai perusahaan di Indonesia.\n\nKita membangun potongan toko online dari materi Arsitektur Toko Online: **service katalog** dan **service pesanan**. Setiap service adalah aplikasi Spring Boot sendiri, dengan repo, database, dan rilis sendiri.\n\nKode di modul ini tidak bisa dijalankan di website, karena membutuhkan database dan Kafka. Bacalah sebagai contoh, lalu coba di laptopmu memakai Docker Compose dari modul sebelumnya. Dasar Spring Boot dibahas lengkap di kelas Spring Boot."
+    },
+    {
+      "type": "theory",
+      "content": "### Gampangnya begini\n\nBayangkan sebuah pujasera. Setiap kios punya dapur, bahan, dan kasir sendiri. Kios bakso tidak mengambil bahan dari kulkas kios nasi goreng. Kalau kios bakso tutup sebentar untuk renovasi, kios lain tetap buka.\n\nSatu service Spring Boot adalah satu kios. Ia punya kode sendiri (dapur), database sendiri (kulkas), dan alamat sendiri (kasir) tempat service lain memesan lewat API."
+    },
+    {
+      "type": "theory",
+      "content": "### Struktur satu service\n\nService katalog yang kecil biasanya disusun seperti ini:\n\n```text\nkatalog/\n├── src/main/java/com/tokokita/katalog/\n│   ├── KatalogApplication.java\n│   ├── produk/\n│   │   ├── Produk.java              (entity)\n│   │   ├── ProdukRepository.java    (Spring Data JPA)\n│   │   ├── ProdukService.java       (aturan bisnis)\n│   │   ├── ProdukController.java    (REST API)\n│   │   └── ProdukDto.java           (bentuk data di API)\n├── src/main/resources/application.yml\n├── src/test/java/...\n├── Dockerfile\n└── pom.xml\n```\n\nKode dikelompokkan **per domain** (`produk/`), bukan per lapisan teknis di level atas. Kalau nanti ada `kategori/`, ia menjadi folder sendiri. Ini sejalan dengan prinsip memecah per domain dari modul 1."
+    },
+    {
+      "type": "theory",
+      "content": "### Endpoint pertama\n\n```java\n@RestController\n@RequestMapping(\"/produk\")\nclass ProdukController {\n    private final ProdukService service;\n\n    ProdukController(ProdukService service) {\n        this.service = service;\n    }\n\n    @GetMapping(\"/{id}\")\n    ProdukDto ambil(@PathVariable long id) {\n        return service.ambil(id);\n    }\n}\n\nrecord ProdukDto(long id, String nama, long harga, int stok) {}\n```\n\nHal yang perlu diperhatikan:\n\n- API mengembalikan **DTO** (`ProdukDto`), bukan entity JPA langsung. Struktur tabel bisa berubah tanpa mengubah kontrak API yang dipakai tim lain.\n- `record` membuat DTO singkat dan tidak bisa diubah setelah dibuat.\n- Kalau produk tidak ada, service melempar exception yang diubah menjadi status **404** oleh `@RestControllerAdvice`, bukan 500."
+    },
+    {
+      "type": "theory",
+      "content": "### Database milik sendiri\n\n`application.yml` katalog hanya menunjuk ke database katalog:\n\n```yaml\nspring:\n  application:\n    name: katalog\n  datasource:\n    url: jdbc:postgresql://db-katalog:5432/katalog\n    username: katalog\n    password: ${DB_PASSWORD}\n  jpa:\n    hibernate:\n      ddl-auto: validate\n```\n\n- `spring.application.name` dipakai di log, metrik, dan tracing, sehingga setiap baris log jelas berasal dari service mana.\n- Kata sandi diambil dari variabel lingkungan `DB_PASSWORD`, bukan ditulis di file.\n- `ddl-auto: validate` artinya Hibernate hanya memeriksa struktur tabel, tidak mengubahnya. Perubahan tabel dilakukan lewat alat migrasi seperti **Flyway**, dengan file SQL bernomor yang ikut di-review.\n\nService pesanan punya `application.yml` sendiri yang menunjuk ke `db-pesanan`. Keduanya tidak pernah membaca tabel satu sama lain."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengembalikan entity JPA langsung dari controller**\n\nSetiap perubahan kolom ikut mengubah API, dan relasi lazy bisa memicu query tambahan atau error saat diubah ke JSON.\n\n**2. Satu repo besar berisi kode semua service yang saling memanggil class**\n\nKalau service pesanan memanggil class katalog langsung, keduanya tidak bisa dirilis terpisah. Berbagi lewat API, bukan lewat class.\n\n**3. `ddl-auto: update` di produksi**\n\nHibernate bisa mengubah tabel tanpa review. Pakai migrasi seperti Flyway.\n\n**4. Kata sandi di `application.yml`**\n\nFile ini masuk Git. Pakai variabel lingkungan atau sistem secret.\n\n**5. Error tidak ditangani menjadi 500**\n\nProduk tidak ditemukan seharusnya 404, input salah seharusnya 400. Service lain bergantung pada status yang tepat."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Kolom baru merusak tim lain",
+      "peran": "Kamu di tim katalog. Controller-mu mengembalikan entity `Produk` langsung sebagai JSON.",
+      "situasi": "Kamu menambah kolom `catatanInternal` di entity untuk tim gudang. Esoknya tim aplikasi HP melapor: catatan internal tampil ke pembeli.",
+      "langkah": [
+        {
+          "pertanyaan": "Apa akar masalahnya?",
+          "pilihan": [
+            {
+              "teks": "Tim aplikasi HP salah menampilkan data",
+              "akibat": "Mereka hanya menampilkan JSON yang dikirim katalog."
+            },
+            {
+              "teks": "Kolom baru seharusnya ditaruh di tabel lain",
+              "akibat": "Bisa saja, tapi masalah yang sama akan terulang untuk kolom berikutnya."
+            },
+            {
+              "teks": "Entity dipakai langsung sebagai bentuk API, jadi setiap kolom baru otomatis ikut terkirim",
+              "akibat": "Tepat. Struktur tabel dan kontrak API menyatu, sehingga perubahan tabel bocor ke API.",
+              "terbaik": true
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Perbaikan jangka panjang yang tepat?",
+          "pilihan": [
+            {
+              "teks": "Pakai DTO seperti `ProdukDto` yang hanya memuat field untuk API publik",
+              "akibat": "Benar. Tabel boleh berubah, tapi yang dikirim ke tim lain hanya yang memang disepakati.",
+              "terbaik": true
+            },
+            {
+              "teks": "Tambah `@JsonIgnore` setiap kali ada kolom rahasia",
+              "akibat": "Bisa menambal, tapi mudah lupa untuk kolom berikutnya."
+            },
+            {
+              "teks": "Larang tim gudang menambah kolom",
+              "akibat": "Kebutuhan bisnis tetap ada. Yang perlu dipisah adalah bentuk data API."
+            }
+          ]
+        }
+      ],
+      "penutup": "Pisahkan entity dari bentuk data API dengan DTO. Kontrak API adalah janji ke tim lain, dan tidak boleh ikut berubah setiap kali tabel berubah."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Kenapa API sebaiknya mengembalikan DTO, bukan entity JPA?",
+          "options": [
+            "Supaya perubahan tabel tidak otomatis mengubah kontrak API",
+            "Karena entity tidak bisa diubah ke JSON",
+            "Supaya kode lebih panjang",
+            "Karena JPA melarangnya"
+          ],
+          "answer": 0,
+          "explanation": "DTO memisahkan struktur tabel dari bentuk API.",
+          "remedial": "- Setiap service adalah aplikasi Spring Boot sendiri dengan repo, database, dan rilis sendiri.\n- Kelompokkan kode per domain, bukan per lapisan teknis.\n- API mengembalikan DTO, bukan entity, supaya kontrak tidak ikut berubah.\n- Rahasia diambil dari variabel lingkungan; tabel diubah lewat migrasi.\n- Error diubah menjadi status yang tepat seperti 404 dan 400."
+        },
+        {
+          "question": "Kata sandi database di application.yml sebaiknya...",
+          "options": [
+            "Ditulis langsung supaya mudah",
+            "Diambil dari variabel lingkungan atau sistem secret",
+            "Disimpan di README",
+            "Dibagikan lewat chat"
+          ],
+          "answer": 1,
+          "explanation": "File konfigurasi masuk Git, jadi rahasia tidak boleh ditulis di sana.",
+          "remedial": "- Setiap service adalah aplikasi Spring Boot sendiri dengan repo, database, dan rilis sendiri.\n- Kelompokkan kode per domain, bukan per lapisan teknis.\n- API mengembalikan DTO, bukan entity, supaya kontrak tidak ikut berubah.\n- Rahasia diambil dari variabel lingkungan; tabel diubah lewat migrasi.\n- Error diubah menjadi status yang tepat seperti 404 dan 400."
+        },
+        {
+          "question": "Perubahan struktur tabel di produksi sebaiknya dilakukan lewat...",
+          "options": [
+            "ddl-auto: update",
+            "Migrasi seperti Flyway yang ikut di-review",
+            "Mengubah langsung di database produksi",
+            "Menghapus dan membuat ulang database"
+          ],
+          "answer": 1,
+          "explanation": "Migrasi tercatat, bisa di-review, dan berulang dengan sama di setiap lingkungan.",
+          "remedial": "- Setiap service adalah aplikasi Spring Boot sendiri dengan repo, database, dan rilis sendiri.\n- Kelompokkan kode per domain, bukan per lapisan teknis.\n- API mengembalikan DTO, bukan entity, supaya kontrak tidak ikut berubah.\n- Rahasia diambil dari variabel lingkungan; tabel diubah lewat migrasi.\n- Error diubah menjadi status yang tepat seperti 404 dan 400."
+        }
+      ]
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Setiap service adalah aplikasi Spring Boot sendiri dengan repo, database, dan rilis sendiri.",
+        "Kelompokkan kode per domain, bukan per lapisan teknis.",
+        "API mengembalikan DTO, bukan entity, supaya kontrak tidak ikut berubah.",
+        "Rahasia diambil dari variabel lingkungan; tabel diubah lewat migrasi.",
+        "Error diubah menjadi status yang tepat seperti 404 dan 400."
+      ]
+    }
+  ]
+}
