@@ -23,7 +23,7 @@ import { WadahHasilDom } from './WadahHasilDom';
 type Entri =
   | { jenis: 'lingga'; teks: string; label?: string; tantangan?: boolean }
   | { jenis: 'kode'; kode: string }
-  | { jenis: 'hasil'; teks: string; status: 'benar' | 'salah' | 'error' | 'target'; judul: string };
+  | { jenis: 'hasil'; teks: string; status: 'benar' | 'salah' | 'error' | 'target' | 'masukan'; judul: string };
 
 /** Jeda animasi contoh Lingga (milidetik). Kode lebih panjang dari perintah terminal, jadi diketik lebih cepat. */
 const JEDA_MULAI = 600;
@@ -96,8 +96,8 @@ function BlokKode({ kode, kursor, namaFile = 'Main.java' }: { kode: string; kurs
   );
 }
 
-function BlokHasil({ teks, status, judul }: { teks: string; status: 'benar' | 'salah' | 'error' | 'target'; judul: string }) {
-  const warna = status === 'benar' ? 'text-[#7ee2a8]' : status === 'error' ? 'text-[#ff9b8f]' : status === 'target' ? 'text-[#9cc9ff]' : 'text-[#f5d76e]';
+function BlokHasil({ teks, status, judul }: { teks: string; status: 'benar' | 'salah' | 'error' | 'target' | 'masukan'; judul: string }) {
+  const warna = status === 'benar' ? 'text-[#7ee2a8]' : status === 'error' ? 'text-[#ff9b8f]' : status === 'target' ? 'text-[#9cc9ff]' : status === 'masukan' ? 'text-[#DFE1E5]' : 'text-[#f5d76e]';
   return (
     <div className="rounded-[10px] overflow-hidden border-2 border-[var(--color-text-main)]">
       <div className={`px-3 py-1 bg-[#2b2b28] font-mono text-[12px] ${warna}`}>{judul}</div>
@@ -108,10 +108,16 @@ function BlokHasil({ teks, status, judul }: { teks: string; status: 'benar' | 's
   );
 }
 
+/** Ketikan pengguna (System.in). Di laptop diketik sendiri saat program berjalan; di sini dikirim otomatis saat Jalankan. */
+function entriKetikan(input: string): Entri {
+  return { jenis: 'hasil', teks: input.replace(/\n+$/, ''), status: 'masukan', judul: 'Ketikan pengguna (dikirim otomatis saat Jalankan)' };
+}
+
 /** Arahan sebuah langkah. Untuk tugas pengguna, sertakan hasil yang harus muncul supaya jelas targetnya. */
 function entriArahan(card: PraktikJavaCard, i: number): Entri[] {
   const l = card.langkah[i];
   const hasil: Entri[] = [{ jenis: 'lingga', teks: l.arahan, label: labelLangkahJava(card, i), tantangan: l.tantangan }];
+  if (!l.otomatis && l.input) hasil.push(entriKetikan(l.input));
   if (!l.otomatis && l.keluaran) {
     hasil.push({ jenis: 'hasil', teks: rapikanKeluaran(l.keluaran), status: 'target', judul: 'Hasil yang harus muncul' });
   }
@@ -182,6 +188,7 @@ function Praktik({ card, onSuccess }: { card: PraktikJavaCard; onSuccess: (attem
     setHurufContoh(null);
     berhasil([
       { jenis: 'kode', kode: langkah.jawaban },
+      ...(langkah.input ? [entriKetikan(langkah.input)] : []),
       { jenis: 'hasil', teks: rapikanKeluaran(langkah.keluaran), status: 'benar', judul: 'Hasil' },
     ]);
   };

@@ -52,6 +52,12 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PemutarLatihan } from '../components/latihan/PemutarLatihan';
 import { useCtrlEnter } from '../lib/ctrlEnter';
 
+/** Blok ```java run ketikan="Budi\n20"```: ketikan pengguna untuk program yang memakai Scanner. */
+function ketikanDariMeta(meta: unknown): { input?: string } {
+  const m = typeof meta === 'string' ? /ketikan="([^"]*)"/.exec(meta) : null;
+  return m ? { input: m[1].replace(/\\n/g, '\n') } : {};
+}
+
 function CodeBlockWithCopy({ children, className, ...props }: any) {
   const [copied, setCopied] = useState(false);
   
@@ -317,6 +323,7 @@ export default function LessonPage() {
                         card={{
                           type: 'runnable',
                           code: String(children).replace(/\n$/, ''),
+                          ...ketikanDariMeta(node?.data?.meta || props.node?.data?.meta || props.node?.meta),
                         }}
                         mini={true}
                         language={explicitLang}

@@ -101,7 +101,7 @@ function processLesson(lessonFile) {
     if (c.runnable === false) return;
 
     if (c.type === 'runnable' && c.code) {
-      const res = runJava(c.code, '', v);
+      const res = runJava(c.code, c.input || '', v);
       if (!res.success) {
         errors++;
         report += `| ${data.id} | ${index} (runnable) | Kompilasi gagal: ${res.error.replace(/\n/g, '<br>')} |\n`;
@@ -139,7 +139,7 @@ function processLesson(lessonFile) {
 
     // predict_output
     if (c.type === 'predict_output' && c.code) {
-      const res = runJava(c.code, '', v);
+      const res = runJava(c.code, c.input || '', v);
       if (!res.success) {
         errors++;
         report += `| ${data.id} | ${index} (predict) | Eksekusi gagal: ${res.error.replace(/\n/g, '<br>')} |\n`;
