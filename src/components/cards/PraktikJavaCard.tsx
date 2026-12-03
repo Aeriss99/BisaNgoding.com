@@ -86,7 +86,7 @@ function BlokKode({ kode, kursor, namaFile = 'Main.java' }: { kode: string; kurs
   return (
     <div className="rounded-[10px] overflow-hidden border-2 border-[var(--color-text-main)]">
       <div className="px-3 py-1 bg-[#2b2b28] text-[#bdb7a8] font-mono text-[12px]">{namaFile}</div>
-      <pre className="m-0 px-4 py-3 bg-[#1d1d1b] text-[#f5f1e6] font-mono text-[13px] leading-[20px] whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <pre className="m-0 px-4 py-3 bg-[#1d1d1b] text-[#f5f1e6] font-mono text-[13px] leading-[20px] whitespace-pre overflow-x-auto">
         {kode}
         {kursor && (
           <span aria-hidden="true" className="inline-block w-[0.6em] h-[1.1em] align-text-bottom bg-[#f5f1e6] ml-[1px]" />
