@@ -18,8 +18,33 @@ import { runTsCode } from '../../lib/tsRunner';
 import { artiGalatTs } from '../../lib/tsPeriksa';
 import { WadahHasilDom } from './WadahHasilDom';
 
+/**
+ * Ketikan pengguna untuk program yang membaca System.in (Scanner). Di laptop, pengguna mengetiknya
+ * sendiri saat program berjalan; di situs, ketikan diisi dulu lalu dikirim saat Jalankan.
+ */
+export function KotakKetikan({ nilai, onChange }: { nilai: string; onChange: (v: string) => void }) {
+  const baris = Math.max(2, Math.min(6, nilai.split('\n').length));
+  return (
+    <div className="bg-[#1E1F22] rounded-xl border-2 border-[var(--color-text-main)] shadow-[4px_4px_0_var(--color-text-main)] overflow-hidden">
+      <div className="bg-[#2B2D30] px-4 py-2 text-[#f5d76e] text-xs font-mono border-b border-[#111]">Ketikan pengguna</div>
+      <textarea
+        aria-label="Ketikan pengguna"
+        value={nilai}
+        onChange={(e) => onChange(e.target.value)}
+        rows={baris}
+        spellCheck={false}
+        className="w-full bg-transparent text-[#DFE1E5] font-mono text-[14px] leading-[1.6] px-4 py-3 outline-none resize-y"
+      />
+      <p className="px-4 pb-3 text-xs text-[#9aa0a6]">
+        Di laptop, kamu mengetik ini sendiri saat program berjalan. Di sini, isi dulu lalu tekan Jalankan. Setiap baris = satu kali Enter.
+      </p>
+    </div>
+  );
+}
+
 export function RunnableCardComponent({ card, mini = false, language = 'java', lessonRunnable = true }: { card: RunnableCard, mini?: boolean, language?: string, lessonRunnable?: boolean }) {
   const [code, setCode] = useState(card.code);
+  const [masukan, setMasukan] = useState(card.input ?? '');
   const [output, setOutput] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
@@ -34,6 +59,7 @@ export function RunnableCardComponent({ card, mini = false, language = 'java', l
 
   const resetCode = () => {
     setCode(card.code);
+    setMasukan(card.input ?? '');
   };
 
   const getFirstErrorHint = (out: string) => {
@@ -63,10 +89,10 @@ export function RunnableCardComponent({ card, mini = false, language = 'java', l
         : language === 'typescript'
         ? await runTsCode(code, (s) => setStatusText(s))
         : language === 'python'
-        ? await runPythonCode(code, "", (s) => setStatusText(s))
+        ? await runPythonCode(code, masukan, (s) => setStatusText(s))
         : language === 'php'
         ? await runPhpCode(code, (s) => setStatusText(s))
-        : await runJavaCode(code, "", (s) => setStatusText(s));
+        : await runJavaCode(code, masukan, (s) => setStatusText(s));
         
       if (res.timedOut) {
         setTimedOut(true);
@@ -114,6 +140,10 @@ export function RunnableCardComponent({ card, mini = false, language = 'java', l
 
       {card.html && language === 'javascript' && (
         <WadahHasilDom html={card.html} />
+      )}
+
+      {card.input !== undefined && (
+        <KotakKetikan nilai={masukan} onChange={setMasukan} />
       )}
 
       {/* Tampilkan anotasinya di bawah (khususnya untuk HP) jika belum sempat bikin gutter */}

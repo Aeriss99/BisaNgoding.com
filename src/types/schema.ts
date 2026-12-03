@@ -429,6 +429,8 @@ export interface RunnableCard {
   type: 'runnable';
   html?: string;
   code: string;
+  /** Ketikan pengguna (System.in) untuk materi Scanner. Tampil sebagai kotak yang bisa diubah sebelum Jalankan. */
+  input?: string;
   predict?: {
     question: string;
     options: string[];
