@@ -103,6 +103,8 @@ export function mergeProgress(
   local = disesuaikan.local;
   cloud = disesuaikan.cloud;
   const resetKelas = disesuaikan.resetKelas;
+  const resetModul = disesuaikan.resetModul;
+  const modulTetapTerbuka = Array.from(new Set([...(local.modulTetapTerbuka || []), ...(cloud.modulTetapTerbuka || [])]));
 
   const completedLessons = Array.from(
     new Set([
@@ -166,6 +168,8 @@ export function mergeProgress(
     maxSeenDate,
     resetAt,
     ...(Object.keys(resetKelas).length ? { resetKelas } : {}),
+    ...(Object.keys(resetModul).length ? { resetModul } : {}),
+    ...(modulTetapTerbuka.length ? { modulTetapTerbuka } : {}),
     latihanUlang: gabungLatihanUlang(local.latihanUlang ?? {}, cloud.latihanUlang ?? {}),
   };
 }

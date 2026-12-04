@@ -139,6 +139,8 @@ export function syaratAkhir(mod: Module, progress: any): { terpenuhi: boolean; m
 
 export function checkModuleUnlocked(mod: Module, progress: any): boolean {
   if (progress.unlockAll) return true;
+  // Modul yang sudah terbuka saat modul lain di kelas ini di-reset tetap terbuka.
+  if (progress.modulTetapTerbuka?.includes(mod.id)) return true;
   if (mod.syaratAkhir) return syaratAkhir(mod, progress).terpenuhi;
   const courseModules = modulesData
     .filter((m) => (m.courseId || 'java') === (mod.courseId || 'java') && m.status !== 'draft')

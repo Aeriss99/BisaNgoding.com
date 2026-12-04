@@ -10,6 +10,7 @@ import {
   LogOut,
   Unlock,
   RotateCcw,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useKonfirmasi } from '../components/ui/DialogKonfirmasi';
@@ -17,10 +18,12 @@ import { useKeluar } from '../components/layout/MenuAtas';
 import { formatTanggalBuild } from '../lib/pembaruanAplikasi';
 import { ringkasanProgres } from '../lib/progres';
 import { isiKelas } from '../lib/resetKelas';
+import { ringkasanKelas } from '../lib/kelas';
 
 export default function Profile() {
-  const { progress, importProgress, toggleUnlockAll, resetKelas, syncStatus, streakHariIni } =
+  const { progress, importProgress, toggleUnlockAll, resetKelas, resetModul, syncStatus, streakHariIni } =
     useProgress();
+  const [kelasTerbuka, setKelasTerbuka] = useState<string | null>(null);
   const { user, isAdmin, masukGoogle, isSupabaseConfigured } =
     useAuth();
   const [message, setMessage] = useState('');
@@ -132,6 +135,19 @@ export default function Profile() {
     });
     if (!setuju) return;
     resetKelas(courseId);
+    tampilkanPesan(`Progres ${nama} berhasil direset!`);
+  };
+
+  const handleResetModul = async (moduleId: string, nama: string) => {
+    const setuju = await konfirmasi({
+      judul: `Reset ${nama}?`,
+      pesan: `Materi, nilai quiz, dan cek pemahaman di ${nama} akan dihapus, jadi modul ini mulai dari awal. Modul lain tetap terbuka, dan XP, streak, serta sertifikat tidak berubah. Tindakan ini tidak bisa dibatalkan.`,
+      teksYa: 'RESET MODUL',
+      teksBatal: 'BATAL',
+      bahaya: true,
+    });
+    if (!setuju) return;
+    resetModul(moduleId);
     tampilkanPesan(`Progres ${nama} berhasil direset!`);
   };
 
@@ -307,26 +323,70 @@ export default function Profile() {
           </label>
 
           <div className="mt-8 space-y-2" data-testid="reset-per-kelas">
-            <h3 className="font-bold text-gray-800">Reset per kelas</h3>
-            <p className="text-sm text-gray-600">Mulai ulang satu kelas saja. XP, streak, sertifikat, dan kelas lain tidak berubah.</p>
+            <h3 className="font-bold text-gray-800">Reset per kelas atau per modul</h3>
+            <p className="text-sm text-gray-600">Mulai ulang satu kelas, atau buka "Per modul" untuk mengulang satu modul saja. XP, streak, sertifikat, dan kelas lain tidak berubah.</p>
             {kelasDimulai.length === 0 ? (
               <p className="text-sm text-gray-500">Belum ada kelas yang dimulai.</p>
             ) : (
               kelasDimulai.map((k) => {
                 const nama = k.course.title.replace(/^Kelas /, '');
+                const terbuka = kelasTerbuka === k.course.id;
+                const modulDimulai = terbuka
+                  ? (ringkasanKelas(k.course.id, progress)?.modul ?? []).filter((m) => m.jumlahSelesai > 0 || m.skorQuiz !== undefined)
+                  : [];
                 return (
-                  <div key={k.course.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-gray-200 bg-white">
-                    <div className="min-w-0">
-                      <div className="font-medium text-gray-800 truncate">{nama}</div>
-                      <div className="text-xs text-gray-500">{k.totalSelesai} dari {k.totalMateri} materi · {k.persen}%</div>
+                  <div key={k.course.id} className="rounded-lg border border-gray-200 bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
+                      <div className="min-w-0 flex-1 basis-40">
+                        <div className="font-medium text-gray-800">{nama}</div>
+                        <div className="text-xs text-gray-500">{k.totalSelesai} dari {k.totalMateri} materi · {k.persen}%</div>
+                      </div>
+                      <div className="shrink-0 flex items-center gap-2">
+                        <button
+                          onClick={() => setKelasTerbuka(terbuka ? null : k.course.id)}
+                          className="flex items-center gap-1 text-sm font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg px-2.5 py-2"
+                          aria-expanded={terbuka}
+                          aria-label={`Reset per modul ${nama}`}
+                        >
+                          Per modul <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                          onClick={() => handleResetKelas(k.course.id, nama)}
+                          className="flex items-center gap-1.5 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-3 py-2"
+                          aria-label={`Reset ${nama}`}
+                        >
+                          <RotateCcw className="w-4 h-4" /> Reset
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      onClick={() => handleResetKelas(k.course.id, nama)}
-                      className="shrink-0 flex items-center gap-1.5 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-3 py-2"
-                      aria-label={`Reset ${nama}`}
-                    >
-                      <RotateCcw className="w-4 h-4" /> Reset
-                    </button>
+                    {terbuka && (
+                      <ul className="border-t border-gray-200 divide-y divide-gray-100" data-testid={`modul-${k.course.id}`}>
+                        {modulDimulai.length === 0 ? (
+                          <li className="p-3 text-sm text-gray-500">Belum ada modul yang dimulai.</li>
+                        ) : (
+                          modulDimulai.map((m) => {
+                            const namaModul = `Modul ${m.nomor}: ${m.mod.title}`;
+                            return (
+                              <li key={m.mod.id} className="flex items-center justify-between gap-3 p-3 pl-4">
+                                <div className="min-w-0">
+                                  <div className="text-sm text-gray-800">{namaModul}</div>
+                                  <div className="text-xs text-gray-500">
+                                    {m.jumlahSelesai} dari {m.jumlahMateri} materi{m.skorQuiz !== undefined ? ` · quiz ${m.skorQuiz}` : ''}
+                                  </div>
+                                </div>
+                                <button
+                                  onClick={() => handleResetModul(m.mod.id, namaModul)}
+                                  className="shrink-0 flex items-center gap-1.5 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-3 py-1.5"
+                                  aria-label={`Reset ${namaModul}`}
+                                >
+                                  <RotateCcw className="w-4 h-4" /> Reset
+                                </button>
+                              </li>
+                            );
+                          })
+                        )}
+                      </ul>
+                    )}
                   </div>
                 );
               })
