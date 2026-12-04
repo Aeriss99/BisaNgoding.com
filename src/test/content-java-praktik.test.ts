@@ -358,11 +358,10 @@ for (const [folder, awalan, jumlah] of MODUL_JS) {
 }
 
 /**
- * Proyek Aplikasi Todolist (setelah Java Dasar) dan Java Stream: 6 kartu teori per materi,
- * praktik bersama Lingga 5 langkah (contoh, 3 tugas, 1 tantangan) tepat sebelum cek pemahaman.
+ * Java Stream: 6 kartu teori per materi, praktik bersama Lingga 5 langkah (contoh, 3 tugas, 1 tantangan)
+ * tepat sebelum cek pemahaman. Proyek Aplikasi Todolist memakai pola praktik dulu, lihat content-java-todolist.test.ts.
  */
 for (const [folder, awalan, banyak] of [
-  ['module-01c-todolist', 'Aplikasi Todolist', 10],
   ['module-08-stream', 'Todolist Stream', 12],
 ] as const) {
   describe(`Praktik bersama Lingga di ${folder}`, () => {
