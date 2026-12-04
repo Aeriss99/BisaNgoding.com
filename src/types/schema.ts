@@ -565,6 +565,10 @@ export interface UserProgress {
   resetAt?: string;
   /** Waktu reset per kelas (courseId -> ISO). Lihat src/lib/resetKelas.ts. */
   resetKelas?: Record<string, string>;
+  /** Waktu reset per modul (moduleId -> ISO). Lihat src/lib/resetKelas.ts. */
+  resetModul?: Record<string, string>;
+  /** Modul yang tetap terbuka walaupun modul sebelumnya di-reset. */
+  modulTetapTerbuka?: string[];
   /** Soal yang pernah dijawab salah. Kunci: lihat src/lib/latihanUlang.ts. */
   latihanUlang?: Record<string, EntriLatihanUlang>;
 }

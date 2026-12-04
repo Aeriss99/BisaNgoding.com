@@ -7,7 +7,7 @@ import React, {
 } from 'react';
 import type { UserProgress } from '../types/schema';
 import { toISODate } from '../lib/resetLogic';
-import { resetSatuKelas } from '../lib/resetKelas';
+import { resetSatuKelas, resetSatuModul } from '../lib/resetKelas';
 import { useAuth } from './AuthContext';
 import { progresSetelahMateri, streakTampil, tanggalLokal } from '../lib/streak';
 import {
@@ -36,6 +36,7 @@ export interface ProgressContextType {
   toggleUnlockAll: (enabled: boolean) => void;
   /** Hapus progres satu kelas saja (materi, quiz, cek pemahaman). */
   resetKelas: (courseId: string) => void;
+  resetModul: (moduleId: string) => void;
   addXP: (amount: number) => void;
   saveQuizScore: (moduleId: string, score: number, passed: boolean) => void;
   catatJawabanSalah: (kunci: string, jenis: 'cek' | 'quiz', sumber: string) => void;
@@ -457,6 +458,14 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const resetModul = (moduleId: string) => {
+    setProgress((prev) => {
+      const next = resetSatuModul(prev, moduleId);
+      saveProgressState(next);
+      return next;
+    });
+  };
+
   const addXP = (amount: number) => {
     setProgress((prev) => {
       const nextProgress = { ...prev, xp: prev.xp + amount };
@@ -548,6 +557,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         importProgress,
         toggleUnlockAll,
         resetKelas,
+        resetModul,
         addXP,
         saveQuizScore,
         catatJawabanSalah,
