@@ -9,8 +9,9 @@ const ROOT = path.resolve(__dirname, '../..');
 type Soal = { question: string; options: string[]; answer: number; code?: string; explanation?: string };
 
 const KELAS = [
-  { id: 'spring-boot', komentar: '//', modul: ['spring-dasar'] },
-  { id: 'devops', komentar: '#', modul: ['devops-pengenalan', 'devops-docker', 'devops-compose', 'devops-cicd', 'devops-deploy', 'devops-kubernetes', 'devops-cloud', 'devops-monitoring', 'devops-terraform'] },
+  // Modul Spring Boot setelah Spring Dasar punya kartu "Coba di Laptop" setelah teori (permintaan Lingga 5 Des).
+  { id: 'spring-boot', komentar: '//', modul: ['spring-dasar', 'spring-boot-dasar', 'spring-web-mvc', 'spring-restful-api'], laptop: ['spring-boot-dasar', 'spring-web-mvc', 'spring-restful-api'] },
+  { id: 'devops', komentar: '#', laptop: [] as string[], modul: ['devops-pengenalan', 'devops-docker', 'devops-compose', 'devops-cicd', 'devops-deploy', 'devops-kubernetes', 'devops-cloud', 'devops-monitoring', 'devops-terraform'] },
 ];
 
 for (const kelas of KELAS) {
@@ -72,17 +73,19 @@ for (const kelas of KELAS) {
     });
 
     for (const { folder, data } of lessons) {
+      const lap = kelas.laptop.includes(data.moduleId);
+      const o = lap ? 1 : 0;
       describe(`${folder}/${data.id}`, () => {
         it('tanpa tombol jalankan', () => {
           expect(data.runnable).toBe(false);
           expect(data.cards.filter((c: { type: string }) => c.type === 'runnable' || c.type === 'code_challenge')).toEqual([]);
         });
 
-        it('8 kartu dengan urutan tetap, ringkasan 3-5 poin, teori cukup panjang', () => {
+        it('kartu dengan urutan tetap, ringkasan 3-5 poin, teori cukup panjang', () => {
           expect(data.cards.map((c: { type: string }) => c.type)).toEqual([
-            'theory', 'theory', 'theory', 'theory', 'understanding_check', 'predict_output', 'fill_blank', 'summary',
+            'theory', 'theory', 'theory', 'theory', ...(lap ? ['panduan_laptop'] : []), 'understanding_check', 'predict_output', 'fill_blank', 'summary',
           ]);
-          const n = data.cards[7].points.length;
+          const n = data.cards[7 + o].points.length;
           expect(n >= 3 && n <= 5).toBe(true);
           for (const t of data.cards.slice(0, 4)) expect(t.content.length).toBeGreaterThan(400);
           expect(data.cards[2].content).toContain('### Contoh');
@@ -90,9 +93,9 @@ for (const kelas of KELAS) {
         });
 
         it('soal punya 4 opsi unik, kunci valid, penjelasan, dan kunci cek tidak sama semua', () => {
-          const cek: Soal[] = data.cards[4].questions;
+          const cek: Soal[] = data.cards[4 + o].questions;
           expect(cek.length).toBe(3);
-          const soal = [...cek, data.cards[5]];
+          const soal = [...cek, data.cards[5 + o]];
           for (const q of soal) {
             expect(new Set(q.options).size, q.question).toBe(4);
             expect(q.answer >= 0 && q.answer < 4).toBe(true);
@@ -103,11 +106,21 @@ for (const kelas of KELAS) {
         });
 
         it(`isian: jumlah ___ sama dengan jawaban, punya petunjuk (question atau komentar ${kelas.komentar})`, () => {
-          const c = data.cards[6];
+          const c = data.cards[6 + o];
           expect((c.code.match(/___/g) || []).length).toBe(c.answers.length);
           expect(Boolean(c.question?.trim()) || c.code.trimStart().startsWith(kelas.komentar)).toBe(true);
           for (const a of c.answers) expect(a.trim().length).toBeGreaterThan(0);
         });
+
+        if (lap) {
+          it('kartu Coba di Laptop: judul, syarat JDK, minimal 2 langkah, ada hasil yang harus muncul', () => {
+            const c = data.cards[4];
+            expect(c.judul.startsWith('Coba di Laptop: ')).toBe(true);
+            expect(c.syarat.some((s: string) => s.includes('JDK 17'))).toBe(true);
+            expect(c.langkah.length).toBeGreaterThanOrEqual(2);
+            expect(c.langkah.some((l: { hasil?: string }) => l.hasil)).toBe(true);
+          });
+        }
 
         it('tidak ada placeholder', () => {
           const teks = JSON.stringify(data);

@@ -1,0 +1,125 @@
+{
+  "id": "spring-restful-api-01",
+  "moduleId": "spring-restful-api",
+  "order": 1,
+  "title": "@RestController dan JSON",
+  "estimatedMinutes": 13,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Halaman HTML dibuat untuk dibaca manusia. Aplikasi HP, website React, atau sistem kantor lain tidak butuh HTML. Mereka butuh **data mentah** yang mudah diolah program. Format yang paling umum adalah **JSON**:\n\n```json\n{\"id\":1,\"nama\":\"Kopi Susu\",\"stok\":12}\n```\n\nAplikasi yang menjawab dengan data (bukan halaman) disebut **API**. Kalau alamat dan method HTTP-nya mengikuti kebiasaan tertentu (dibahas di materi berikutnya), disebut **REST API**.\n\nIbarat dapur restoran yang melayani ojek online: ojek tidak perlu meja dan menu bergambar, cukup pesanan yang jelas dan makanan yang dibungkus rapi.\n\nDi Spring, controller API ditandai `@RestController`. Ini sama dengan `@Controller` + `@ResponseBody` di **setiap** method, jadi nilai kembalian selalu dikirim sebagai isi response."
+    },
+    {
+      "type": "theory",
+      "content": "**Object Java otomatis menjadi JSON**\n\nStarter webmvc membawa **Jackson**, library pengubah object Java menjadi JSON. Kalau method `@RestController` mengembalikan object, Jackson mengubahnya:\n\n| Nilai kembalian | JSON yang dikirim |\n|---|---|\n| `new Produk(1, \"Kopi Susu\", 12)` | `{\"id\":1,\"nama\":\"Kopi Susu\",\"stok\":12}` |\n| `List<Produk>` | `[{...},{...}]` (array) |\n| `String` | teks apa adanya (bukan JSON) |\n\nNama field JSON diambil dari nama komponen record (atau getter class biasa).\n\n**Kebiasaan alamat API**: diawali `/api`, memakai **kata benda jamak atau tunggal yang konsisten**, bukan kata kerja.\n\n| Kurang tepat | Lebih tepat |\n|---|---|\n| `/ambilSemuaProduk` | `GET /api/produk` |\n| `/hapusProduk?id=3` | `DELETE /api/produk/3` |\n\nKata kerjanya diwakili oleh **method HTTP** (GET, POST, PUT, DELETE), dibahas di materi 2-4.\n\n**Data contoh**: produk disimpan di `ProdukService` memakai `ConcurrentSkipListMap`, yaitu `Map` yang urut berdasarkan id dan aman dipakai banyak permintaan sekaligus."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```java\npublic record Produk(long id, String nama, int stok) {\n}\n```\n\n```java\n@Service\npublic class ProdukService {\n    private final Map<Long, Produk> data = new ConcurrentSkipListMap<>();\n    private final AtomicLong idTerakhir = new AtomicLong();\n\n    public ProdukService() {\n        simpan(\"Kopi Susu\", 12);\n        simpan(\"Teh Manis\", 0);\n        simpan(\"Roti Bakar\", 5);\n    }\n\n    public List<Produk> semua() {\n        return List.copyOf(data.values());\n    }\n\n    public Optional<Produk> cari(long id) {\n        return Optional.ofNullable(data.get(id));\n    }\n\n    public Produk simpan(String nama, int stok) {\n        long id = idTerakhir.incrementAndGet();\n        Produk p = new Produk(id, nama, stok);\n        data.put(id, p);\n        return p;\n    }\n}\n```\n\n```java\n@RestController\n@RequestMapping(\"/api/produk\")\npublic class ProdukApiController {\n    private final ProdukService service;\n\n    public ProdukApiController(ProdukService service) {\n        this.service = service;\n    }\n\n    @GetMapping\n    public List<Produk> semua() {\n        return service.semua();\n    }\n}\n```\n\n`@RequestMapping(\"/api/produk\")` di atas class menjadi awalan semua alamat di class itu, jadi `@GetMapping` tanpa isi berarti `GET /api/produk`.\n\n```bash\ncurl http://localhost:8080/api/produk\n```\n\n```text\n[{\"id\":1,\"nama\":\"Kopi Susu\",\"stok\":12},{\"id\":2,\"nama\":\"Teh Manis\",\"stok\":0},{\"id\":3,\"nama\":\"Roti Bakar\",\"stok\":5}]\n```\n\nLihat header-nya dengan `curl -i`: ada `Content-Type: application/json`, tanda bagi program penerima bahwa isinya JSON."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Memakai `@Controller` tanpa `@ResponseBody` untuk API**\n\nSalah:\n\n```java\n@Controller\n@RequestMapping(\"/api/produk\")\npublic class ProdukApiController {\n    @GetMapping\n    public List<Produk> semua() { ... }\n}\n```\n\nSpring mencoba mencari template bernama sesuai alamat dan gagal. Benar: `@RestController`.\n\n**2. Mengembalikan JSON buatan sendiri sebagai String**\n\nSalah:\n\n```java\n@GetMapping\npublic String semua() {\n    return \"{\\\"id\\\":1,\\\"nama\\\":\\\"Kopi Susu\\\"}\";\n}\n```\n\nMudah salah tanda kutip, tidak di-escape kalau nama berisi `\"`, dan `Content-Type`-nya bukan `application/json`. Benar: kembalikan object atau `List`, biarkan Jackson yang mengubah.\n\n**3. Class tanpa getter**\n\nSalah: class biasa dengan field `private` tanpa getter.\n\n```java\npublic class Produk {\n    private long id;\n    private String nama;\n}\n```\n\nJackson tidak bisa membaca field privat tanpa getter, sehingga JSON-nya kosong atau gagal. Benar: pakai `record` (otomatis punya method pembaca) atau tambahkan getter."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: API Pertama",
+      "pembuka": "Buat endpoint GET /api/produk yang menjawab JSON.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dengan spring-boot-starter-webmvc (modul Spring Web MVC)",
+        "curl. Di Windows, jalankan perintahnya di Git Bash supaya tanda kutip JSON tidak berubah"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat record Produk, ProdukService, dan ProdukApiController seperti di contoh (package com.example.belajarspring.api)."
+        },
+        {
+          "teks": "Jalankan aplikasi lalu minta daftar produk.",
+          "kode": "./mvnw spring-boot:run\n# terminal kedua:\ncurl http://localhost:8080/api/produk",
+          "hasil": "[{\"id\":1,\"nama\":\"Kopi Susu\",\"stok\":12},{\"id\":2,\"nama\":\"Teh Manis\",\"stok\":0},{\"id\":3,\"nama\":\"Roti Bakar\",\"stok\":5}]"
+        },
+        {
+          "teks": "Lihat header response.",
+          "kode": "curl -i http://localhost:8080/api/produk",
+          "hasil": "HTTP/1.1 200\nContent-Type: application/json"
+        }
+      ],
+      "penutup": "Buka alamat yang sama di browser juga bisa. Firefox dan Chrome menampilkan JSON dengan rapi."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Apa beda @RestController dengan @Controller?",
+          "options": [
+            "@RestController hanya untuk method POST",
+            "@RestController = @Controller + @ResponseBody di setiap method",
+            "@RestController tidak dipindai component scan",
+            "Tidak ada bedanya"
+          ],
+          "answer": 1,
+          "explanation": "Semua nilai kembalian di @RestController dikirim sebagai isi response, biasanya JSON.",
+          "remedial": "- API menjawab dengan data (biasanya JSON) untuk dibaca program, bukan halaman untuk manusia.\n- @RestController = @Controller + @ResponseBody di setiap method.\n- Jackson mengubah object, record, dan List menjadi JSON secara otomatis.\n- @RequestMapping di class menjadi awalan alamat; alamat memakai kata benda, kata kerjanya method HTTP."
+        },
+        {
+          "question": "Siapa yang mengubah object Java menjadi JSON di Spring Boot?",
+          "options": [
+            "Thymeleaf",
+            "Tomcat",
+            "Jackson",
+            "Maven"
+          ],
+          "answer": 2,
+          "explanation": "Jackson dibawa oleh starter webmvc dan dipakai otomatis untuk @RestController.",
+          "remedial": "- API menjawab dengan data (biasanya JSON) untuk dibaca program, bukan halaman untuk manusia.\n- @RestController = @Controller + @ResponseBody di setiap method.\n- Jackson mengubah object, record, dan List menjadi JSON secara otomatis.\n- @RequestMapping di class menjadi awalan alamat; alamat memakai kata benda, kata kerjanya method HTTP."
+        },
+        {
+          "question": "Alamat mana yang paling sesuai kebiasaan REST untuk mengambil semua produk?",
+          "options": [
+            "GET /api/produk",
+            "GET /api/ambilSemuaProduk",
+            "POST /api/produk/semua",
+            "GET /produkList.json"
+          ],
+          "answer": 0,
+          "explanation": "Alamat memakai kata benda; kata kerjanya diwakili method HTTP.",
+          "remedial": "- API menjawab dengan data (biasanya JSON) untuk dibaca program, bukan halaman untuk manusia.\n- @RestController = @Controller + @ResponseBody di setiap method.\n- Jackson mengubah object, record, dan List menjadi JSON secara otomatis.\n- @RequestMapping di class menjadi awalan alamat; alamat memakai kata benda, kata kerjanya method HTTP."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "Apa yang dikirim ke curl?",
+      "code": "public record Menu(String nama, int harga) { }\n\n@RestController\npublic class MenuController {\n    @GetMapping(\"/api/menu/favorit\")\n    public Menu favorit() {\n        return new Menu(\"Es Jeruk\", 8000);\n    }\n}\n\n$ curl http://localhost:8080/api/menu/favorit",
+      "options": [
+        "Menu[nama=Es Jeruk, harga=8000]",
+        "{\"nama\":\"Es Jeruk\",\"harga\":8000}",
+        "Halaman error karena template favorit tidak ada",
+        "Es Jeruk 8000"
+      ],
+      "answer": 1,
+      "explanation": "@RestController mengirim object sebagai JSON. Nama field JSON berasal dari nama komponen record."
+    },
+    {
+      "type": "fill_blank",
+      "code": "@___\n@RequestMapping(\"/api/produk\")\npublic class ProdukApiController {\n\n    @___\n    public List<Produk> semua() {\n        return service.semua();\n    }\n}",
+      "answers": [
+        "RestController",
+        "GetMapping"
+      ],
+      "question": "Endpoint GET /api/produk yang menjawab JSON."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "API menjawab dengan data (biasanya JSON) untuk dibaca program, bukan halaman untuk manusia.",
+        "@RestController = @Controller + @ResponseBody di setiap method.",
+        "Jackson mengubah object, record, dan List menjadi JSON secara otomatis.",
+        "@RequestMapping di class menjadi awalan alamat; alamat memakai kata benda, kata kerjanya method HTTP."
+      ]
+    }
+  ]
+}

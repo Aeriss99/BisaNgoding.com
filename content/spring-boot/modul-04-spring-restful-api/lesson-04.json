@@ -1,0 +1,131 @@
+{
+  "id": "spring-restful-api-04",
+  "moduleId": "spring-restful-api",
+  "order": 4,
+  "title": "PUT dan DELETE",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Melengkapi CRUD: **mengubah** dan **menghapus** produk.\n\n| Method | Artinya | Isi permintaan | Jawaban berhasil |\n|---|---|---|---|\n| `PUT /api/produk/2` | ganti seluruh data produk 2 | JSON data lengkap | 200 dengan data baru |\n| `DELETE /api/produk/2` | hapus produk 2 | tidak ada | **204 No Content** |\n\nKeduanya menjawab **404** kalau produknya tidak ada.\n\n`PUT` berarti **mengganti**: pemanggil mengirim data lengkap (nama dan stok). Field yang tidak dikirim ikut berubah menjadi kosong. Untuk mengubah sebagian (misalnya hanya stok), REST punya method `PATCH`, tapi PUT sudah cukup untuk sebagian besar kebutuhan.\n\n`204 No Content` artinya berhasil, dan memang tidak ada yang perlu dikirim kembali. Program pemanggil tidak perlu membaca isi apa pun.\n\nIbarat mengganti kartu nama: PUT mencetak kartu baru seluruhnya, DELETE membuang kartunya."
+    },
+    {
+      "type": "theory",
+      "content": "**Method tambahan di `ProdukService`**\n\n```java\npublic Optional<Produk> ganti(long id, String nama, int stok) {\n    if (!data.containsKey(id)) {\n        return Optional.empty();\n    }\n    Produk p = new Produk(id, nama, stok);\n    data.put(id, p);\n    return Optional.of(p);\n}\n\npublic boolean hapus(long id) {\n    return data.remove(id) != null;\n}\n```\n\n`Map.remove` mengembalikan nilai yang dihapus, atau `null` kalau kuncinya memang tidak ada. Dari situ kita tahu apakah perlu menjawab 204 atau 404.\n\n**Sifat penting PUT dan DELETE: idempotent**\n\nMengirim permintaan yang sama berkali-kali memberi **keadaan akhir yang sama**. PUT yang sama dua kali tetap menghasilkan data yang sama. DELETE kedua menjawab 404, tapi produknya tetap tidak ada. POST tidak idempotent: dikirim dua kali berarti dua produk baru.\n\nSifat ini penting saat koneksi putus dan aplikasi pemanggil mengulang permintaan. PUT dan DELETE aman diulang, POST tidak."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\nTambahkan di `ProdukApiController`:\n\n```java\n@PutMapping(\"/{id}\")\npublic ResponseEntity<Produk> ganti(@PathVariable long id, @RequestBody ProdukBaru data) {\n    return service.ganti(id, data.nama(), data.stok())\n            .map(ResponseEntity::ok)\n            .orElse(ResponseEntity.notFound().build());\n}\n\n@DeleteMapping(\"/{id}\")\npublic ResponseEntity<Void> hapus(@PathVariable long id) {\n    if (service.hapus(id)) {\n        return ResponseEntity.noContent().build();\n    }\n    return ResponseEntity.notFound().build();\n}\n```\n\n```bash\ncurl -i -X PUT http://localhost:8080/api/produk/2 \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"nama\":\"Teh Manis\",\"stok\":30}'\n```\n\n```text\nHTTP/1.1 200\n...\n{\"id\":2,\"nama\":\"Teh Manis\",\"stok\":30}\n```\n\n```bash\ncurl -i -X DELETE http://localhost:8080/api/produk/3\ncurl -i -X DELETE http://localhost:8080/api/produk/3\n```\n\n```text\nHTTP/1.1 204\n...\nHTTP/1.1 404\n...\n```\n\nPenghapusan pertama berhasil (204). Yang kedua 404 karena produk 3 sudah tidak ada. `ResponseEntity<Void>` artinya response ini memang tidak punya isi."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. PUT yang diam-diam membuat data baru**\n\nSalah:\n\n```java\n@PutMapping(\"/{id}\")\npublic Produk ganti(@PathVariable long id, @RequestBody ProdukBaru data) {\n    return service.simpan(data.nama(), data.stok());\n}\n```\n\n`simpan` membuat produk baru dengan id berikutnya, bukan mengganti produk `id`. Setiap PUT menambah produk. Benar: method `ganti` yang memakai `id` dari alamat, dan 404 kalau tidak ada.\n\n**2. Mengirim sebagian data dengan PUT**\n\nSalah:\n\n```bash\ncurl -X PUT http://localhost:8080/api/produk/2 -H \"Content-Type: application/json\" -d '{\"stok\":30}'\n```\n\nPUT mengganti seluruhnya, jadi `nama` menjadi `null`. Benar: kirim data lengkap, atau buat endpoint `PATCH` khusus untuk sebagian data.\n\n**3. Menjawab DELETE dengan 200 dan teks**\n\nSalah: `return ResponseEntity.ok(\"Produk berhasil dihapus\");`. Teks seperti ini tidak berguna bagi program dan setiap developer menulisnya berbeda-beda. Benar: `204 No Content`, cukup statusnya."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: PUT dan DELETE",
+      "pembuka": "Lengkapi CRUD produk dan lihat sifat idempotent.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dengan spring-boot-starter-webmvc (modul Spring Web MVC)",
+        "curl. Di Windows, jalankan perintahnya di Git Bash supaya tanda kutip JSON tidak berubah",
+        "ProdukApiController dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan method ganti dan hapus di ProdukService dan ProdukApiController seperti di teori dan contoh, lalu jalankan ulang."
+        },
+        {
+          "teks": "Ganti stok Teh Manis.",
+          "kode": "curl -i -X PUT http://localhost:8080/api/produk/2 \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"nama\":\"Teh Manis\",\"stok\":30}'",
+          "hasil": "HTTP/1.1 200\n...\n{\"id\":2,\"nama\":\"Teh Manis\",\"stok\":30}"
+        },
+        {
+          "teks": "Hapus produk 3 dua kali.",
+          "kode": "curl -i -X DELETE http://localhost:8080/api/produk/3\ncurl -i -X DELETE http://localhost:8080/api/produk/3",
+          "hasil": "HTTP/1.1 204\nHTTP/1.1 404"
+        },
+        {
+          "teks": "Lihat daftar akhirnya.",
+          "kode": "curl http://localhost:8080/api/produk",
+          "hasil": "[{\"id\":1,\"nama\":\"Kopi Susu\",\"stok\":12},{\"id\":2,\"nama\":\"Teh Manis\",\"stok\":30}]"
+        }
+      ],
+      "penutup": "API produkmu kini lengkap: GET, POST, PUT, DELETE."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Status apa yang tepat untuk DELETE yang berhasil?",
+          "options": [
+            "200 OK dengan teks berhasil",
+            "201 Created",
+            "204 No Content",
+            "404 Not Found"
+          ],
+          "answer": 2,
+          "explanation": "Berhasil dan tidak ada isi yang perlu dikirim: 204.",
+          "remedial": "- PUT /api/produk/{id} mengganti seluruh data dan menjawab 200; kirim data lengkap.\n- DELETE /api/produk/{id} menjawab 204 No Content kalau berhasil.\n- PUT dan DELETE untuk data yang tidak ada menjawab 404.\n- PUT dan DELETE idempotent (aman diulang); POST tidak."
+        },
+        {
+          "question": "PUT /api/produk/2 dikirim dengan {\"stok\":30} saja. Apa nama produk 2 setelahnya?",
+          "options": [
+            "null, karena PUT mengganti seluruh data",
+            "Tetap Teh Manis",
+            "Teks kosong",
+            "Permintaan ditolak 415"
+          ],
+          "answer": 0,
+          "explanation": "PUT berarti mengganti. Field yang tidak dikirim ikut menjadi kosong.",
+          "remedial": "- PUT /api/produk/{id} mengganti seluruh data dan menjawab 200; kirim data lengkap.\n- DELETE /api/produk/{id} menjawab 204 No Content kalau berhasil.\n- PUT dan DELETE untuk data yang tidak ada menjawab 404.\n- PUT dan DELETE idempotent (aman diulang); POST tidak."
+        },
+        {
+          "question": "Method mana yang TIDAK idempotent?",
+          "options": [
+            "GET",
+            "PUT",
+            "DELETE",
+            "POST"
+          ],
+          "answer": 3,
+          "explanation": "POST yang sama dikirim dua kali membuat dua data baru.",
+          "remedial": "- PUT /api/produk/{id} mengganti seluruh data dan menjawab 200; kirim data lengkap.\n- DELETE /api/produk/{id} menjawab 204 No Content kalau berhasil.\n- PUT dan DELETE untuk data yang tidak ada menjawab 404.\n- PUT dan DELETE idempotent (aman diulang); POST tidak."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "Data berisi produk 1 dan 2. Apa status ketiga perintah ini, berurutan?",
+      "code": "$ curl -i -X DELETE http://localhost:8080/api/produk/2\n$ curl -i -X GET    http://localhost:8080/api/produk/2\n$ curl -i -X DELETE http://localhost:8080/api/produk/2",
+      "options": [
+        "204, 200, 204",
+        "204, 404, 404",
+        "200, 404, 200",
+        "204, 404, 204"
+      ],
+      "answer": 1,
+      "explanation": "Penghapusan pertama berhasil (204). Setelah itu produk 2 tidak ada, jadi GET dan DELETE berikutnya sama-sama 404."
+    },
+    {
+      "type": "fill_blank",
+      "code": "@___(\"/{id}\")\npublic ResponseEntity<Void> hapus(@PathVariable long id) {\n    if (service.hapus(id)) {\n        return ResponseEntity.___().build();\n    }\n    return ResponseEntity.notFound().build();\n}",
+      "answers": [
+        "DeleteMapping",
+        "noContent"
+      ],
+      "question": "Hapus produk: 204 kalau berhasil, 404 kalau tidak ada."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "PUT /api/produk/{id} mengganti seluruh data dan menjawab 200; kirim data lengkap.",
+        "DELETE /api/produk/{id} menjawab 204 No Content kalau berhasil.",
+        "PUT dan DELETE untuk data yang tidak ada menjawab 404.",
+        "PUT dan DELETE idempotent (aman diulang); POST tidak."
+      ]
+    }
+  ]
+}

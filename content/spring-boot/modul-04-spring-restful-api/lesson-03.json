@@ -1,0 +1,126 @@
+{
+  "id": "spring-restful-api-03",
+  "moduleId": "spring-restful-api",
+  "order": 3,
+  "title": "POST dengan @RequestBody",
+  "estimatedMinutes": 13,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Untuk menambah produk lewat API, aplikasi pemanggil mengirim **JSON di isi (body) permintaan**:\n\n```text\nPOST /api/produk\nContent-Type: application/json\n\n{\"nama\":\"Es Jeruk\",\"stok\":20}\n```\n\n`id` tidak dikirim, karena server yang menentukannya. Karena itu kita buat record khusus untuk data masuk, terpisah dari `Produk`:\n\n```java\npublic record ProdukBaru(String nama, int stok) {\n}\n```\n\nParameter method yang diberi `@RequestBody` diisi Jackson dari JSON tersebut, kebalikan dari materi 1 (JSON menjadi object).\n\nIbarat formulir pendaftaran: kamu mengisi nama dan alamat, petugas yang memberi nomor anggota."
+    },
+    {
+      "type": "theory",
+      "content": "**Jawaban yang benar untuk POST: 201 Created + Location**\n\n| Bagian response | Isi |\n|---|---|\n| status | **201 Created** (bukan 200), tanda data baru berhasil dibuat |\n| header `Location` | alamat data baru, misalnya `http://localhost:8080/api/produk/4` |\n| isi | data yang baru dibuat, lengkap dengan `id`-nya |\n\nMembuat alamat `Location` dari alamat permintaan saat ini:\n\n```java\nURI lokasi = ServletUriComponentsBuilder.fromCurrentRequest()\n        .path(\"/{id}\")\n        .buildAndExpand(baru.id())\n        .toUri();\nreturn ResponseEntity.created(lokasi).body(baru);\n```\n\n**Header `Content-Type: application/json` wajib dikirim.** Tanpa itu, Spring tidak tahu isinya JSON dan menolak dengan **415 Unsupported Media Type**.\n\n**JSON yang rusak** (misalnya kurang kurung kurawal) ditolak dengan **400 Bad Request** sebelum method-mu dipanggil.\n\nMemeriksa isi data (nama tidak boleh kosong, stok tidak boleh negatif) dibahas di modul **Spring Validation**."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```java\n@PostMapping\npublic ResponseEntity<Produk> tambah(@RequestBody ProdukBaru data) {\n    Produk baru = service.simpan(data.nama(), data.stok());\n    URI lokasi = ServletUriComponentsBuilder.fromCurrentRequest()\n            .path(\"/{id}\")\n            .buildAndExpand(baru.id())\n            .toUri();\n    return ResponseEntity.created(lokasi).body(baru);\n}\n```\n\n```bash\ncurl -i -X POST http://localhost:8080/api/produk \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"nama\":\"Es Jeruk\",\"stok\":20}'\n```\n\n```text\nHTTP/1.1 201\nLocation: http://localhost:8080/api/produk/4\nContent-Type: application/json\n...\n\n{\"id\":4,\"nama\":\"Es Jeruk\",\"stok\":20}\n```\n\n| Bagian perintah | Artinya |\n|---|---|\n| `-X POST` | method POST |\n| `-H \"Content-Type: application/json\"` | header: isinya JSON |\n| `-d '...'` | isi permintaan |\n| `\\` di akhir baris | perintah berlanjut ke baris berikutnya |\n\nSekarang `curl http://localhost:8080/api/produk/4` mengembalikan Es Jeruk. Datanya hilang lagi saat aplikasi dimatikan, karena masih disimpan di memori."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa header Content-Type**\n\nSalah:\n\n```bash\ncurl -i -X POST http://localhost:8080/api/produk -d '{\"nama\":\"Es Jeruk\",\"stok\":20}'\n```\n\n```text\nHTTP/1.1 415\n```\n\nTanpa `-H`, curl mengirim isi sebagai data form biasa, bukan JSON. Benar: tambahkan `-H \"Content-Type: application/json\"`.\n\n**2. Lupa `@RequestBody`**\n\nSalah:\n\n```java\npublic ResponseEntity<Produk> tambah(ProdukBaru data)\n```\n\nSpring tidak membaca JSON di body. Nilainya dicari di query parameter yang tidak ada, sehingga data yang diterima kosong (misalnya `nama` bernilai `null`) tanpa pesan error yang jelas. Benar: `@RequestBody ProdukBaru data`.\n\n**3. Menjawab POST dengan 200**\n\nSalah: `return ResponseEntity.ok(baru);`. Program tetap bisa membacanya, tapi kehilangan informasi bahwa data **baru dibuat** dan di mana alamatnya. Benar: `ResponseEntity.created(lokasi).body(baru)`."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: POST Produk Baru",
+      "pembuka": "Tambah produk lewat API dan periksa status 201.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dengan spring-boot-starter-webmvc (modul Spring Web MVC)",
+        "curl. Di Windows, jalankan perintahnya di Git Bash supaya tanda kutip JSON tidak berubah",
+        "ProdukApiController dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat record ProdukBaru dan method tambah seperti di contoh, lalu jalankan ulang aplikasi."
+        },
+        {
+          "teks": "Kirim produk baru.",
+          "kode": "curl -i -X POST http://localhost:8080/api/produk \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"nama\":\"Es Jeruk\",\"stok\":20}'",
+          "hasil": "HTTP/1.1 201\nLocation: http://localhost:8080/api/produk/4\n...\n{\"id\":4,\"nama\":\"Es Jeruk\",\"stok\":20}"
+        },
+        {
+          "teks": "Kirim lagi tanpa header Content-Type.",
+          "kode": "curl -i -X POST http://localhost:8080/api/produk -d '{\"nama\":\"Es Jeruk\",\"stok\":20}'",
+          "hasil": "HTTP/1.1 415"
+        }
+      ],
+      "penutup": "Kalau memakai PowerShell, tanda kutip JSON sering berubah dan hasilnya 400. Pakai Git Bash, atau aplikasi seperti Postman dan Bruno."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Status apa yang tepat setelah POST berhasil membuat data baru?",
+          "options": [
+            "200 OK",
+            "201 Created",
+            "204 No Content",
+            "302 Found"
+          ],
+          "answer": 1,
+          "explanation": "201 Created, disertai header Location berisi alamat data baru.",
+          "remedial": "- POST mengirim data baru sebagai JSON di body; parameter @RequestBody diisi Jackson dari JSON itu.\n- Pisahkan record data masuk (tanpa id) dari record data keluar.\n- Jawab dengan 201 Created + header Location: ResponseEntity.created(lokasi).body(baru).\n- Tanpa Content-Type: application/json hasilnya 415; JSON rusak hasilnya 400."
+        },
+        {
+          "question": "Permintaan POST dikirim tanpa header Content-Type: application/json. Apa jawabannya?",
+          "options": [
+            "415 Unsupported Media Type",
+            "404 Not Found",
+            "201 Created dengan data kosong",
+            "500 Internal Server Error"
+          ],
+          "answer": 0,
+          "explanation": "Spring tidak tahu isinya JSON, jadi menolak dengan 415.",
+          "remedial": "- POST mengirim data baru sebagai JSON di body; parameter @RequestBody diisi Jackson dari JSON itu.\n- Pisahkan record data masuk (tanpa id) dari record data keluar.\n- Jawab dengan 201 Created + header Location: ResponseEntity.created(lokasi).body(baru).\n- Tanpa Content-Type: application/json hasilnya 415; JSON rusak hasilnya 400."
+        },
+        {
+          "question": "Kenapa record ProdukBaru dipisah dari Produk?",
+          "options": [
+            "Karena Jackson tidak bisa membaca record",
+            "Karena POST hanya menerima String",
+            "Karena record tidak boleh punya id",
+            "Karena id ditentukan server, jadi tidak perlu dikirim pemanggil"
+          ],
+          "answer": 3,
+          "explanation": "Data masuk hanya berisi yang boleh diisi pemanggil. Server yang membuat id.",
+          "remedial": "- POST mengirim data baru sebagai JSON di body; parameter @RequestBody diisi Jackson dari JSON itu.\n- Pisahkan record data masuk (tanpa id) dari record data keluar.\n- Jawab dengan 201 Created + header Location: ResponseEntity.created(lokasi).body(baru).\n- Tanpa Content-Type: application/json hasilnya 415; JSON rusak hasilnya 400."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "Data awal berisi 3 produk (id 1-3) dan belum ada yang ditambah. Apa header Location dan isi response?",
+      "code": "$ curl -i -X POST http://localhost:8080/api/produk \\\n    -H \"Content-Type: application/json\" \\\n    -d '{\"nama\":\"Kue Lapis\",\"stok\":8}'",
+      "options": [
+        "Location: http://localhost:8080/api/produk/1 dan {\"id\":1,\"nama\":\"Kue Lapis\",\"stok\":8}",
+        "Location: http://localhost:8080/api/produk dan {\"nama\":\"Kue Lapis\",\"stok\":8}",
+        "Location: http://localhost:8080/api/produk/4 dan {\"id\":4,\"nama\":\"Kue Lapis\",\"stok\":8}",
+        "Tidak ada Location, isi {\"id\":4}"
+      ],
+      "answer": 2,
+      "explanation": "idTerakhir sudah 3 dari data contoh, jadi produk baru mendapat id 4, dan Location menunjuk ke /api/produk/4."
+    },
+    {
+      "type": "fill_blank",
+      "code": "@___\npublic ResponseEntity<Produk> tambah(@___ ProdukBaru data) {\n    Produk baru = service.simpan(data.nama(), data.stok());\n    return ResponseEntity.created(lokasiDari(baru)).body(baru);\n}",
+      "answers": [
+        "PostMapping",
+        "RequestBody"
+      ],
+      "question": "Terima JSON produk baru lewat POST."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "POST mengirim data baru sebagai JSON di body; parameter @RequestBody diisi Jackson dari JSON itu.",
+        "Pisahkan record data masuk (tanpa id) dari record data keluar.",
+        "Jawab dengan 201 Created + header Location: ResponseEntity.created(lokasi).body(baru).",
+        "Tanpa Content-Type: application/json hasilnya 415; JSON rusak hasilnya 400."
+      ]
+    }
+  ]
+}

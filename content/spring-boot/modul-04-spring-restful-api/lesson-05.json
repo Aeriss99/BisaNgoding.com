@@ -1,0 +1,126 @@
+{
+  "id": "spring-restful-api-05",
+  "moduleId": "spring-restful-api",
+  "order": 5,
+  "title": "Error yang Rapi dengan @RestControllerAdvice",
+  "estimatedMinutes": 13,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Sekarang setiap method controller memeriksa sendiri \"kalau tidak ada, jawab 404\". Semakin banyak endpoint, semakin banyak kode `orElse(ResponseEntity.notFound().build())` yang berulang. Selain itu 404 kita tidak punya isi, jadi pemanggil tidak tahu **apa** yang tidak ditemukan.\n\nCara yang biasa dipakai di kantor:\n\n1. Service **melempar exception** khusus saat data tidak ada.\n2. Satu class `@RestControllerAdvice` **menangkap** exception itu untuk **semua** controller, lalu mengubahnya menjadi response error yang seragam.\n\nIbarat meja informasi di mal: semua toko yang menerima pertanyaan sulit cukup mengarahkan pengunjung ke satu meja, dan jawaban di sana selalu dengan format yang sama.\n\nFormat error yang dipakai Spring adalah **ProblemDetail**, mengikuti standar RFC 9457, sehingga program pemanggil di mana pun bisa membacanya."
+    },
+    {
+      "type": "theory",
+      "content": "**Isi ProblemDetail**\n\n| Field | Isi |\n|---|---|\n| `type` | tautan penjelasan jenis error; `about:blank` kalau tidak diisi |\n| `title` | ringkasan status, misalnya `Not Found` |\n| `status` | angka status, misalnya `404` |\n| `detail` | penjelasan untuk kasus ini, misalnya `Produk 9 tidak ditemukan` |\n| `instance` | alamat permintaan yang gagal (diisi Spring kalau kamu tidak mengisinya) |\n\nHeader response-nya `Content-Type: application/problem+json`.\n\n**Bagian-bagiannya**\n\n| Bagian | Fungsinya |\n|---|---|\n| `class ProdukTidakDitemukanException extends RuntimeException` | exception khusus, dilempar service |\n| `@RestControllerAdvice` | class penangkap untuk semua `@RestController` |\n| `@ExceptionHandler(ProdukTidakDitemukanException.class)` | method ini dipanggil saat exception itu terjadi |\n| `ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, pesan)` | membuat isi error |\n\n**Error bawaan Spring dengan format yang sama**: tambahkan `spring.mvc.problemdetails.enabled=true` di `application.properties`. Error seperti 400 (JSON rusak) dan 415 ikut memakai ProblemDetail."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```java\npublic class ProdukTidakDitemukanException extends RuntimeException {\n    public ProdukTidakDitemukanException(long id) {\n        super(\"Produk \" + id + \" tidak ditemukan\");\n    }\n}\n```\n\nDi `ProdukService`:\n\n```java\npublic Produk ambil(long id) {\n    return cari(id).orElseThrow(() -> new ProdukTidakDitemukanException(id));\n}\n```\n\nController menjadi pendek:\n\n```java\n@GetMapping(\"/{id}\")\npublic Produk satu(@PathVariable long id) {\n    return service.ambil(id);\n}\n```\n\nPenangkap untuk semua controller:\n\n```java\n@RestControllerAdvice\npublic class PenanganError {\n\n    @ExceptionHandler(ProdukTidakDitemukanException.class)\n    public ProblemDetail tidakDitemukan(ProdukTidakDitemukanException e) {\n        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());\n    }\n}\n```\n\n```bash\ncurl -i http://localhost:8080/api/produk/9\n```\n\nStatus dan isinya (JSON dirapikan supaya mudah dibaca; urutan field bisa berbeda):\n\n```text\nHTTP/1.1 404\nContent-Type: application/problem+json\n\n{\n  \"type\": \"about:blank\",\n  \"title\": \"Not Found\",\n  \"status\": 404,\n  \"detail\": \"Produk 9 tidak ditemukan\",\n  \"instance\": \"/api/produk/9\"\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menangkap `Exception` paling umum lalu menjawab 400**\n\nSalah:\n\n```java\n@ExceptionHandler(Exception.class)\npublic ProblemDetail semua(Exception e) {\n    return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());\n}\n```\n\nBug di kodemu (misalnya `NullPointerException`) ikut dijawab 400 seolah-olah pemanggil yang salah, dan pesan internal ikut terkirim. Benar: tangkap exception **khusus** yang kamu kenal. Biarkan error tak terduga menjadi 500 dan dicatat di log.\n\n**2. Lupa `@RestControllerAdvice`**\n\nSalah: class `PenanganError` hanya berisi method `@ExceptionHandler` tanpa anotasi di class. Spring tidak mengenalnya, jadi exception menjadi **500**. Benar: tambahkan `@RestControllerAdvice` di atas class.\n\n**3. Exception khusus extends `Exception`**\n\nSalah:\n\n```java\npublic class ProdukTidakDitemukanException extends Exception { ... }\n```\n\nIni *checked exception*: setiap method yang melemparnya wajib menulis `throws`, termasuk controller. Benar: `extends RuntimeException`, kebiasaan umum di aplikasi Spring."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Error dengan ProblemDetail",
+      "pembuka": "Ubah 404 kosong menjadi error yang menjelaskan masalahnya.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dengan spring-boot-starter-webmvc (modul Spring Web MVC)",
+        "curl. Di Windows, jalankan perintahnya di Git Bash supaya tanda kutip JSON tidak berubah",
+        "ProdukApiController dan ProdukService dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat ProdukTidakDitemukanException, method ambil di ProdukService, dan class PenanganError seperti di contoh. Ubah method satu di controller supaya memakai service.ambil(id)."
+        },
+        {
+          "teks": "Jalankan ulang, lalu minta produk yang tidak ada.",
+          "kode": "curl -i http://localhost:8080/api/produk/9",
+          "hasil": "HTTP/1.1 404\nContent-Type: application/problem+json\n...\n\"detail\":\"Produk 9 tidak ditemukan\""
+        },
+        {
+          "teks": "Tambahkan spring.mvc.problemdetails.enabled=true di application.properties, jalankan ulang, lalu kirim JSON yang rusak.",
+          "kode": "curl -i -X POST http://localhost:8080/api/produk \\\n  -H \"Content-Type: application/json\" -d '{\"nama\":'",
+          "hasil": "HTTP/1.1 400\nContent-Type: application/problem+json"
+        }
+      ],
+      "penutup": "Semua error API sekarang punya bentuk yang sama. Developer aplikasi HP atau frontend sangat terbantu dengan ini."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Apa fungsi class @RestControllerAdvice?",
+          "options": [
+            "Membuat controller baru",
+            "Menangkap exception dari semua @RestController di satu tempat",
+            "Mengatur port server",
+            "Mengubah JSON menjadi XML"
+          ],
+          "answer": 1,
+          "explanation": "Method @ExceptionHandler di dalamnya berlaku untuk semua controller.",
+          "remedial": "- Service melempar exception khusus (extends RuntimeException) saat data tidak ada.\n- @RestControllerAdvice + @ExceptionHandler mengubah exception menjadi response untuk semua controller.\n- ProblemDetail (type, title, status, detail, instance) adalah format error standar, dengan Content-Type application/problem+json.\n- Tangkap exception khusus saja; error tak terduga biarkan menjadi 500."
+        },
+        {
+          "question": "Field ProblemDetail mana yang berisi penjelasan khusus untuk kasus ini?",
+          "options": [
+            "detail",
+            "title",
+            "type",
+            "status"
+          ],
+          "answer": 0,
+          "explanation": "title berisi ringkasan status (Not Found); detail berisi penjelasan kasusnya (Produk 9 tidak ditemukan).",
+          "remedial": "- Service melempar exception khusus (extends RuntimeException) saat data tidak ada.\n- @RestControllerAdvice + @ExceptionHandler mengubah exception menjadi response untuk semua controller.\n- ProblemDetail (type, title, status, detail, instance) adalah format error standar, dengan Content-Type application/problem+json.\n- Tangkap exception khusus saja; error tak terduga biarkan menjadi 500."
+        },
+        {
+          "question": "Kenapa menangkap Exception.class lalu menjawab 400 itu buruk?",
+          "options": [
+            "Karena Spring melarang menangkap Exception",
+            "Karena response menjadi lambat",
+            "Karena hasilnya selalu 404",
+            "Karena bug di kode ikut dijawab seolah pemanggil yang salah, dan pesan internal ikut terkirim"
+          ],
+          "answer": 3,
+          "explanation": "Tangkap exception khusus. Error tak terduga biarkan menjadi 500 dan baca detailnya di log.",
+          "remedial": "- Service melempar exception khusus (extends RuntimeException) saat data tidak ada.\n- @RestControllerAdvice + @ExceptionHandler mengubah exception menjadi response untuk semua controller.\n- ProblemDetail (type, title, status, detail, instance) adalah format error standar, dengan Content-Type application/problem+json.\n- Tangkap exception khusus saja; error tak terduga biarkan menjadi 500."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "Tidak ada handler lain di aplikasi. Apa status response-nya?",
+      "code": "public class StokHabisException extends RuntimeException { }\n\n@RestControllerAdvice\npublic class PenanganError {\n    @ExceptionHandler(ProdukTidakDitemukanException.class)\n    public ProblemDetail tidakDitemukan(ProdukTidakDitemukanException e) {\n        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());\n    }\n}\n\n// di controller, untuk permintaan ini:\nthrow new StokHabisException();",
+      "options": [
+        "404",
+        "400",
+        "500",
+        "409"
+      ],
+      "answer": 2,
+      "explanation": "Hanya ProdukTidakDitemukanException yang ditangani. StokHabisException tidak punya handler, jadi menjadi 500."
+    },
+    {
+      "type": "fill_blank",
+      "code": "@___\npublic class PenanganError {\n\n    @___(ProdukTidakDitemukanException.class)\n    public ProblemDetail tidakDitemukan(ProdukTidakDitemukanException e) {\n        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());\n    }\n}",
+      "answers": [
+        "RestControllerAdvice",
+        "ExceptionHandler"
+      ],
+      "question": "Satu penangkap error untuk semua controller."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Service melempar exception khusus (extends RuntimeException) saat data tidak ada.",
+        "@RestControllerAdvice + @ExceptionHandler mengubah exception menjadi response untuk semua controller.",
+        "ProblemDetail (type, title, status, detail, instance) adalah format error standar, dengan Content-Type application/problem+json.",
+        "Tangkap exception khusus saja; error tak terduga biarkan menjadi 500."
+      ]
+    }
+  ]
+}

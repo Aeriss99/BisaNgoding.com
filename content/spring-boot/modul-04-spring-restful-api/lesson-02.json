@@ -1,0 +1,127 @@
+{
+  "id": "spring-restful-api-02",
+  "moduleId": "spring-restful-api",
+  "order": 2,
+  "title": "GET Satu Data dan ResponseEntity",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "REST API memakai **method HTTP** sebagai kata kerja dan **alamat** sebagai kata benda. Satu alamat bisa punya beberapa arti tergantung method-nya:\n\n| Method + alamat | Artinya |\n|---|---|\n| `GET /api/produk` | ambil semua produk |\n| `GET /api/produk/2` | ambil produk nomor 2 |\n| `POST /api/produk` | tambah produk baru |\n| `PUT /api/produk/2` | ganti data produk nomor 2 |\n| `DELETE /api/produk/2` | hapus produk nomor 2 |\n\nPola ini disebut **CRUD** (*Create, Read, Update, Delete*). Hampir semua API di kantor mengikuti tabel ini, jadi developer lain bisa menebak cara memakai API-mu tanpa membaca kodenya.\n\nDi materi ini: `GET /api/produk/{id}`. Produk yang tidak ada harus dijawab dengan **404**, bukan 200 dengan isi kosong."
+    },
+    {
+      "type": "theory",
+      "content": "**`ResponseEntity`: mengatur status, header, dan isi sekaligus**\n\nKalau method mengembalikan object biasa, statusnya selalu 200. Untuk memilih status sendiri, kembalikan `ResponseEntity<T>`:\n\n| Penulisan | Hasil |\n|---|---|\n| `ResponseEntity.ok(produk)` | 200 dengan isi produk |\n| `ResponseEntity.notFound().build()` | 404 tanpa isi |\n| `ResponseEntity.status(HttpStatus.CONFLICT).body(x)` | 409 dengan isi x |\n\n**`Optional` dari service**: `service.cari(id)` mengembalikan `Optional<Produk>`, yaitu kotak yang bisa berisi produk atau kosong. Daripada memeriksa `null`, kita ubah langsung menjadi response:\n\n```java\nreturn service.cari(id)\n        .map(ResponseEntity::ok)\n        .orElse(ResponseEntity.notFound().build());\n```\n\nDibaca: \"kalau ada, bungkus dengan `ok`; kalau kosong, jawab `notFound`\"."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\nTambahkan method ini di `ProdukApiController`:\n\n```java\n@GetMapping(\"/{id}\")\npublic ResponseEntity<Produk> satu(@PathVariable long id) {\n    return service.cari(id)\n            .map(ResponseEntity::ok)\n            .orElse(ResponseEntity.notFound().build());\n}\n```\n\n```bash\ncurl -i http://localhost:8080/api/produk/2\n```\n\n```text\nHTTP/1.1 200\nContent-Type: application/json\n...\n\n{\"id\":2,\"nama\":\"Teh Manis\",\"stok\":0}\n```\n\n```bash\ncurl -i http://localhost:8080/api/produk/9\n```\n\n```text\nHTTP/1.1 404\nContent-Length: 0\n...\n```\n\nProgram yang memanggil API-mu cukup memeriksa angka status: 200 berarti ada, 404 berarti tidak ada. Tidak perlu membaca dan menebak isi teks."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menjawab data yang tidak ada dengan 200 dan `null`**\n\nSalah:\n\n```java\n@GetMapping(\"/{id}\")\npublic Produk satu(@PathVariable long id) {\n    return service.cari(id).orElse(null);\n}\n```\n\nHasilnya **200** dengan isi kosong. Aplikasi pemanggil mengira berhasil, lalu error saat membaca data yang tidak ada. Benar: `ResponseEntity.notFound().build()`.\n\n**2. Memakai kata kerja di alamat**\n\nSalah: `GET /api/produk/ambil/2` atau `GET /api/ambilProduk?id=2`. Benar: `GET /api/produk/2`. Method HTTP sudah menjadi kata kerjanya.\n\n**3. Memanggil `get()` pada `Optional` tanpa memeriksa**\n\nSalah:\n\n```java\nreturn ResponseEntity.ok(service.cari(id).get());\n```\n\nKalau kosong, `get()` melempar `NoSuchElementException`, dan pengguna menerima **500** bukan 404. Benar: `map(...).orElse(...)` seperti di contoh."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: GET Satu Produk",
+      "pembuka": "Tambahkan GET /api/produk/{id} dengan 404 yang benar.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dengan spring-boot-starter-webmvc (modul Spring Web MVC)",
+        "curl. Di Windows, jalankan perintahnya di Git Bash supaya tanda kutip JSON tidak berubah",
+        "ProdukApiController dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan method satu seperti di contoh, lalu jalankan ulang aplikasi.",
+          "kode": "./mvnw spring-boot:run"
+        },
+        {
+          "teks": "Minta produk yang ada.",
+          "kode": "curl -i http://localhost:8080/api/produk/2",
+          "hasil": "HTTP/1.1 200\n...\n{\"id\":2,\"nama\":\"Teh Manis\",\"stok\":0}"
+        },
+        {
+          "teks": "Minta produk yang tidak ada.",
+          "kode": "curl -i http://localhost:8080/api/produk/9",
+          "hasil": "HTTP/1.1 404"
+        }
+      ],
+      "penutup": "Status adalah bagian paling penting dari jawaban API. Biasakan selalu melihatnya dengan curl -i."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Method + alamat mana yang berarti \"hapus produk nomor 5\"?",
+          "options": [
+            "GET /api/produk/hapus/5",
+            "POST /api/hapusProduk?id=5",
+            "PUT /api/produk/5",
+            "DELETE /api/produk/5"
+          ],
+          "answer": 3,
+          "explanation": "Kata kerja hapus diwakili method DELETE, alamatnya menunjuk produk 5.",
+          "remedial": "- REST: alamat = kata benda (/api/produk/2), method HTTP = kata kerja (GET, POST, PUT, DELETE).\n- ResponseEntity mengatur status, header, dan isi response.\n- Data yang tidak ada dijawab 404 (ResponseEntity.notFound().build()), bukan 200 dengan null.\n- Ubah Optional menjadi response dengan map(ResponseEntity::ok).orElse(...)."
+        },
+        {
+          "question": "Apa hasil ResponseEntity.notFound().build()?",
+          "options": [
+            "Status 404 tanpa isi",
+            "Status 200 dengan isi kosong",
+            "Status 500",
+            "Halaman error HTML"
+          ],
+          "answer": 0,
+          "explanation": "notFound() memberi 404, dan build() menutupnya tanpa body.",
+          "remedial": "- REST: alamat = kata benda (/api/produk/2), method HTTP = kata kerja (GET, POST, PUT, DELETE).\n- ResponseEntity mengatur status, header, dan isi response.\n- Data yang tidak ada dijawab 404 (ResponseEntity.notFound().build()), bukan 200 dengan null.\n- Ubah Optional menjadi response dengan map(ResponseEntity::ok).orElse(...)."
+        },
+        {
+          "question": "Kenapa service.cari(id).get() berbahaya di controller?",
+          "options": [
+            "Karena lambat",
+            "Karena selalu mengembalikan null",
+            "Kalau kosong melempar exception sehingga pengguna menerima 500, bukan 404",
+            "Karena tidak bisa diubah ke JSON"
+          ],
+          "answer": 2,
+          "explanation": "Optional kosong + get() = NoSuchElementException. Pakai map(...).orElse(...).",
+          "remedial": "- REST: alamat = kata benda (/api/produk/2), method HTTP = kata kerja (GET, POST, PUT, DELETE).\n- ResponseEntity mengatur status, header, dan isi response.\n- Data yang tidak ada dijawab 404 (ResponseEntity.notFound().build()), bukan 200 dengan null.\n- Ubah Optional menjadi response dengan map(ResponseEntity::ok).orElse(...)."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "Data hanya berisi produk id 1, 2, 3. Apa status untuk dua perintah ini, berurutan?",
+      "code": "@GetMapping(\"/{id}\")\npublic ResponseEntity<Produk> satu(@PathVariable long id) {\n    return service.cari(id)\n            .map(ResponseEntity::ok)\n            .orElse(ResponseEntity.notFound().build());\n}\n\n$ curl -i http://localhost:8080/api/produk/3\n$ curl -i http://localhost:8080/api/produk/0",
+      "options": [
+        "200 lalu 200",
+        "404 lalu 404",
+        "200 lalu 400",
+        "200 lalu 404"
+      ],
+      "answer": 3,
+      "explanation": "Produk 3 ada sehingga 200. Produk 0 tidak ada sehingga Optional kosong dan dijawab 404."
+    },
+    {
+      "type": "fill_blank",
+      "code": "return service.cari(id)\n        .map(ResponseEntity::___)\n        .orElse(ResponseEntity.___().build());",
+      "answers": [
+        "ok",
+        "notFound"
+      ],
+      "question": "200 kalau ada, 404 kalau tidak ada."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "REST: alamat = kata benda (/api/produk/2), method HTTP = kata kerja (GET, POST, PUT, DELETE).",
+        "ResponseEntity mengatur status, header, dan isi response.",
+        "Data yang tidak ada dijawab 404 (ResponseEntity.notFound().build()), bukan 200 dengan null.",
+        "Ubah Optional menjadi response dengan map(ResponseEntity::ok).orElse(...)."
+      ]
+    }
+  ]
+}

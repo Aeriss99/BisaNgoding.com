@@ -1,0 +1,127 @@
+{
+  "id": "spring-web-mvc-07",
+  "moduleId": "spring-web-mvc",
+  "order": 7,
+  "title": "Halaman Error dan Status 404",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Pengguna kadang membuka alamat yang salah atau produk yang sudah dihapus. Aplikasi yang baik menjawab dengan **status yang benar** dan halaman yang ramah, bukan tulisan \"Produk 9 tidak ada\" dengan status 200.\n\nStatus yang benar penting untuk mesin: mesin pencari tidak menyimpan halaman 404, dan aplikasi lain yang memanggil alamatmu bisa tahu permintaannya gagal.\n\nTanpa pengaturan apa pun, Spring Boot menampilkan **Whitelabel Error Page**:\n\n```text\nWhitelabel Error Page\nThis application has no explicit mapping for /error, so you are seeing this as a fallback.\n\nThere was an unexpected error (type=Not Found, status=404).\n```\n\nHalaman ini berguna saat mengembangkan, tapi terlihat seperti aplikasi rusak bagi pengguna. Spring Boot memudahkan menggantinya."
+    },
+    {
+      "type": "theory",
+      "content": "**Halaman error sendiri**: buat file template di folder `templates/error/` dengan nama **sesuai status**:\n\n| File | Dipakai untuk |\n|---|---|\n| `templates/error/404.html` | status 404 |\n| `templates/error/500.html` | status 500 |\n| `templates/error/4xx.html` | semua status 400-an yang tidak punya file sendiri |\n\nDi dalam template error tersedia beberapa nilai, misalnya `${status}` (angka status) dan `${path}` (alamat yang diminta).\n\n**Mengirim 404 untuk data yang tidak ada**: lempar `ResponseStatusException` dari controller:\n\n```java\nthrow new ResponseStatusException(HttpStatus.NOT_FOUND, \"Produk \" + id + \" tidak ada\");\n```\n\nSpring menghentikan method, mengatur status 404, lalu menampilkan halaman `error/404.html`.\n\n**Exception lain yang tidak ditangani** menjadi status **500**. Pesan dan jejak error (*stack trace*) dicatat di log server, tetapi tidak ditampilkan ke pengguna. Itu disengaja: detail error bisa membocorkan isi aplikasi."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```java\n@GetMapping(\"/halaman/produk/{id}\")\npublic String produk(@PathVariable long id, Model model) {\n    Produk p = service.cari(id);\n    if (p == null) {\n        throw new ResponseStatusException(HttpStatus.NOT_FOUND, \"Produk \" + id + \" tidak ada\");\n    }\n    model.addAttribute(\"nama\", p.nama());\n    model.addAttribute(\"harga\", p.harga());\n    model.addAttribute(\"id\", id);\n    return \"produk\";\n}\n```\n\n(`service.cari(id)` mencari produk di daftar dan mengembalikan `null` kalau tidak ada.)\n\n`templates/error/404.html` (bagian `<body>`):\n\n```html\n<h1>Halaman tidak ditemukan</h1>\n<p th:text=\"'Alamat ' + ${path} + ' tidak ada di Warung Lingga.'\">Alamat tidak ada.</p>\n<a th:href=\"@{/halaman/produk}\">Kembali ke menu</a>\n```\n\n```bash\ncurl -i -H \"Accept: text/html\" http://localhost:8080/halaman/produk/99\n```\n\n```text\nHTTP/1.1 404\nContent-Type: text/html;charset=UTF-8\n...\n<h1>Halaman tidak ditemukan</h1>\n<p>Alamat /halaman/produk/99 tidak ada di Warung Lingga.</p>\n<a href=\"/halaman/produk\">Kembali ke menu</a>\n```\n\nAlamat yang sama sekali tidak ada (misalnya `/menu-lama`) juga memakai halaman ini. `-H \"Accept: text/html\"` membuat curl meminta HTML seperti browser. Tanpa itu, Spring Boot menjawab dalam bentuk JSON."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menaruh halaman error di folder yang salah**\n\nSalah:\n\n```text\nsrc/main/resources/templates/404.html\nsrc/main/resources/templates/errors/404.html\n```\n\nBenar: `src/main/resources/templates/error/404.html` (folder `error`, tanpa huruf s). Kalau salah tempat, Whitelabel Error Page tetap muncul.\n\n**2. Menjawab \"tidak ada\" dengan status 200**\n\nSalah:\n\n```java\nif (p == null) {\n    return \"produk-tidak-ada\";\n}\n```\n\nHalamannya terlihat benar, tapi statusnya 200 (berhasil). Mesin pencari dan aplikasi lain menganggap halaman itu ada. Benar: lempar `ResponseStatusException(HttpStatus.NOT_FOUND, ...)`.\n\n**3. Menampilkan detail exception ke pengguna**\n\nSalah: menulis `server.error.include-stacktrace=always` di `application.properties` production supaya \"mudah debug\". Pengguna (dan penyerang) bisa melihat nama class dan library yang dipakai. Benar: biarkan bawaannya, lalu baca detail error di log server."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Halaman 404",
+      "pembuka": "Ganti Whitelabel Error Page dengan halaman 404 buatanmu.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dari modul sebelumnya",
+        "Dependency spring-boot-starter-webmvc sudah ditambahkan (materi 1)",
+        "ProdukService dan template produk.html dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Buka alamat yang tidak ada di browser sebelum membuat apa-apa.",
+          "kode": "http://localhost:8080/menu-lama",
+          "hasil": "Whitelabel Error Page ... (type=Not Found, status=404)"
+        },
+        {
+          "teks": "Buat templates/error/404.html seperti di contoh, lalu jalankan ulang dan buka alamat yang sama.",
+          "hasil": "Halaman tidak ditemukan\nAlamat /menu-lama tidak ada di Warung Lingga."
+        },
+        {
+          "teks": "Tambahkan method cari di ProdukService dan ubah method halaman produk seperti di contoh, lalu cek statusnya.",
+          "kode": "curl -i -H \"Accept: text/html\" http://localhost:8080/halaman/produk/99",
+          "hasil": "HTTP/1.1 404"
+        }
+      ],
+      "penutup": "Modul Web MVC selesai. Berikutnya kita membuat REST API: jawaban berupa data JSON untuk aplikasi lain, bukan halaman HTML."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Di mana file halaman error untuk status 404?",
+          "options": [
+            "templates/404.html",
+            "static/error.html",
+            "templates/errors/404.html",
+            "templates/error/404.html"
+          ],
+          "answer": 3,
+          "explanation": "Spring Boot mencari halaman error di folder templates/error dengan nama sesuai status.",
+          "remedial": "- Status yang benar penting: 404 untuk data atau alamat yang tidak ada, 500 untuk error di kode.\n- Halaman error sendiri: templates/error/404.html, templates/error/500.html, atau templates/error/4xx.html.\n- Lempar ResponseStatusException(HttpStatus.NOT_FOUND, \"...\") untuk data yang tidak ada.\n- Detail exception hanya di log server, tidak ditampilkan ke pengguna."
+        },
+        {
+          "question": "Produk tidak ditemukan. Cara yang tepat di controller?",
+          "options": [
+            "Mengembalikan halaman biasa dengan status 200",
+            "Melempar ResponseStatusException(HttpStatus.NOT_FOUND, ...)",
+            "Mengembalikan null",
+            "Menghentikan aplikasi"
+          ],
+          "answer": 1,
+          "explanation": "Status 404 memberi tahu browser, mesin pencari, dan aplikasi lain bahwa data memang tidak ada.",
+          "remedial": "- Status yang benar penting: 404 untuk data atau alamat yang tidak ada, 500 untuk error di kode.\n- Halaman error sendiri: templates/error/404.html, templates/error/500.html, atau templates/error/4xx.html.\n- Lempar ResponseStatusException(HttpStatus.NOT_FOUND, \"...\") untuk data yang tidak ada.\n- Detail exception hanya di log server, tidak ditampilkan ke pengguna."
+        },
+        {
+          "question": "Kode controller melempar NullPointerException yang tidak ditangani. Apa yang diterima pengguna?",
+          "options": [
+            "Status 500 dengan halaman error, detailnya hanya di log server",
+            "Status 404",
+            "Status 200 dengan halaman kosong",
+            "Stack trace lengkap di halaman"
+          ],
+          "answer": 0,
+          "explanation": "Exception yang tidak ditangani menjadi 500. Detailnya sengaja tidak ditampilkan ke pengguna.",
+          "remedial": "- Status yang benar penting: 404 untuk data atau alamat yang tidak ada, 500 untuk error di kode.\n- Halaman error sendiri: templates/error/404.html, templates/error/500.html, atau templates/error/4xx.html.\n- Lempar ResponseStatusException(HttpStatus.NOT_FOUND, \"...\") untuk data yang tidak ada.\n- Detail exception hanya di log server, tidak ditampilkan ke pengguna."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "Folder templates/error hanya berisi 4xx.html. Alamat /produk/abc (id harus long) menghasilkan 400. Halaman mana yang dipakai?",
+      "code": "src/main/resources/templates/\n├── error/\n│   └── 4xx.html\n└── produk.html",
+      "options": [
+        "Whitelabel Error Page",
+        "produk.html",
+        "error/4xx.html",
+        "Halaman kosong tanpa isi"
+      ],
+      "answer": 2,
+      "explanation": "Tidak ada 400.html, jadi Spring Boot memakai 4xx.html untuk semua status 400-an."
+    },
+    {
+      "type": "fill_blank",
+      "code": "if (p == null) {\n    throw new ___(HttpStatus.___, \"Produk tidak ada\");\n}",
+      "answers": [
+        "ResponseStatusException",
+        "NOT_FOUND"
+      ],
+      "question": "Jawab dengan status 404 kalau produk tidak ada."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Status yang benar penting: 404 untuk data atau alamat yang tidak ada, 500 untuk error di kode.",
+        "Halaman error sendiri: templates/error/404.html, templates/error/500.html, atau templates/error/4xx.html.",
+        "Lempar ResponseStatusException(HttpStatus.NOT_FOUND, \"...\") untuk data yang tidak ada.",
+        "Detail exception hanya di log server, tidak ditampilkan ke pengguna."
+      ]
+    }
+  ]
+}

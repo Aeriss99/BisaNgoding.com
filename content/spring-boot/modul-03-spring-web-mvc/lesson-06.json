@@ -1,0 +1,129 @@
+{
+  "id": "spring-web-mvc-06",
+  "moduleId": "spring-web-mvc",
+  "order": 6,
+  "title": "Form dan @PostMapping",
+  "estimatedMinutes": 13,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Pengguna tidak hanya melihat data, mereka juga **mengirim** data: menambah produk, mengisi pesanan, mendaftar akun. Di HTML, pengiriman ini memakai `<form>` dengan method **POST**.\n\n| Method HTTP | Dipakai untuk | Data dikirim di |\n|---|---|---|\n| GET | mengambil atau menampilkan | alamat (query parameter) |\n| POST | mengirim data baru | isi (*body*) permintaan |\n\nData form tidak ditaruh di alamat karena bisa panjang, bisa berisi data pribadi, dan alamat tersimpan di riwayat browser.\n\nDi Spring MVC, method yang menerima form ditandai `@PostMapping`. Setiap `<input name=\"...\">` di form dibaca dengan `@RequestParam`, sama seperti query parameter."
+    },
+    {
+      "type": "theory",
+      "content": "**Pola Post/Redirect/Get (PRG)**\n\nSetelah data form diproses, method POST **tidak** mengembalikan halaman, tetapi menyuruh browser pindah ke halaman lain:\n\n```java\nreturn \"redirect:/halaman/produk\";\n```\n\nKenapa? Kalau POST langsung mengembalikan halaman, lalu pengguna menekan **Refresh**, browser mengirim ulang form yang sama dan produk tersimpan dua kali. Dengan redirect, halaman terakhir yang dibuka adalah GET, jadi Refresh hanya menampilkan ulang daftar.\n\n**Menyimpan data sementara**: kita pakai `List` di dalam bean `@Service`. Karena bean singleton, isi daftar bertahan selama aplikasi menyala (hilang saat aplikasi dihentikan). Ini cukup untuk belajar sebelum memakai database.\n\n**Keamanan dasar**: `th:action=\"@{/produk}\"` di form membuat alamat yang benar. Nanti saat Spring Security dipasang, `th:action` juga otomatis menambahkan token CSRF yang diwajibkan untuk form POST."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```java\n@Service\npublic class ProdukService {\n    private final List<Produk> daftar = new ArrayList<>();\n\n    public List<Produk> semua() {\n        return daftar;\n    }\n\n    public void tambah(String nama, int harga) {\n        daftar.add(new Produk(daftar.size() + 1, nama, harga, 10));\n    }\n}\n```\n\n```java\n@Controller\npublic class ProdukFormController {\n    private final ProdukService service;\n\n    public ProdukFormController(ProdukService service) {\n        this.service = service;\n    }\n\n    @GetMapping(\"/halaman/produk\")\n    public String daftar(Model model) {\n        model.addAttribute(\"daftar\", service.semua());\n        return \"daftar-produk\";\n    }\n\n    @PostMapping(\"/halaman/produk\")\n    public String tambah(@RequestParam String nama, @RequestParam int harga) {\n        service.tambah(nama, harga);\n        return \"redirect:/halaman/produk\";\n    }\n}\n```\n\nTambahkan form di bawah daftar di `daftar-produk.html` (dan hapus `DaftarProdukController` dari materi 5 supaya alamatnya tidak bentrok):\n\n```html\n<form method=\"post\" th:action=\"@{/halaman/produk}\">\n    <input name=\"nama\" placeholder=\"Nama produk\" required>\n    <input name=\"harga\" type=\"number\" placeholder=\"Harga\" required>\n    <button type=\"submit\">Tambah</button>\n</form>\n```\n\nIsi form \"Es Jeruk\" dan \"8000\", tekan **Tambah**. Browser pindah kembali ke `/halaman/produk` dan daftarnya berisi `Es Jeruk - Rp 8000`. Tekan Refresh: produk **tidak** bertambah dua kali."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Nama input berbeda dengan nama parameter**\n\nSalah: `<input name=\"namaProduk\">` sementara method menerima `@RequestParam String nama`. Hasilnya **400 Bad Request** karena parameter `nama` tidak ada. Benar: samakan, `<input name=\"nama\">`.\n\n**2. Mengembalikan halaman langsung dari POST**\n\nSalah:\n\n```java\n@PostMapping(\"/halaman/produk\")\npublic String tambah(...) {\n    service.tambah(nama, harga);\n    return \"daftar-produk\";\n}\n```\n\nSelain daftar produk di model kosong (karena tidak diisi di method ini), menekan Refresh akan menyimpan produk lagi. Benar: `return \"redirect:/halaman/produk\";`.\n\n**3. Alamat dua controller bentrok**\n\nKalau `DaftarProdukController` dari materi 5 masih ada, dua method sama-sama `@GetMapping(\"/halaman/produk\")`:\n\n```text\nAmbiguous mapping. Cannot map 'produkFormController' method ... to {GET [/halaman/produk]}: There is already 'daftarProdukController' bean method ... mapped.\n```\n\nBenar: hapus salah satunya. Satu alamat + method HTTP hanya boleh dilayani satu method."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Form Tambah Produk",
+      "pembuka": "Tambah produk lewat form dan buktikan Refresh tidak menyimpan dua kali.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dari modul sebelumnya",
+        "Dependency spring-boot-starter-webmvc sudah ditambahkan (materi 1)",
+        "Template daftar-produk.html dari materi 5"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat ProdukService dan ProdukFormController, hapus DaftarProdukController, lalu tambahkan form di daftar-produk.html seperti di contoh."
+        },
+        {
+          "teks": "Jalankan aplikasi, buka halamannya, isi Es Jeruk dan 8000, lalu tekan Tambah.",
+          "kode": "http://localhost:8080/halaman/produk",
+          "hasil": "Es Jeruk - Rp 8000"
+        },
+        {
+          "teks": "Tekan Refresh di browser.",
+          "hasil": "Es Jeruk tetap hanya satu"
+        },
+        {
+          "teks": "Hentikan aplikasi lalu jalankan lagi.",
+          "hasil": "Daftar kosong lagi, karena data hanya disimpan di memori"
+        }
+      ],
+      "penutup": "Data yang hilang saat aplikasi dimatikan adalah alasan kita butuh database (modul Spring Data JPA)."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Kenapa data form dikirim dengan POST, bukan GET?",
+          "options": [
+            "POST lebih cepat",
+            "Data dikirim di body, tidak ditaruh di alamat yang tersimpan di riwayat browser",
+            "GET tidak bisa membawa data sama sekali",
+            "Spring hanya bisa membaca POST"
+          ],
+          "answer": 1,
+          "explanation": "GET menaruh data di alamat. POST membawa data di body permintaan.",
+          "remedial": "- Form HTML mengirim data dengan POST; method penerimanya ditandai @PostMapping.\n- Setiap <input name=\"...\"> dibaca dengan @RequestParam yang namanya sama.\n- Setelah memproses POST, kembalikan \"redirect:/alamat\" (pola Post/Redirect/Get) supaya Refresh tidak menyimpan dua kali.\n- Data di List dalam bean hanya bertahan selama aplikasi menyala."
+        },
+        {
+          "question": "Apa gunanya return \"redirect:/halaman/produk\" setelah menyimpan data?",
+          "options": [
+            "Menyuruh browser membuka halaman daftar dengan GET, sehingga Refresh tidak mengirim ulang form",
+            "Menyimpan data dua kali",
+            "Mempercepat penyimpanan",
+            "Menghapus data form"
+          ],
+          "answer": 0,
+          "explanation": "Itu pola Post/Redirect/Get. Halaman terakhir adalah GET, jadi Refresh aman.",
+          "remedial": "- Form HTML mengirim data dengan POST; method penerimanya ditandai @PostMapping.\n- Setiap <input name=\"...\"> dibaca dengan @RequestParam yang namanya sama.\n- Setelah memproses POST, kembalikan \"redirect:/alamat\" (pola Post/Redirect/Get) supaya Refresh tidak menyimpan dua kali.\n- Data di List dalam bean hanya bertahan selama aplikasi menyala."
+        },
+        {
+          "question": "Input form bernama hargaProduk, parameter method @RequestParam int harga. Apa yang terjadi saat dikirim?",
+          "options": [
+            "harga bernilai 0",
+            "Spring mencocokkan otomatis karena mirip",
+            "Produk tersimpan tanpa harga",
+            "Permintaan ditolak 400 karena parameter harga tidak ada"
+          ],
+          "answer": 3,
+          "explanation": "Nama input harus sama dengan nama parameter (atau ditulis di @RequestParam(\"hargaProduk\")).",
+          "remedial": "- Form HTML mengirim data dengan POST; method penerimanya ditandai @PostMapping.\n- Setiap <input name=\"...\"> dibaca dengan @RequestParam yang namanya sama.\n- Setelah memproses POST, kembalikan \"redirect:/alamat\" (pola Post/Redirect/Get) supaya Refresh tidak menyimpan dua kali.\n- Data di List dalam bean hanya bertahan selama aplikasi menyala."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "Daftar berisi 1 produk. Pengguna mengisi form dan menekan Tambah, lalu menekan Refresh 2 kali. Berapa produk di daftar?",
+      "code": "@PostMapping(\"/halaman/produk\")\npublic String tambah(@RequestParam String nama, @RequestParam int harga) {\n    service.tambah(nama, harga);\n    return \"redirect:/halaman/produk\";\n}",
+      "options": [
+        "2",
+        "4",
+        "1",
+        "3"
+      ],
+      "answer": 0,
+      "explanation": "Form dikirim sekali. Setelah redirect, halaman yang dibuka adalah GET, jadi Refresh hanya menampilkan ulang tanpa menambah."
+    },
+    {
+      "type": "fill_blank",
+      "code": "@___(\"/halaman/produk\")\npublic String tambah(@RequestParam String nama) {\n    service.tambah(nama, 0);\n    return \"___:/halaman/produk\";\n}",
+      "answers": [
+        "PostMapping",
+        "redirect"
+      ],
+      "question": "Terima form lalu pindah ke halaman daftar."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Form HTML mengirim data dengan POST; method penerimanya ditandai @PostMapping.",
+        "Setiap <input name=\"...\"> dibaca dengan @RequestParam yang namanya sama.",
+        "Setelah memproses POST, kembalikan \"redirect:/alamat\" (pola Post/Redirect/Get) supaya Refresh tidak menyimpan dua kali.",
+        "Data di List dalam bean hanya bertahan selama aplikasi menyala."
+      ]
+    }
+  ]
+}
