@@ -1,0 +1,126 @@
+{
+  "id": "spring-restful-api-07",
+  "moduleId": "spring-restful-api",
+  "order": 7,
+  "title": "Memanggil API Lain dengan RestClient",
+  "estimatedMinutes": 13,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Aplikasi backend jarang berdiri sendiri. Toko online memanggil API ongkos kirim, API pembayaran, atau API layanan lain di kantor. Kali ini aplikasimu yang menjadi **pemanggil**.\n\nSpring menyediakan **`RestClient`** untuk itu. Cara menulisnya mirip kalimat:\n\n```java\nPengguna p = client.get()\n        .uri(\"/users/{id}\", 1)\n        .retrieve()\n        .body(Pengguna.class);\n```\n\nDibaca: \"kirim GET ke `/users/1`, ambil jawabannya, ubah isinya menjadi `Pengguna`\". JSON jawaban diubah oleh Jackson, sama seperti `@RequestBody`.\n\nIbarat memesan lewat aplikasi ojek: kamu menulis alamat dan pesanan, lalu menerima barang yang sudah dibungkus. Kamu tidak perlu tahu jalan yang ditempuh kurirnya.\n\nUntuk latihan kita memakai API contoh gratis `jsonplaceholder.typicode.com`, yang selalu memberi data yang sama."
+    },
+    {
+      "type": "theory",
+      "content": "**Membuat RestClient**\n\n| Cara | Kapan |\n|---|---|\n| `RestClient.create(\"https://alamat-api\")` | paling sederhana |\n| `RestClient.builder().baseUrl(...).requestFactory(...).build()` | saat perlu mengatur timeout atau header bawaan |\n\n**Selalu pasang timeout.** Tanpa timeout, kalau API lain lambat atau mati, permintaan di aplikasimu ikut menunggu sangat lama, dan pengguna aplikasimu juga ikut menunggu.\n\n```java\nvar factory = new SimpleClientHttpRequestFactory();\nfactory.setConnectTimeout(Duration.ofSeconds(2));   // batas waktu menyambung\nfactory.setReadTimeout(Duration.ofSeconds(5));      // batas waktu menunggu jawaban\n```\n\n**Kalau API lain menjawab error**, `retrieve()` melempar exception:\n\n| Status dari API lain | Exception |\n|---|---|\n| 4xx (misalnya 404) | `HttpClientErrorException` (misalnya `HttpClientErrorException.NotFound`) |\n| 5xx | `HttpServerErrorException` |\n| tidak ada jawaban dalam batas waktu | `ResourceAccessException` |\n\nTangkap exception ini di service dan putuskan: coba lagi, pakai nilai cadangan, atau teruskan sebagai error ke pemanggilmu."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```java\npublic record Pengguna(int id, String name, String email) {\n}\n```\n\n```java\n@Component\npublic class CobaRestClient implements CommandLineRunner {\n    private final RestClient client;\n\n    public CobaRestClient() {\n        var factory = new SimpleClientHttpRequestFactory();\n        factory.setConnectTimeout(Duration.ofSeconds(2));\n        factory.setReadTimeout(Duration.ofSeconds(5));\n        this.client = RestClient.builder()\n                .baseUrl(\"https://jsonplaceholder.typicode.com\")\n                .requestFactory(factory)\n                .build();\n    }\n\n    @Override\n    public void run(String... args) {\n        Pengguna p = client.get().uri(\"/users/{id}\", 1).retrieve().body(Pengguna.class);\n        System.out.println(p);\n\n        try {\n            client.get().uri(\"/users/{id}\", 999).retrieve().body(Pengguna.class);\n        } catch (HttpClientErrorException.NotFound e) {\n            System.out.println(\"Tidak ada: \" + e.getStatusCode());\n        }\n    }\n}\n```\n\nHasil (setelah baris log `Started ...`, laptop harus terhubung ke internet):\n\n```text\nPengguna[id=1, name=Leanne Graham, email=Sincere@april.biz]\nTidak ada: 404 NOT_FOUND\n```\n\nBaris pertama adalah `toString()` bawaan record. JSON aslinya punya lebih banyak field (`username`, `address`, `phone`, dan lain-lain); field yang tidak ada di record diabaikan. Permintaan kedua meminta pengguna yang tidak ada, API menjawab 404, dan `retrieve()` melemparnya sebagai `HttpClientErrorException.NotFound`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Tanpa timeout**\n\nSalah:\n\n```java\nRestClient client = RestClient.create(\"https://api-ongkir.contoh\");\n```\n\nuntuk layanan yang kadang lambat. Saat layanan itu macet, setiap permintaan ke aplikasimu ikut tertahan dan server kehabisan tenaga untuk melayani pengguna lain. Benar: atur `connectTimeout` dan `readTimeout` seperti di contoh.\n\n**2. Nama field record tidak sama dengan JSON**\n\nSalah:\n\n```java\npublic record Pengguna(int id, String nama, String email) { }\n```\n\nJSON-nya memakai `name`, jadi `nama` bernilai `null` tanpa error. Benar: samakan nama dengan JSON, atau beri `@JsonProperty(\"name\") String nama`.\n\n**3. Membuat RestClient baru di setiap permintaan**\n\nSalah: memanggil `RestClient.builder()...build()` di dalam method yang dipanggil setiap ada permintaan. Benar: buat sekali (di constructor atau sebagai `@Bean`), lalu pakai ulang. `RestClient` aman dipakai bersama oleh banyak permintaan.\n\n**4. Kunci API ditulis di kode**\n\nAPI sungguhan biasanya butuh kunci. Ambil dari environment variable seperti di materi Spring Boot Dasar, lalu kirim sebagai header: `.defaultHeader(\"Authorization\", \"Bearer \" + kunci)`."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Memanggil API Lain",
+      "pembuka": "Panggil API contoh dari aplikasimu dan tangani 404-nya.",
+      "syarat": [
+        "JDK 17 atau lebih baru (cek dengan java -version)",
+        "Proyek belajar-spring dengan spring-boot-starter-webmvc (modul Spring Web MVC)",
+        "Laptop terhubung ke internet"
+      ],
+      "langkah": [
+        {
+          "teks": "Cek dulu API contohnya dari terminal.",
+          "kode": "curl https://jsonplaceholder.typicode.com/users/1",
+          "hasil": "{\n  \"id\": 1,\n  \"name\": \"Leanne Graham\",\n  \"username\": \"Bret\",\n  \"email\": \"Sincere@april.biz\",\n  ..."
+        },
+        {
+          "teks": "Buat record Pengguna dan class CobaRestClient seperti di contoh, lalu jalankan aplikasi.",
+          "kode": "./mvnw spring-boot:run",
+          "hasil": "Pengguna[id=1, name=Leanne Graham, email=Sincere@april.biz]\nTidak ada: 404 NOT_FOUND"
+        },
+        {
+          "teks": "Ganti baseUrl menjadi https://jsonplaceholder.typicode.com.salah lalu jalankan lagi untuk melihat error saat API tidak bisa dihubungi. Setelah itu kembalikan.",
+          "hasil": "ResourceAccessException: I/O error on GET request ..."
+        }
+      ],
+      "penutup": "Modul RESTful API selesai. Kamu sudah bisa membuat API dan memanggil API lain. Data masih di memori; modul berikutnya menyimpannya di database."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 2,
+      "questions": [
+        {
+          "question": "Apa yang dilakukan .retrieve().body(Pengguna.class)?",
+          "options": [
+            "Menyimpan Pengguna ke database",
+            "Mengambil jawaban dan mengubah JSON-nya menjadi object Pengguna",
+            "Mengirim object Pengguna ke API lain",
+            "Mengubah Pengguna menjadi teks HTML"
+          ],
+          "answer": 1,
+          "explanation": "retrieve() mengambil jawaban; body(Pengguna.class) mengubah JSON menjadi Pengguna lewat Jackson.",
+          "remedial": "- RestClient memanggil API lain: client.get().uri(...).retrieve().body(Tipe.class).\n- JSON jawaban diubah menjadi object lewat Jackson; nama field record harus sama dengan JSON (atau pakai @JsonProperty).\n- Selalu atur connectTimeout dan readTimeout; buat RestClient sekali lalu pakai ulang.\n- Error dari API lain menjadi HttpClientErrorException (4xx), HttpServerErrorException (5xx), atau ResourceAccessException."
+        },
+        {
+          "question": "Kenapa timeout wajib diatur saat memanggil API lain?",
+          "options": [
+            "Supaya JSON lebih kecil",
+            "Karena RestClient tidak jalan tanpa timeout",
+            "Supaya aplikasimu tidak ikut tertahan lama saat API lain lambat atau mati",
+            "Supaya API lain membalas lebih cepat"
+          ],
+          "answer": 2,
+          "explanation": "Tanpa timeout, permintaan menunggu sangat lama dan membebani aplikasimu.",
+          "remedial": "- RestClient memanggil API lain: client.get().uri(...).retrieve().body(Tipe.class).\n- JSON jawaban diubah menjadi object lewat Jackson; nama field record harus sama dengan JSON (atau pakai @JsonProperty).\n- Selalu atur connectTimeout dan readTimeout; buat RestClient sekali lalu pakai ulang.\n- Error dari API lain menjadi HttpClientErrorException (4xx), HttpServerErrorException (5xx), atau ResourceAccessException."
+        },
+        {
+          "question": "API lain menjawab 404. Exception apa yang dilempar retrieve()?",
+          "options": [
+            "HttpClientErrorException (NotFound)",
+            "HttpServerErrorException",
+            "ResourceAccessException",
+            "Tidak ada, body bernilai null"
+          ],
+          "answer": 0,
+          "explanation": "Status 4xx menjadi HttpClientErrorException; untuk 404 bentuk khususnya HttpClientErrorException.NotFound.",
+          "remedial": "- RestClient memanggil API lain: client.get().uri(...).retrieve().body(Tipe.class).\n- JSON jawaban diubah menjadi object lewat Jackson; nama field record harus sama dengan JSON (atau pakai @JsonProperty).\n- Selalu atur connectTimeout dan readTimeout; buat RestClient sekali lalu pakai ulang.\n- Error dari API lain menjadi HttpClientErrorException (4xx), HttpServerErrorException (5xx), atau ResourceAccessException."
+        }
+      ]
+    },
+    {
+      "type": "predict_output",
+      "question": "API menjawab {\"id\":5,\"name\":\"Chelsey\",\"email\":\"chelsey@contoh.id\"}. Apa yang tercetak?",
+      "code": "public record Pengguna(int id, String nama, String email) { }\n\nPengguna p = client.get().uri(\"/users/{id}\", 5).retrieve().body(Pengguna.class);\nSystem.out.println(p.nama() + \" \" + p.email());",
+      "options": [
+        "Chelsey chelsey@contoh.id",
+        "null chelsey@contoh.id",
+        "Chelsey null",
+        "Exception karena field name tidak ada di record"
+      ],
+      "answer": 1,
+      "explanation": "Field JSON name tidak cocok dengan nama, jadi nama bernilai null. email cocok dan terisi."
+    },
+    {
+      "type": "fill_blank",
+      "code": "Pengguna p = client.___()\n        .uri(\"/users/{id}\", 1)\n        .___()\n        .body(Pengguna.class);",
+      "answers": [
+        "get",
+        "retrieve"
+      ],
+      "question": "Ambil pengguna nomor 1 dari API lain."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "RestClient memanggil API lain: client.get().uri(...).retrieve().body(Tipe.class).",
+        "JSON jawaban diubah menjadi object lewat Jackson; nama field record harus sama dengan JSON (atau pakai @JsonProperty).",
+        "Selalu atur connectTimeout dan readTimeout; buat RestClient sekali lalu pakai ulang.",
+        "Error dari API lain menjadi HttpClientErrorException (4xx), HttpServerErrorException (5xx), atau ResourceAccessException."
+      ]
+    }
+  ]
+}

@@ -93,7 +93,7 @@ describe('statusKartu', () => {
     expect(statusKartu({ kelas: 'devops', segera: true })).toMatchObject({ jenis: 'segera', teks: 'Segera hadir' });
     expect(statusKartu({ kelas: 'spring-boot', sebagian: 'modul lain segera' })).toMatchObject({
       jenis: 'sebagian',
-      teks: '1 modul · modul lain segera',
+      teks: '4 modul · modul lain segera',
       url: '/kelas/spring-boot',
       nama: 'Spring Boot',
     });
