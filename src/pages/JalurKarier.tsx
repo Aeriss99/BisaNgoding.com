@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import JalurBelajarComponent from '../components/JalurBelajar';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Ikon } from '../components/ui/IkonDesain';
 import { BarisStatus, BungkusKartu, KartuKelasJalur, Lencana, warnaKelas } from '../components/kelas/KartuKelas';
@@ -198,11 +199,29 @@ function Desktop({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => vo
             <CaraMembaca />
           </div>
         </section>
+        <UrutanModul />
       </main>
       <footer className="mt-16 px-8 xl:px-16 py-6 border-t-[3px] border-[var(--color-text-main)] text-[14px] text-[#5a5a5a]">
         BisaNgoding.com · belajar coding gratis dalam bahasa Indonesia
       </footer>
     </div>
+  );
+}
+
+/** Urutan belajar sampai level modul (content/roadmap.json), ditampilkan di bawah jalur karier (permintaan Lingga 7 Des). */
+function UrutanModul({ hp }: { hp?: boolean }) {
+  return (
+    <section aria-labelledby={hp ? 'urutan-modul-hp' : 'urutan-modul'} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <h2 id={hp ? 'urutan-modul-hp' : 'urutan-modul'} className={`m-0 font-space font-bold ${hp ? 'text-[26px] leading-8' : 'text-[40px] leading-[46px]'}`}>
+          Urutan modul per jalur
+        </h2>
+        <p className={`m-0 text-[#3d3d3d] ${hp ? 'text-[14px] leading-5' : 'text-[18px] leading-7'}`}>
+          Langkah demi langkah sampai ke modul yang perlu dibuka. Modul yang sudah selesai diberi centang.
+        </p>
+      </div>
+      <JalurBelajarComponent tampilkanProgres />
+    </section>
   );
 }
 
@@ -267,6 +286,7 @@ function Hp({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => void })
           ))}
         </div>
         <KotakFondasi />
+        <UrutanModul hp />
         <Link to="/kelas" className="self-start py-3 font-space font-bold text-[16px] flex items-center gap-2 underline text-[var(--color-text-main)]">
           Lihat semua kelas <Ikon nama="arrow" ukuran={18} tebal={2} />
         </Link>

@@ -85,16 +85,16 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
 
   return (
     <div className="w-full">
-      <div className="flex bg-bg-surface border-2 border-text-main font-space shadow-[2px_2px_0px_var(--color-text-main)] mb-6 p-1 overflow-x-auto whitespace-nowrap">
+      <div className="flex flex-wrap gap-1 bg-white border-2 border-[var(--color-text-main)] font-space shadow-[2px_2px_0px_var(--color-text-main)] mb-6 p-1" aria-label="Pilih jalur belajar">
         {roadmapData.jalur.map(j => (
           <button
             key={j.id}
             onClick={() => setActiveJalurId(j.id)}
             aria-pressed={activeJalurId === j.id}
-            className={`flex-1 px-4 py-2 font-bold transition-colors ${
+            className={`flex-1 min-w-max px-4 py-2 font-bold transition-colors ${
               activeJalurId === j.id
-                ? 'bg-primary text-text-main border-2 border-text-main'
-                : 'text-text-muted hover:text-text-main border-2 border-transparent'
+                ? 'bg-primary text-[var(--color-text-main)] border-2 border-[var(--color-text-main)]'
+                : 'text-[#5a5a5a] hover:text-[var(--color-text-main)] border-2 border-transparent'
             }`}
           >
             {j.judul}
@@ -103,10 +103,10 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
       </div>
 
       <div className="mb-8">
-        <p className="text-text-main leading-relaxed">{activeJalur.deskripsi}</p>
+        <p className="text-[var(--color-text-main)] leading-relaxed">{activeJalur.deskripsi}</p>
       </div>
 
-      <div className="relative border-l-2 border-text-muted/30 ml-4 pl-6 md:ml-6 md:pl-8 space-y-8 mb-8">
+      <div className="relative border-l-2 border-[#8a857a]/40 ml-4 pl-6 md:ml-6 md:pl-8 space-y-8 mb-8">
         {activeJalur.langkah.map((langkah, index) => {
           const info = langkahInfos[index];
           const isCurrent = tampilkanProgres && currentStepIndex === index;
@@ -114,18 +114,18 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
           const isSegera = info.status === 'segera';
 
           let icon;
-          let circleClass = "w-6 h-6 rounded-full border-2 border-text-main absolute -left-[13px] md:-left-[15px] top-1 bg-bg-main";
+          let circleClass = "w-6 h-6 rounded-full border-2 border-[var(--color-text-main)] absolute -left-[13px] md:-left-[15px] top-1 bg-[var(--color-bg-base)]";
           
           if (isSegera) {
-             circleClass = "w-6 h-6 rounded-full border-2 border-text-muted absolute -left-[13px] md:-left-[15px] top-1 bg-bg-subtle";
+             circleClass = "w-6 h-6 rounded-full border-2 border-[#8a857a] absolute -left-[13px] md:-left-[15px] top-1 bg-[var(--color-soon)]";
           } else if (isDone) {
-            circleClass = "w-6 h-6 rounded-full border-2 border-text-main absolute -left-[13px] md:-left-[15px] top-1 bg-[#10b981] flex items-center justify-center";
-            icon = <Check className="w-4 h-4 text-bg-main" />;
+            circleClass = "w-6 h-6 rounded-full border-2 border-[var(--color-text-main)] absolute -left-[13px] md:-left-[15px] top-1 bg-[#10b981] flex items-center justify-center";
+            icon = <Check className="w-4 h-4 text-white" />;
           } else if (isCurrent) {
-            circleClass = "w-6 h-6 rounded-full border-2 border-text-main absolute -left-[13px] md:-left-[15px] top-1 bg-primary";
+            circleClass = "w-6 h-6 rounded-full border-2 border-[var(--color-text-main)] absolute -left-[13px] md:-left-[15px] top-1 bg-primary";
           }
 
-          const cardClass = `relative bg-bg-surface border-2 border-text-main p-4 md:p-5 ${
+          const cardClass = `relative bg-white border-2 border-[var(--color-text-main)] p-4 md:p-5 ${
             isCurrent ? 'shadow-[4px_4px_0px_var(--color-primary)]' : 'shadow-[2px_2px_0px_var(--color-text-main)]'
           } ${isSegera ? 'opacity-80' : ''}`;
 
@@ -135,18 +135,18 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
               
               <div className={cardClass}>
                 <div className="flex justify-between items-start mb-2">
-                  <span className="font-space text-xs font-bold text-text-muted uppercase tracking-wider">
+                  <span className="font-space text-xs font-bold text-[#5a5a5a] uppercase tracking-wider">
                     Langkah {index + 1}
                   </span>
                   {isSegera && (
-                    <span className="bg-bg-subtle text-text-muted text-xs font-bold px-2 py-1 border border-text-muted">
+                    <span className="bg-[var(--color-soon)] text-[#5a5a5a] text-xs font-bold px-2 py-1 border border-[#8a857a]">
                       Segera hadir
                     </span>
                   )}
                 </div>
                 
                 <h3 className="font-space font-bold text-lg mb-2">{langkah.judul}</h3>
-                <p className="text-text-muted text-sm mb-4">{langkah.deskripsi}</p>
+                <p className="text-[#5a5a5a] text-sm mb-4">{langkah.deskripsi}</p>
                 
                 {!isSegera && langkah.modul && (
                   <div className="flex flex-wrap gap-2 mb-2">
@@ -186,7 +186,7 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
                       }
 
                       return (
-                        <div key={modId} className={`border border-text-main bg-bg-main ${modFinished ? 'border-[#10b981] bg-[#10b981]/10' : ''}`}>
+                        <div key={modId} className={`border border-[var(--color-text-main)] bg-[var(--color-bg-base)] ${modFinished ? 'border-[#10b981] bg-[#10b981]/10' : ''}`}>
                           {content}
                         </div>
                       );
@@ -195,12 +195,12 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
                 )}
                 
                 {tampilkanProgres && !isSegera && info.totalModules > 0 && (
-                  <div className="mt-4 pt-4 border-t border-text-muted/30">
+                  <div className="mt-4 pt-4 border-t border-[#8a857a]/40">
                     <div className="flex justify-between text-xs font-bold mb-1">
                       <span>Progres</span>
                       <span>{info.completedModules}/{info.totalModules} modul siap</span>
                     </div>
-                    <div className="h-1.5 bg-bg-main border border-text-main w-full overflow-hidden">
+                    <div className="h-1.5 bg-[var(--color-bg-base)] border border-[var(--color-text-main)] w-full overflow-hidden">
                       <div 
                         className="h-full bg-primary" 
                         style={{ width: `${(info.completedModules / info.totalModules) * 100}%` }}
@@ -214,15 +214,15 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
                     {checkModuleUnlocked(modulesData.find(m => m.id === info.firstUnfinishedModuleId)!, progress) ? (
                       <Link 
                         to={`/module/${info.firstUnfinishedModuleId}`}
-                        className="inline-flex items-center justify-center font-space font-bold bg-primary text-text-main border-2 border-text-main px-4 py-2 hover:bg-primary-hover shadow-[2px_2px_0px_var(--color-text-main)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all text-sm w-full md:w-auto"
+                        className="inline-flex items-center justify-center font-space font-bold bg-primary text-[var(--color-text-main)] border-2 border-[var(--color-text-main)] px-4 py-2 hover:bg-[var(--color-primary-light)] shadow-[2px_2px_0px_var(--color-text-main)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all text-sm w-full md:w-auto"
                       >
                         Lanjutkan Belajar
                         <ChevronRight className="w-4 h-4 ml-1" />
                       </Link>
                     ) : (
                       <Link 
-                        to={`/course/${info.firstUnfinishedCourseId}`}
-                        className="inline-flex items-center justify-center font-space font-bold bg-primary text-text-main border-2 border-text-main px-4 py-2 hover:bg-primary-hover shadow-[2px_2px_0px_var(--color-text-main)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all text-sm w-full md:w-auto"
+                        to={`/kelas/${info.firstUnfinishedCourseId}`}
+                        className="inline-flex items-center justify-center font-space font-bold bg-primary text-[var(--color-text-main)] border-2 border-[var(--color-text-main)] px-4 py-2 hover:bg-[var(--color-primary-light)] shadow-[2px_2px_0px_var(--color-text-main)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all text-sm w-full md:w-auto"
                       >
                         Lanjutkan Belajar
                         <ChevronRight className="w-4 h-4 ml-1" />
@@ -240,7 +240,7 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
         <div className="flex justify-center mb-8">
           <button 
             onClick={onMulai}
-            className="font-space font-bold bg-primary text-text-main border-2 border-text-main px-8 py-3 text-lg hover:bg-primary-hover shadow-[4px_4px_0px_var(--color-text-main)] active:shadow-none active:translate-x-[4px] active:translate-y-[4px] transition-all"
+            className="font-space font-bold bg-primary text-[var(--color-text-main)] border-2 border-[var(--color-text-main)] px-8 py-3 text-lg hover:bg-[var(--color-primary-light)] shadow-[4px_4px_0px_var(--color-text-main)] active:shadow-none active:translate-x-[4px] active:translate-y-[4px] transition-all"
           >
             Mulai Belajar Gratis
           </button>
@@ -248,13 +248,13 @@ export const JalurBelajarComponent: React.FC<JalurBelajarProps> = ({ tampilkanPr
       )}
 
       {roadmapData.pendamping && (
-        <div className="bg-bg-surface border-2 border-text-main shadow-[2px_2px_0px_var(--color-text-main)] p-4">
+        <div className="bg-white border-2 border-[var(--color-text-main)] shadow-[2px_2px_0px_var(--color-text-main)] p-4">
           <div className="flex justify-between items-start mb-2">
-            <h3 className="font-space font-bold text-md">{roadmapData.pendamping.judul}</h3>
+            <h3 className="font-space font-bold text-base">{roadmapData.pendamping.judul}</h3>
           </div>
-          <p className="text-text-muted text-sm mb-3">{roadmapData.pendamping.deskripsi}</p>
+          <p className="text-[#5a5a5a] text-sm mb-3">{roadmapData.pendamping.deskripsi}</p>
           <Link 
-            to={`/course/${roadmapData.pendamping.kelas}`}
+            to={`/kelas/${roadmapData.pendamping.kelas}`}
             className="inline-flex items-center font-bold text-sm hover:underline"
           >
             Lihat Kelas

@@ -82,3 +82,25 @@ describe('Roadmap Content', () => {
     });
   });
 });
+describe('Roadmap lengkap dan tampil (permintaan Lingga 7 Des)', () => {
+  it('semua kelas di courses.json ada di roadmap', () => {
+    const ada = new Set<string>([roadmapData.pendamping.kelas]);
+    roadmapData.jalur.forEach((j) => j.langkah.forEach((l) => l.kelas && ada.add(l.kelas)));
+    const belum = coursesData.map((c: any) => c.id).filter((id: string) => !ada.has(id));
+    expect(belum).toEqual([]);
+  });
+
+  it('semua modul Git ada di roadmap', () => {
+    const modulGit = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../content/git/modules.json'), 'utf8')).map((m: any) => m.id);
+    const ada = new Set<string>();
+    roadmapData.jalur.forEach((j) => j.langkah.forEach((l) => l.kelas === 'git' && l.modul?.forEach((m) => ada.add(m))));
+    expect(modulGit.filter((m: string) => !ada.has(m))).toEqual([]);
+  });
+
+  it('dipasang di halaman Jalur Karier dan tautannya memakai /kelas/', () => {
+    expect(fs.readFileSync(path.resolve(__dirname, '../pages/JalurKarier.tsx'), 'utf8')).toContain('<JalurBelajarComponent');
+    const komponen = fs.readFileSync(path.resolve(__dirname, '../components/JalurBelajar.tsx'), 'utf8');
+    expect(komponen).not.toContain('/course/');
+    expect(komponen).not.toMatch(/(bg|text|border)-(bg|text)-(surface|main|muted|subtle)/);
+  });
+});
