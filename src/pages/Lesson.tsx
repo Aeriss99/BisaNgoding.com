@@ -1,3 +1,4 @@
+import { EditorPintar, editorPintarUntuk } from '../lib/editorJavaPintar';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { useParams, Navigate, Link } from 'react-router-dom';
 import {
@@ -677,7 +678,7 @@ export default function LessonPage() {
           <div className="font-mono text-[13px] font-bold tracking-[1px] text-[#5a5a5a]">{labelKartu(card.type)}</div>
           <h2 className="m-0 font-space font-bold text-[24px] leading-[30px] lg:text-[30px] lg:leading-9">{lesson.title}</h2>
           <div key={currentCardIndex} className="motion-safe:animate-in fade-in slide-in-from-bottom-4 duration-300 w-full">
-            <ErrorBoundary><PratinjauTailwind.Provider value={course?.id === 'tailwind'}>{renderCardContent(card.type === 'multiple_choice' && kartuAcak ? kartuAcak : card)}</PratinjauTailwind.Provider></ErrorBoundary>
+            <ErrorBoundary><PratinjauTailwind.Provider value={course?.id === 'tailwind'}><EditorPintar.Provider value={editorPintarUntuk(course?.id, lesson.moduleId)}>{renderCardContent(card.type === 'multiple_choice' && kartuAcak ? kartuAcak : card)}</EditorPintar.Provider></PratinjauTailwind.Provider></ErrorBoundary>
           </div>
         </article>
       </main>
