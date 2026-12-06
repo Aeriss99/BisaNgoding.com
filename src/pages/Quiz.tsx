@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
-import { RotateCcw, AlertTriangle, X } from 'lucide-react';
+import { RotateCcw, AlertTriangle, X, Check, ChevronLeft } from 'lucide-react';
+import { useKonfirmasi } from '../components/ui/DialogKonfirmasi';
 import MenuRamping from '../components/layout/MenuRamping';
 import { useProgress } from '../context/ProgressContext';
 import { coursesData, getModule, getQuizQuestions, checkModuleUnlocked, getVisibleLessons } from '../lib/content';
@@ -23,6 +24,9 @@ import {
 import { kunciQuiz } from '../lib/latihanUlang';
 import { useCtrlEnter } from '../lib/ctrlEnter';
 
+/** Huruf pilihan jawaban: A, B, C, D, ... */
+const hurufPilihan = (i: number) => String.fromCharCode(65 + i);
+
 export default function QuizPage() {
   const { moduleId } = useParams();
   const mod = getModule(moduleId || '');
@@ -38,6 +42,8 @@ export default function QuizPage() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [isFinished, setIsFinished] = useState(false);
+  const konfirmasi = useKonfirmasi();
+  const deretNomor = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Load quiz from content
@@ -78,20 +84,44 @@ export default function QuizPage() {
     simpanCadanganQuiz(moduleId, currentIndex, answers, questions);
   }, [moduleId, currentIndex, answers, questions, isFinished]);
 
+  // Jawaban dikunci setelah dipilih, karena jawaban yang benar langsung ditampilkan (permintaan Lingga 6 Des).
   const handleSelect = (optionIndex: number) => {
-    setAnswers((prev) => ({ ...prev, [currentIndex]: optionIndex }));
+    setAnswers((prev) => (prev[currentIndex] !== undefined ? prev : { ...prev, [currentIndex]: optionIndex }));
+  };
+
+  const pindahKe = (idx: number) => {
+    if (idx < 0 || idx >= questions.length || idx === currentIndex) return;
+    if (periksaPembaruanSaatPindahQuiz(moduleId || '', idx, answers, questions)) {
+      return;
+    }
+    setCurrentIndex(idx);
   };
 
   const handleNext = () => {
-    const nextIdx = currentIndex + 1;
-    if (periksaPembaruanSaatPindahQuiz(moduleId || '', nextIdx, answers, questions)) {
-      return;
-    }
     if (currentIndex < questions.length - 1) {
-      setCurrentIndex((prev) => prev + 1);
+      pindahKe(currentIndex + 1);
     } else {
-      finishQuiz();
+      void cobaSelesai();
     }
+  };
+
+  // Soal yang dilewati boleh tetap kosong, tapi pengguna ditanya dulu (pilihan Lingga 6 Des).
+  const cobaSelesai = async () => {
+    const kosong = questions.map((_, i) => i).filter((i) => answers[i] === undefined);
+    if (kosong.length > 0) {
+      const nomor = kosong.map((i) => i + 1).join(', ');
+      const tetap = await konfirmasi({
+        judul: `Masih ada ${kosong.length} soal belum dijawab`,
+        pesan: `Soal nomor ${nomor} belum dijawab. Soal yang tidak dijawab dihitung salah.`,
+        teksYa: 'TETAP SELESAI',
+        teksBatal: 'KEMBALI KE SOAL',
+      });
+      if (!tetap) {
+        setCurrentIndex(kosong[0]);
+        return;
+      }
+    }
+    finishQuiz();
   };
 
   const finishQuiz = () => {
@@ -116,6 +146,11 @@ export default function QuizPage() {
   const lanjutKeyboard = useRef<() => void>(() => {});
   lanjutKeyboard.current = () => {};
   useCtrlEnter(() => lanjutKeyboard.current());
+
+  useEffect(() => {
+    const tombol = deretNomor.current?.querySelector<HTMLElement>('[aria-current="step"]');
+    tombol?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [currentIndex]);
 
   // Penjaga kunci quiz: modul harus terbuka dan semua pelajarannya selesai
   // (sama dengan syarat tombol Quiz di halaman modul). Setelah quiz selesai
@@ -251,13 +286,13 @@ export default function QuizPage() {
                     <span className="font-bold text-red-700">
                       Jawaban Anda:{' '}
                     </span>
-                    {q.options[answers[i]] || 'Tidak dijawab'}
+                    {answers[i] !== undefined ? `${hurufPilihan(answers[i])}. ${q.options[answers[i]]}` : 'Tidak dijawab'}
                   </div>
                   <div className="p-3 bg-green-50 border border-green-100 rounded-lg text-sm">
                     <span className="font-bold text-green-700">
                       Jawaban Benar:{' '}
                     </span>
-                    {q.options[q.answer]}
+                    {hurufPilihan(q.answer)}. {q.options[q.answer]}
                   </div>
                 </div>
                 <div className="pl-11 mt-2 text-sm text-gray-600 bg-gray-50 p-3 rounded-lg border border-gray-100">
@@ -279,7 +314,10 @@ export default function QuizPage() {
   }
 
   const q = questions[currentIndex];
-  const hasAnswered = answers[currentIndex] !== undefined;
+  const jawaban = answers[currentIndex];
+  const hasAnswered = jawaban !== undefined;
+  const benar = hasAnswered && jawaban === q.answer;
+  const terakhir = currentIndex === questions.length - 1;
 
   lanjutKeyboard.current = () => {
     if (hasAnswered) handleNext();
@@ -302,7 +340,35 @@ export default function QuizPage() {
       </svg>
       <div className="flex-1 flex flex-col items-center md:py-6">
         <div className="w-full h-[calc(100dvh-60px)] lg:h-[calc(100dvh-64px)] max-w-[100vw] sm:max-w-xl md:max-w-3xl md:h-[calc(100dvh-64px-48px)] md:rounded-2xl bg-white flex flex-col brutal-border relative overflow-hidden">
+          <nav aria-label="Nomor soal" className="border-b bg-white">
+            <div ref={deretNomor} className="flex gap-1.5 overflow-x-auto px-4 py-3" data-testid="deret-nomor">
+              {questions.map((soal, i) => {
+                const j = answers[i];
+                const status = j === undefined ? 'belum dijawab' : j === soal.answer ? 'benar' : 'salah';
+                const warna =
+                  j === undefined
+                    ? 'bg-gray-100 text-gray-600 border-gray-300'
+                    : j === soal.answer
+                      ? 'bg-green-100 text-green-800 border-green-500'
+                      : 'bg-red-100 text-red-700 border-red-400';
+                return (
+                  <button
+                    key={i}
+                    onClick={() => pindahKe(i)}
+                    aria-label={`Soal ${i + 1}, ${status}`}
+                    aria-current={i === currentIndex ? 'step' : undefined}
+                    className={`shrink-0 w-9 h-9 rounded-lg border-2 text-sm font-bold ${warna} ${
+                      i === currentIndex ? 'ring-2 ring-offset-1 ring-blue-600' : ''
+                    }`}
+                  >
+                    {i + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
           <main className="flex-1 overflow-y-auto p-6 pb-32 space-y-6">
+          <p className="text-sm font-bold text-gray-500">Soal {currentIndex + 1} dari {questions.length}</p>
           <h3 className="font-bold text-xl [overflow-wrap:anywhere]">{q.question}</h3>
 
           {q.code && (
@@ -319,35 +385,86 @@ export default function QuizPage() {
 
           <div className="space-y-3">
             {q.options.map((opt, i) => {
-              const isSelected = answers[currentIndex] === i;
+              const dipilih = jawaban === i;
+              const kunci = hasAnswered && i === q.answer;
+              const salahDipilih = hasAnswered && dipilih && !benar;
+              const gaya = kunci
+                ? 'border-green-500 bg-green-50 text-green-900'
+                : salahDipilih
+                  ? 'border-red-400 bg-red-50 text-red-800'
+                  : hasAnswered
+                    ? 'border-gray-200 text-gray-500'
+                    : 'border-gray-200 hover:border-blue-300';
+              const gayaHuruf = kunci
+                ? 'bg-green-600 border-green-600 text-white'
+                : salahDipilih
+                  ? 'bg-red-500 border-red-500 text-white'
+                  : 'bg-white border-gray-300 text-gray-700';
               return (
                 <button
                   key={i}
                   onClick={() => handleSelect(i)}
-                  className={`w-full text-left p-4 rounded-xl border-2 transition-colors whitespace-pre-wrap break-words ${
-                    isSelected
-                      ? 'border-blue-500 bg-blue-50 text-blue-800 font-medium'
-                      : 'border-gray-200 hover:border-blue-300'
-                  }`}
+                  disabled={hasAnswered}
+                  aria-pressed={dipilih}
+                  className={`w-full text-left p-4 rounded-xl border-2 transition-colors flex items-start gap-3 ${gaya}`}
                 >
-                  {opt}
+                  <span className={`shrink-0 w-7 h-7 rounded-full border-2 flex items-center justify-center text-sm font-bold ${gayaHuruf}`}>
+                    {hurufPilihan(i)}
+                  </span>
+                  <span className="flex-1 pt-0.5 whitespace-pre-wrap break-words">{opt}</span>
+                  {kunci && <Check className="shrink-0 w-5 h-5 mt-0.5 text-green-600" aria-label="Jawaban benar" />}
+                  {salahDipilih && <X className="shrink-0 w-5 h-5 mt-0.5 text-red-500" aria-label="Jawabanmu" />}
                 </button>
               );
             })}
           </div>
+
+          {hasAnswered && (
+            <div
+              role="status"
+              className={`rounded-xl border-2 p-4 space-y-1 ${benar ? 'border-green-500 bg-green-50' : 'border-red-400 bg-red-50'}`}
+            >
+              <p className={`font-bold ${benar ? 'text-green-800' : 'text-red-700'}`}>
+                {benar ? 'Benar!' : `Kurang tepat. Jawaban yang benar: ${hurufPilihan(q.answer)}. ${q.options[q.answer]}`}
+              </p>
+              {q.explanation && <p className="text-sm text-gray-700 [overflow-wrap:anywhere]">{q.explanation}</p>}
+            </div>
+          )}
         </main>
 
-        <footer className="p-4 border-t bg-white">
+        <footer className="p-4 border-t bg-white flex gap-3">
           <button
-            disabled={!hasAnswered}
-            onClick={handleNext}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-bold py-3 px-6 rounded-xl flex items-center justify-center transition-colors"
+            onClick={() => pindahKe(currentIndex - 1)}
+            disabled={currentIndex === 0}
+            aria-label="Soal sebelumnya"
+            className="shrink-0 border-2 border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-40 text-gray-800 font-bold py-3 px-4 rounded-xl flex items-center justify-center"
           >
-            {currentIndex === questions.length - 1
-              ? 'Selesai & Lihat Hasil'
-              : 'Selanjutnya'}
-            <kbd className="hidden lg:inline ml-2 rounded border border-white/60 px-1.5 py-0.5 font-mono text-[11px]">Ctrl+Enter</kbd>
+            <ChevronLeft className="w-5 h-5" />
           </button>
+          {terakhir ? (
+            <button
+              onClick={() => void cobaSelesai()}
+              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl flex items-center justify-center transition-colors"
+            >
+              Selesai & Lihat Hasil
+              <kbd className="hidden lg:inline ml-2 rounded border border-white/60 px-1.5 py-0.5 font-mono text-[11px]">Ctrl+Enter</kbd>
+            </button>
+          ) : hasAnswered ? (
+            <button
+              onClick={handleNext}
+              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl flex items-center justify-center transition-colors"
+            >
+              Selanjutnya
+              <kbd className="hidden lg:inline ml-2 rounded border border-white/60 px-1.5 py-0.5 font-mono text-[11px]">Ctrl+Enter</kbd>
+            </button>
+          ) : (
+            <button
+              onClick={handleNext}
+              className="flex-1 border-2 border-gray-300 bg-white hover:bg-gray-50 text-gray-800 font-bold py-3 px-6 rounded-xl flex items-center justify-center transition-colors"
+            >
+              Lewati dulu
+            </button>
+          )}
         </footer>
       </div>
     </div>
