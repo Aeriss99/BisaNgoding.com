@@ -1,8 +1,9 @@
-import { useMemo, useRef, useEffect, useState } from 'react';
+import { useMemo, useRef, useEffect, useState, useContext } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
 import { ekstensiBahasa } from '../../lib/editorBahasa';
 import { lipatMenjorok } from '../../lib/editorLipat';
+import { EditorPintar, ekstensiJavaPintar } from '../../lib/editorJavaPintar';
 
 const temaGeser = EditorView.theme({
   '.cm-scroller': {
@@ -39,8 +40,11 @@ export function CodeEditor({ value, onChange, language, resetKey = 0 }: {
 }) {
   const view = useRef<EditorView | null>(null);
   const sempit = useLayarSempit();
+  // Modul Java setelah Java Dasar: saran otomatis, template IntelliJ, dan tanda salah huruf besar/kecil.
+  const pintar = useContext(EditorPintar) && language === 'java';
   const extensions = useMemo(() => [
     ...ekstensiBahasa(language),
+    ...(pintar ? ekstensiJavaPintar() : []),
     // Layar HP: kode tidak dilipat supaya bentuknya utuh seperti di IDE; baris panjang digeser ke samping.
     // Bayangan di tepi kanan muncul selama masih ada kode yang tersembunyi di kanan.
     ...(sempit ? [temaGeser] : [EditorView.lineWrapping, lipatMenjorok]),
@@ -60,7 +64,7 @@ export function CodeEditor({ value, onChange, language, resetKey = 0 }: {
         return false;
       }
     }),
-  ], [language, sempit]);
+  ], [language, sempit, pintar]);
   useEffect(() => {
     if (view.current) {
       view.current.scrollDOM.scrollLeft = 0;
