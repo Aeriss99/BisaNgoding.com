@@ -97,8 +97,10 @@ describe('Roadmap lengkap dan tampil (permintaan Lingga 7 Des)', () => {
     expect(modulGit.filter((m: string) => !ada.has(m))).toEqual([]);
   });
 
-  it('dipasang di halaman Jalur Karier dan tautannya memakai /kelas/', () => {
-    expect(fs.readFileSync(path.resolve(__dirname, '../pages/JalurKarier.tsx'), 'utf8')).toContain('<JalurBelajarComponent');
+  it('tidak tampil di halaman Jalur Karier (permintaan Lingga 8 Des), tautan komponennya memakai /kelas/', () => {
+    const halaman = fs.readFileSync(path.resolve(__dirname, '../pages/JalurKarier.tsx'), 'utf8');
+    expect(halaman).not.toContain('JalurBelajarComponent');
+    expect(halaman).not.toContain('Urutan modul per jalur');
     const komponen = fs.readFileSync(path.resolve(__dirname, '../components/JalurBelajar.tsx'), 'utf8');
     expect(komponen).not.toContain('/course/');
     expect(komponen).not.toMatch(/(bg|text|border)-(bg|text)-(surface|main|muted|subtle)/);
