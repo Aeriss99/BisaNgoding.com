@@ -35,7 +35,30 @@ function bolehAnimasi(): boolean {
   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Teks Lingga: blok ```...``` (contoh pola kode, gambar memori) tampil apa adanya dan bisa digeser di HP. */
 function Teks({ teks }: { teks: string }) {
+  const bagian = teks.split(/\n?```[a-z]*\n([\s\S]*?)\n```\n?/);
+  if (bagian.length === 1) return <TeksBaris teks={teks} />;
+  return (
+    <>
+      {bagian.map((b, i) =>
+        i % 2 === 1 ? (
+          <pre
+            key={i}
+            data-testid="blok-lingga"
+            className="my-2 px-3 py-2 rounded-md bg-[#f1ece0] border border-[#d9d2c3] font-mono text-[13px] leading-[19px] whitespace-pre overflow-x-auto"
+          >
+            {b}
+          </pre>
+        ) : (
+          b && <TeksBaris key={i} teks={b} />
+        )
+      )}
+    </>
+  );
+}
+
+function TeksBaris({ teks }: { teks: string }) {
   return (
     <>
       {pecahTeks(teks).map((b, i) =>

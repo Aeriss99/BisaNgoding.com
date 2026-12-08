@@ -1,0 +1,67 @@
+import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+import type { Lesson, PraktikJavaCard, TheoryCard, UnderstandingCheckCard, SummaryCard } from '../types/schema';
+
+/**
+ * Java OOP diperjelas (permintaan Lingga 8 Des): masalah nyata, cara kerja, gambar memori atau alur
+ * panggil method, alasan aturannya, contoh kode + jejak baris per baris, praktik dengan contoh pola dan
+ * letak baris, tantangan kode, lalu cek pemahaman sebelum lanjut. Kartu lama tidak dikurangi.
+ */
+const dir = path.resolve(__dirname, '../../content/java/module-02-oop');
+const SUDAH = [1, 2, 3, 4, 5];
+
+describe('Java OOP diperjelas', () => {
+  for (const n of SUDAH) {
+    const lesson: Lesson = JSON.parse(fs.readFileSync(path.join(dir, `lesson-${String(n).padStart(2, '0')}.json`), 'utf-8'));
+
+    describe(`${lesson.id} ${lesson.title}`, () => {
+      it('urutan kartu: 4 teori, contoh kode, jejak, praktik, tantangan, cek, pilihan ganda, ringkasan', () => {
+        expect(lesson.cards.map((c) => c.type)).toEqual([
+          'theory', 'theory', 'theory', 'theory', 'runnable', 'theory',
+          'praktik_java', 'code_challenge', 'understanding_check', 'multiple_choice', 'summary',
+        ]);
+      });
+
+      it('teori: masalah, cara kerja, gambar/alur dengan diagram teks, alasan aturan', () => {
+        const teori = lesson.cards.filter((c): c is TheoryCard => c.type === 'theory').map((c) => c.content);
+        expect(teori[0].startsWith('### Masalahnya')).toBe(true);
+        expect(teori[1].startsWith('### Cara kerjanya')).toBe(true);
+        expect(teori[2]).toMatch(/^### (Gambar di memori|Alur )/);
+        expect(teori[2]).toMatch(/```text\n/);
+        expect(teori[3].startsWith('### Kenapa aturannya begitu')).toBe(true);
+      });
+
+      it('jejak baris per baris setelah contoh kode: tabel maks 3 kolom dan hasilnya', () => {
+        const jejak = (lesson.cards[5] as TheoryCard).content;
+        expect(jejak.startsWith('### Jejak baris per baris')).toBe(true);
+        expect(jejak).toMatch(/\n\| Baris \|[^|\n]*\|[^|\n]*\|\n\|---\|---\|---\|/);
+        expect(jejak).toMatch(/Hasilnya:\n\n```text\n/);
+      });
+
+      it('praktik: contoh Lingga dengan gambar memori, setiap tugas punya contoh pola dan letak', () => {
+        const card = lesson.cards[6] as PraktikJavaCard;
+        expect(card.langkah.length).toBeGreaterThanOrEqual(4);
+        expect(card.langkah[0].benar).toMatch(/```text\n/);
+        for (const l of card.langkah.slice(1)) {
+          expect(l.arahan).toMatch(/```java\n/);
+          expect(l.arahan).toMatch(/di bawah|di akhir|sebelum|setelah/i);
+        }
+      });
+
+      it('cek pemahaman di akhir: minimal 4 soal, boleh salah satu', () => {
+        const cek = lesson.cards[8] as UnderstandingCheckCard;
+        expect(cek.questions.length).toBeGreaterThanOrEqual(4);
+        expect(cek.minCorrect).toBe(cek.questions.length - 1);
+        for (const q of cek.questions) {
+          expect(new Set(q.options).size).toBe(q.options.length);
+          expect(q.answer).toBeLessThan(q.options.length);
+        }
+      });
+
+      it('ringkasan minimal 4 poin', () => {
+        expect((lesson.cards[10] as SummaryCard).points.length).toBeGreaterThanOrEqual(4);
+      });
+    });
+  }
+});

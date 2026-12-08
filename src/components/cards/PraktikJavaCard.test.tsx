@@ -74,6 +74,21 @@ describe('Kartu praktik Java bersama Lingga', () => {
     expect((screen.getByLabelText('kode') as HTMLTextAreaElement).value).toBe(KODE1);
   });
 
+  it('blok ``` di arahan tampil sebagai contoh pola utuh (spasi tidak hilang), teks lain tetap', () => {
+    const k: PraktikJavaCard = {
+      ...kartu,
+      langkah: [
+        { ...kartu.langkah[0], benar: 'Gambar memori:\n\n```text\nkopi ──▶ ┌─ Produk ─┐\n         │ harga=1  │\n```\n\nSekarang `giliranmu`.' },
+        ...kartu.langkah.slice(1),
+      ],
+    };
+    render(<PraktikJavaCardComponent card={k} onSuccess={() => {}} />);
+    const blok = screen.getByTestId('blok-lingga');
+    expect(blok.tagName).toBe('PRE');
+    expect(blok.textContent).toBe('kopi ──▶ ┌─ Produk ─┐\n         │ harga=1  │');
+    expect(screen.getByText('giliranmu').tagName).toBe('CODE');
+  });
+
   it('setiap tugas menampilkan "Hasil yang harus muncul" sebelum dijalankan', async () => {
     render(<PraktikJavaCardComponent card={kartu} onSuccess={() => {}} />);
     expect(screen.getAllByText('Hasil yang harus muncul').length).toBe(1);
