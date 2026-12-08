@@ -7,15 +7,19 @@
   "cards": [
     {
       "type": "theory",
-      "content": "Exception bawaan Java kadang terlalu umum. `IllegalArgumentException` bisa berarti apa saja.\n\nKalau aplikasi kita punya aturan khusus, lebih jelas membuat exception sendiri. Namanya langsung menjelaskan masalahnya."
+      "content": "### Masalahnya\n\nException bawaan Java kadang terlalu umum. Kasir bisa gagal karena saldo kurang, bisa juga karena stok habis. Kalau keduanya dilempar sebagai `IllegalArgumentException`:\n\n```java\ncatch (IllegalArgumentException e) {\n    // saldo kurang atau stok habis?\n}\n```\n\nPemanggil tidak bisa membedakan keduanya, kecuali membaca isi pesannya satu per satu.\n\nKalau aplikasi kita punya aturan khusus, lebih jelas membuat **exception sendiri**. Namanya langsung menjelaskan masalahnya."
     },
     {
       "type": "theory",
-      "content": "Caranya, buat class yang mewarisi `Exception` atau `RuntimeException`:\n\n```java\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(String pesan) {\n        super(pesan);\n    }\n}\n```\n\n`super(pesan)` mengirim pesannya ke class induk, sehingga `getMessage()` bisa membacanya.\n\nPemakaiannya sama seperti exception bawaan:\n\n```java\nthrow new SaldoKurangException(\"Saldo tidak cukup untuk menarik \" + jumlah);\n```\n\nLempar exception buatan sendiri dengan pesan berbeda:\n\n```java run\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            throw new StokHabisException(\"Kopi habis\");\n        } catch (StokHabisException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n    }\n}\n\nclass StokHabisException extends RuntimeException {\n    StokHabisException(String pesan) {\n        super(pesan);\n    }\n}\n```"
+      "content": "### Cara kerjanya: extends RuntimeException\n\nBuat class yang mewarisi `Exception` atau `RuntimeException`:\n\n```java\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(String pesan) {\n        super(pesan);\n    }\n}\n```\n\n`super(pesan)` mengirim pesannya ke class induk, sehingga `getMessage()` bisa membacanya. Pemakaiannya sama seperti exception bawaan:\n\n```java\nthrow new SaldoKurangException(\"Saldo tidak cukup\");\n```\n\n```java run\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            throw new StokHabisException(\"Kopi habis\");\n        } catch (StokHabisException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n    }\n}\n\nclass StokHabisException extends RuntimeException {\n    StokHabisException(String pesan) {\n        super(pesan);\n    }\n}\n```"
     },
     {
       "type": "theory",
-      "content": "Mana yang dipilih, `Exception` atau `RuntimeException`?\n\nKalau mewarisi `Exception`, pemanggil **wajib** menanganinya atau mendeklarasikan `throws`. Ini disebut checked exception, cocok untuk masalah yang memang bisa diantisipasi, seperti file tidak ditemukan.\n\nKalau mewarisi `RuntimeException`, penanganannya tidak dipaksa. Cocok untuk kesalahan pemakaian program, seperti argumen yang tidak masuk akal.\n\nUntuk kebanyakan aturan bisnis di aplikasi biasa, `RuntimeException` lebih praktis dan tidak membuat kode penuh `try-catch` di mana-mana."
+      "content": "### Gambar di memori\n\nException buatan kita masuk ke \"pohon keluarga\" exception Java:\n\n```text\nException\n └ RuntimeException\n    ├ IllegalArgumentException\n    ├ SaldoKurangException  ← buatan kita\n    └ StokHabisException    ← buatan kita\n```\n\nSaat dilempar, Java mencari `catch` yang tipenya cocok, dari atas ke bawah:\n\n```text\nthrow new SaldoKurangException(...)\n  │\n  ▼\ncatch (StokHabisException e)   ✗ dilewati\ncatch (SaldoKurangException e) ✓ jalan\n```\n\n`catch (RuntimeException e)` juga cocok untuk keduanya, karena keduanya anak `RuntimeException`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa aturannya begitu\n\n**Kenapa `super(pesan)`?** Field pesan ada di class induk. Tanpa `super(pesan)`, `getMessage()` mengembalikan `null`.\n\n**`Exception` atau `RuntimeException`?**\n\n- Mewarisi `Exception`: pemanggil **wajib** menanganinya atau menulis `throws`. Ini disebut checked exception, cocok untuk masalah yang bisa diantisipasi, seperti file tidak ditemukan.\n- Mewarisi `RuntimeException`: penanganannya tidak dipaksa. Cocok untuk pelanggaran aturan program.\n\nUntuk kebanyakan aturan bisnis di aplikasi biasa, `RuntimeException` lebih praktis dan tidak membuat kode penuh `try-catch` di mana-mana."
     },
     {
       "type": "runnable",
@@ -57,6 +61,10 @@
       ]
     },
     {
+      "type": "theory",
+      "content": "### Jejak baris per baris\n\n| Baris | Yang terjadi | Keluar |\n|---|---|---|\n| 3 | rekening, saldo 50000 | - |\n| 6 | `tarik(75000)`: 75000 > 50000 → throw | - |\n| 8 | catch SaldoKurangException | Gagal: butuh 75000, saldo 50000 |\n| 11 | `tarik(20000)` lolos, saldo 30000 | - |\n| 12 | cetak saldo | Sisa saldo: 30000 |\n\nHasilnya:\n\n```text\nGagal: butuh 75000, saldo 50000\nSisa saldo: 30000\n```"
+    },
+    {
       "type": "praktik_java",
       "judul": "Toko OOP 26: Error Khas Toko",
       "pembuka": "Nama error bawaan Java terlalu umum. Exception buatan sendiri membuat masalahnya langsung jelas.",
@@ -66,11 +74,11 @@
           "jawaban": "public class Main {\n    public static void main(String[] args) {\n        int stokKopi = 0;\n        try {\n            if (stokKopi == 0) {\n                throw new StokHabisException(\"Kopi\");\n            }\n        } catch (StokHabisException e) {\n            System.out.println(e.getMessage());\n        }\n    }\n}\n\nclass StokHabisException extends RuntimeException {\n    StokHabisException(String barang) {\n        super(barang + \" habis\");\n    }\n}\n",
           "keluaran": "Kopi habis",
           "otomatis": true,
-          "benar": "`super(...)` mengisi pesan error-nya.\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
+          "benar": "`super(...)` mengisi pesan error-nya:\n\n```text\nnew StokHabisException(\"Kopi\")\n  │ super(\"Kopi\" + \" habis\")\n  ▼\ne.getMessage() → \"Kopi habis\"\n```\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
           "petunjuk": ""
         },
         {
-          "arahan": "Buat `SaldoKurangException extends RuntimeException` dengan constructor `(int kurang)` yang membuat pesan `Saldo kurang 5000`. Lempar dan tangkap untuk saldo 10000 dan belanja 15000.",
+          "arahan": "Buat `SaldoKurangException extends RuntimeException` dengan constructor `(int kurang)` yang membuat pesan `Saldo kurang 5000`. Letaknya **di bawah** class `StokHabisException`.\n\nLalu **di akhir main**, lempar dan tangkap untuk saldo 10000 dan belanja 15000.\n\nContoh pola:\n\n```java\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(int kurang) {\n        super(\"Saldo kurang \" + kurang);\n    }\n}\n\nthrow new SaldoKurangException(belanja - saldo);\n```",
           "jawaban": "public class Main {\n    public static void main(String[] args) {\n        int stokKopi = 0;\n        try {\n            if (stokKopi == 0) {\n                throw new StokHabisException(\"Kopi\");\n            }\n        } catch (StokHabisException e) {\n            System.out.println(e.getMessage());\n        }\n\n        int saldo = 10000;\n        int belanja = 15000;\n        try {\n            if (belanja > saldo) {\n                throw new SaldoKurangException(belanja - saldo);\n            }\n        } catch (SaldoKurangException e) {\n            System.out.println(e.getMessage());\n        }\n    }\n}\n\nclass StokHabisException extends RuntimeException {\n    StokHabisException(String barang) {\n        super(barang + \" habis\");\n    }\n}\n\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(int kurang) {\n        super(\"Saldo kurang \" + kurang);\n    }\n}\n",
           "keluaran": "Kopi habis\nSaldo kurang 5000",
           "wajib": [
@@ -83,12 +91,26 @@
               "pesan": "lempar `new SaldoKurangException(...)`."
             }
           ],
-          "petunjuk": "Polanya sama dengan StokHabisException, hanya parameternya `int`."
+          "petunjuk": "Polanya sama dengan StokHabisException, hanya parameternya `int`.",
+          "benar": "Nama exception-nya saja sudah menjelaskan masalahnya."
         },
         {
-          "arahan": "Gabungkan: buat method `static void bayar(int saldo, int belanja)` yang melempar `SaldoKurangException` kalau kurang, selain itu mencetak `Lunas`. Panggil `bayar(20000, 15000);` di akhir main.",
-          "jawaban": "public class Main {\n    static void bayar(int saldo, int belanja) {\n        if (belanja > saldo) {\n            throw new SaldoKurangException(belanja - saldo);\n        }\n        System.out.println(\"Lunas\");\n    }\n\n    public static void main(String[] args) {\n        int stokKopi = 0;\n        try {\n            if (stokKopi == 0) {\n                throw new StokHabisException(\"Kopi\");\n            }\n        } catch (StokHabisException e) {\n            System.out.println(e.getMessage());\n        }\n\n        int saldo = 10000;\n        int belanja = 15000;\n        try {\n            if (belanja > saldo) {\n                throw new SaldoKurangException(belanja - saldo);\n            }\n        } catch (SaldoKurangException e) {\n            System.out.println(e.getMessage());\n        }\n        bayar(20000, 15000);\n    }\n}\n\nclass StokHabisException extends RuntimeException {\n    StokHabisException(String barang) {\n        super(barang + \" habis\");\n    }\n}\n\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(int kurang) {\n        super(\"Saldo kurang \" + kurang);\n    }\n}\n",
-          "keluaran": "Kopi habis\nSaldo kurang 5000\nLunas",
+          "arahan": "`catch` dengan tipe induk menangkap semua anaknya. Lempar `new StokHabisException(\"Teh\")` lalu tangkap dengan `catch (RuntimeException e)`, cetak `Ditangkap induk: Teh habis`.\n\nLetaknya **di bawah** blok try-catch `SaldoKurangException` (setelah `}` penutupnya).\n\nContoh pola:\n\n```java\ntry {\n    throw new StokHabisException(\"Teh\");\n} catch (RuntimeException e) {\n    System.out.println(\"Ditangkap induk: \" + e.getMessage());\n}\n```",
+          "wajib": [
+            {
+              "pola": "catch\\s*\\(\\s*RuntimeException\\s+\\w+\\s*\\)",
+              "pesan": "tangkap dengan `catch (RuntimeException e)`."
+            }
+          ],
+          "petunjuk": "`StokHabisException` adalah anak `RuntimeException`, jadi cocok ditangkap dengan tipe induknya.",
+          "benar": "Catch tipe induk praktis, tapi kita jadi tidak tahu persis masalahnya. Pakai tipe yang paling spesifik kalau penanganannya berbeda.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        int stokKopi = 0;\n        try {\n            if (stokKopi == 0) {\n                throw new StokHabisException(\"Kopi\");\n            }\n        } catch (StokHabisException e) {\n            System.out.println(e.getMessage());\n        }\n\n        int saldo = 10000;\n        int belanja = 15000;\n        try {\n            if (belanja > saldo) {\n                throw new SaldoKurangException(belanja - saldo);\n            }\n        } catch (SaldoKurangException e) {\n            System.out.println(e.getMessage());\n        }\n        try {\n            throw new StokHabisException(\"Teh\");\n        } catch (RuntimeException e) {\n            System.out.println(\"Ditangkap induk: \" + e.getMessage());\n        }\n    }\n}\n\nclass StokHabisException extends RuntimeException {\n    StokHabisException(String barang) {\n        super(barang + \" habis\");\n    }\n}\n\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(int kurang) {\n        super(\"Saldo kurang \" + kurang);\n    }\n}\n",
+          "keluaran": "Kopi habis\nSaldo kurang 5000\nDitangkap induk: Teh habis"
+        },
+        {
+          "arahan": "Gabungkan: buat method `static void bayar(int saldo, int belanja)` **di atas** method `main` (di dalam class `Main`). Method ini melempar `SaldoKurangException` kalau kurang, selain itu mencetak `Lunas`. Panggil `bayar(20000, 15000);` **di akhir main**.\n\nContoh pola:\n\n```java\nstatic void bayar(int saldo, int belanja) {\n    if (...) {\n        throw new SaldoKurangException(...);\n    }\n    System.out.println(\"Lunas\");\n}\n```",
+          "jawaban": "public class Main {\n    static void bayar(int saldo, int belanja) {\n        if (belanja > saldo) {\n            throw new SaldoKurangException(belanja - saldo);\n        }\n        System.out.println(\"Lunas\");\n    }\n\n    public static void main(String[] args) {\n        int stokKopi = 0;\n        try {\n            if (stokKopi == 0) {\n                throw new StokHabisException(\"Kopi\");\n            }\n        } catch (StokHabisException e) {\n            System.out.println(e.getMessage());\n        }\n\n        int saldo = 10000;\n        int belanja = 15000;\n        try {\n            if (belanja > saldo) {\n                throw new SaldoKurangException(belanja - saldo);\n            }\n        } catch (SaldoKurangException e) {\n            System.out.println(e.getMessage());\n        }\n        try {\n            throw new StokHabisException(\"Teh\");\n        } catch (RuntimeException e) {\n            System.out.println(\"Ditangkap induk: \" + e.getMessage());\n        }\n        bayar(20000, 15000);\n    }\n}\n\nclass StokHabisException extends RuntimeException {\n    StokHabisException(String barang) {\n        super(barang + \" habis\");\n    }\n}\n\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(int kurang) {\n        super(\"Saldo kurang \" + kurang);\n    }\n}\n",
+          "keluaran": "Kopi habis\nSaldo kurang 5000\nDitangkap induk: Teh habis\nLunas",
           "wajib": [
             {
               "pola": "static\\s+void\\s+bayar\\s*\\(\\s*int\\s+\\w+\\s*,\\s*int\\s+\\w+\\s*\\)",
@@ -102,8 +124,30 @@
       "penutup": "Exception buatan sendiri membuat pesan error terbaca seperti bahasa toko."
     },
     {
+      "type": "code_challenge",
+      "prompt": "Buat exception `DataKosongException extends RuntimeException`. Lempar dengan pesan `Nama wajib diisi` jika nama kosong, tangkap, lalu cetak pesannya.",
+      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
+      "tests": [
+        {
+          "input": "",
+          "expectedOutput": "Nama wajib diisi\n"
+        }
+      ],
+      "hints": [
+        "Class exception mewarisi RuntimeException.",
+        "Kirim pesan ke induk dengan super(pesan)."
+      ],
+      "solution": "public class Main {\n    public static void main(String[] args) {\n        try {\n            simpan(\"\");\n        } catch (DataKosongException e) {\n            System.out.println(e.getMessage());\n        }\n    }\n\n    static void simpan(String nama) {\n        if (nama.isEmpty()) {\n            throw new DataKosongException(\"Nama wajib diisi\");\n        }\n    }\n}\n\nclass DataKosongException extends RuntimeException {\n    DataKosongException(String pesan) {\n        super(pesan);\n    }\n}",
+      "steps": [
+        "Tulis class DataKosongException extends RuntimeException.",
+        "Buat constructor yang memanggil super(pesan).",
+        "Lempar saat nama kosong, lalu tangkap dan cetak pesannya."
+      ],
+      "skeleton": "class DataKosongException ___ RuntimeException {\n    DataKosongException(String pesan) {\n        ___(pesan);\n    }\n}"
+    },
+    {
       "type": "understanding_check",
-      "minCorrect": 2,
+      "minCorrect": 4,
       "questions": [
         {
           "question": "Apa output kode ini?",
@@ -154,6 +198,19 @@
           "answer": 1,
           "explanation": "Exception bersifat checked sehingga wajib ditangani, RuntimeException tidak dipaksa.",
           "remedial": "Exception bawaan seperti `IllegalArgumentException` itu seperti **lampu peringatan umum** di dashboard mobil. Menyala, tapi tidak jelas masalahnya apa.\n\nException buatan sendiri seperti `SaldoKurangException` itu seperti **lampu khusus bertuliskan \"BENSIN HABIS\"**. Begitu menyala, langsung jelas masalahnya.\n\nCara membuatnya:\n\n```java\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(String pesan) {\n        super(pesan);   // serahkan pesannya ke induk\n    }\n}\n```\n\n`super(pesan)` penting, karena tanpa itu `getMessage()` akan mengembalikan null.\n\nPilih `RuntimeException` untuk kesalahan aturan aplikasi, supaya kode tidak dipenuhi try-catch di mana-mana."
+        },
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    public static void main(String[] args) {\n        try {\n            throw new AException();\n        } catch (IllegalArgumentException e) {\n            System.out.print(\"I\");\n        } catch (RuntimeException e) {\n            System.out.print(\"R\");\n        }\n    }\n}\n\nclass AException extends RuntimeException {\n}",
+          "options": [
+            "I",
+            "R",
+            "IR",
+            "Error"
+          ],
+          "answer": 1,
+          "explanation": "AException bukan IllegalArgumentException, jadi catch pertama dilewati. AException anak RuntimeException, jadi catch kedua yang jalan.",
+          "remedial": "Exception bawaan seperti `IllegalArgumentException` itu seperti **lampu peringatan umum** di dashboard mobil. Menyala, tapi tidak jelas masalahnya apa.\n\nException buatan sendiri seperti `SaldoKurangException` itu seperti **lampu khusus bertuliskan \"BENSIN HABIS\"**. Begitu menyala, langsung jelas masalahnya.\n\nCara membuatnya:\n\n```java\nclass SaldoKurangException extends RuntimeException {\n    SaldoKurangException(String pesan) {\n        super(pesan);   // serahkan pesannya ke induk\n    }\n}\n```\n\n`super(pesan)` penting, karena tanpa itu `getMessage()` akan mengembalikan null.\n\nPilih `RuntimeException` untuk kesalahan aturan aplikasi, supaya kode tidak dipenuhi try-catch di mana-mana."
         }
       ]
     },
@@ -170,34 +227,13 @@
       "explanation": "Exception bersifat checked sehingga wajib ditangani, RuntimeException tidak dipaksa."
     },
     {
-      "type": "code_challenge",
-      "prompt": "Buat exception `DataKosongException extends RuntimeException`. Lempar dengan pesan `Nama wajib diisi` jika nama kosong, tangkap, lalu cetak pesannya.",
-      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
-      "tests": [
-        {
-          "input": "",
-          "expectedOutput": "Nama wajib diisi\n"
-        }
-      ],
-      "hints": [
-        "Class exception mewarisi RuntimeException.",
-        "Kirim pesan ke induk dengan super(pesan)."
-      ],
-      "solution": "public class Main {\n    public static void main(String[] args) {\n        try {\n            simpan(\"\");\n        } catch (DataKosongException e) {\n            System.out.println(e.getMessage());\n        }\n    }\n\n    static void simpan(String nama) {\n        if (nama.isEmpty()) {\n            throw new DataKosongException(\"Nama wajib diisi\");\n        }\n    }\n}\n\nclass DataKosongException extends RuntimeException {\n    DataKosongException(String pesan) {\n        super(pesan);\n    }\n}",
-      "steps": [
-        "Tulis class DataKosongException extends RuntimeException.",
-        "Buat constructor yang memanggil super(pesan).",
-        "Lempar saat nama kosong, lalu tangkap dan cetak pesannya."
-      ],
-      "skeleton": "class DataKosongException ___ RuntimeException {\n    DataKosongException(String pesan) {\n        ___(pesan);\n    }\n}"
-    },
-    {
       "type": "summary",
       "points": [
         "Exception sendiri membuat pesan error lebih jelas.",
         "Buat dengan extends Exception atau RuntimeException.",
         "super(pesan) mengirim pesan ke induk.",
-        "RuntimeException tidak memaksa penanganan."
+        "RuntimeException tidak memaksa penanganan.",
+        "catch dengan tipe induk menangkap semua exception turunannya."
       ]
     }
   ]
