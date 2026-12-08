@@ -39,13 +39,19 @@ describe('Java OOP diperjelas', () => {
         expect(jejak).toMatch(/Hasilnya:\n\n```text\n/);
       });
 
-      it('praktik: contoh Lingga dengan gambar memori, setiap tugas punya contoh pola dan letak', () => {
+      it('praktik: contoh Lingga dengan gambar memori, setiap tugas punya tujuan, langkah bernomor, letak, dan kode lengkap', () => {
         const card = lesson.cards[6] as PraktikJavaCard;
         expect(card.langkah.length).toBeGreaterThanOrEqual(4);
         expect(card.langkah[0].benar).toMatch(/```text\n/);
         for (const l of card.langkah.slice(1)) {
+          // arahan tanpa ambigu (permintaan Lingga 8 Des): tujuan, langkah bernomor per tempat, kode lengkap
+          expect(l.arahan.startsWith('**Tujuan:** ')).toBe(true);
+          expect(l.arahan).toContain('**Langkah 1.** ');
           expect(l.arahan).toMatch(/```java\n/);
-          expect(l.arahan).toMatch(/di bawah|di akhir|sebelum|setelah/i);
+          expect(l.arahan).toMatch(/di bawah|di atas|di baris|ganti baris|ganti bagian|paling bawah file|paling atas/i);
+          expect(l.arahan).not.toMatch(/Contoh pola|\.\.\.;|\n\s*\.\.\.\n/);
+          if (l.tantangan) expect(l.arahan).toContain('___');
+          else expect(l.arahan).not.toContain('___');
         }
       });
 
