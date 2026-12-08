@@ -9,7 +9,7 @@ import type { Lesson, PraktikJavaCard, TheoryCard, UnderstandingCheckCard, Summa
  * letak baris, tantangan kode, lalu cek pemahaman sebelum lanjut. Kartu lama tidak dikurangi.
  */
 const dir = path.resolve(__dirname, '../../content/java/module-02-oop');
-const SUDAH = [1, 2, 3, 4, 5];
+const SUDAH = Array.from({ length: 30 }, (_, i) => i + 1);
 
 describe('Java OOP diperjelas', () => {
   for (const n of SUDAH) {

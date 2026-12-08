@@ -7,15 +7,19 @@
   "cards": [
     {
       "type": "theory",
-      "content": "Selain menangkap exception, kita juga bisa **melemparkannya** sendiri.\n\nKenapa perlu? Karena kadang sebuah method tahu ada yang salah, tapi tidak tahu harus berbuat apa. Yang tahu tindakan terbaiknya adalah pemanggil method itu."
+      "content": "### Masalahnya\n\nMethod `ambilStok` tahu kalau permintaan melebihi stok. Tapi apa yang harus dilakukan?\n\n```java\nif (diminta > stok) {\n    System.out.println(\"Stok kurang\");\n    return -1;\n}\n```\n\nKasir di layar ingin menampilkan pesan merah, aplikasi gudang ingin mencatat ke log. Method ini tidak tahu siapa yang memanggilnya. Lebih parah, angka `-1` bisa ikut terhitung sebagai sisa stok tanpa ada yang sadar.\n\nYang tahu tindakan terbaiknya adalah **pemanggil** method itu. Jadi method cukup **melempar** exception, dan pemanggil yang menangkapnya."
     },
     {
       "type": "theory",
-      "content": "Untuk melempar, pakai `throw`:\n\n```java\nstatic void cekUmur(int umur) {\n    if (umur < 0) {\n        throw new IllegalArgumentException(\"Umur tidak boleh minus\");\n    }\n    System.out.println(\"Umur: \" + umur);\n}\n```\n\nKalau method bisa melempar exception yang wajib ditangani, tulis `throws` di deklarasinya:\n\n```java\nstatic void bacaFile() throws Exception { ... }\n```\n\nBedanya gampang diingat: `throw` melempar sekarang, `throws` memberi tahu bahwa method ini mungkin melempar.\n\nGanti nilainya dan perhatikan finally selalu jalan:\n\n```java run\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            int x = 10 / 2;\n            System.out.println(\"Hasil \" + x);\n        } catch (ArithmeticException e) {\n            System.out.println(\"Error\");\n        } finally {\n            System.out.println(\"Selalu jalan\");\n        }\n    }\n}\n```"
+      "content": "### Cara kerjanya: throw, throws, finally\n\nUntuk melempar, pakai `throw`:\n\n```java\nstatic void cekUmur(int umur) {\n    if (umur < 0) {\n        throw new IllegalArgumentException(\"Umur tidak boleh minus\");\n    }\n    System.out.println(\"Umur: \" + umur);\n}\n```\n\nKalau method bisa melempar exception yang wajib ditangani, tulis `throws` di deklarasinya:\n\n```java\nstatic void bacaFile() throws Exception { ... }\n```\n\n`throw` melempar sekarang, `throws` memberi tahu bahwa method ini mungkin melempar.\n\nBlok `finally` **selalu dijalankan**, mau ada error atau tidak. Jalankan, lalu ganti `10 / 2` menjadi `10 / 0`:\n\n```java run\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            int x = 10 / 2;\n            System.out.println(\"Hasil \" + x);\n        } catch (ArithmeticException e) {\n            System.out.println(\"Error\");\n        } finally {\n            System.out.println(\"Selalu jalan\");\n        }\n    }\n}\n```"
     },
     {
       "type": "theory",
-      "content": "Lalu ada `finally`, yaitu blok yang **selalu dijalankan**, mau ada error atau tidak.\n\n```java\ntry {\n    // kode berisiko\n} catch (Exception e) {\n    // penanganan\n} finally {\n    System.out.println(\"Selalu dijalankan\");\n}\n```\n\nGunanya untuk membereskan sesuatu: menutup file, menutup koneksi database, melepaskan sumber daya.\n\nKalau blok `finally` dilewatkan, file bisa tetap terbuka saat terjadi error, dan itu sumber masalah yang sering terjadi di aplikasi nyata."
+      "content": "### Alur throw sampai finally\n\nYang terjadi saat `cekUmur(-5)` dipanggil di dalam `try`:\n\n```text\ntry {\n  cekUmur(-5) ──▶ if (umur < 0)\n                    throw new ...(\"Umur tidak boleh minus\")\n              ◀── exception dilempar balik\n  baris berikutnya di try ← dilewati\n} catch (e)  → \"Ditolak: \" + e.getMessage()\nfinally      → \"Pemeriksaan selesai\"\n```\n\nBaris setelah `throw` di dalam `cekUmur` juga tidak dijalankan."
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa aturannya begitu\n\n**Kenapa `throw`, bukan cetak pesan?** Method yang melempar tidak memaksakan satu cara penanganan. Setiap pemanggil bebas memilih: tampilkan pesan, coba lagi, atau catat ke log. Dan tidak ada angka palsu seperti `-1` yang ikut terhitung.\n\n**Kenapa ada `finally`?** Untuk membereskan sesuatu: menutup file, menutup koneksi database, melepaskan sumber daya.\n\n```java\ntry {\n    // kode berisiko\n} catch (Exception e) {\n    // penanganan\n} finally {\n    System.out.println(\"Selalu dijalankan\");\n}\n```\n\nKalau penutupan file hanya ditulis di `try`, file tetap terbuka saat terjadi error. Itu sumber masalah yang sering terjadi di aplikasi nyata."
     },
     {
       "type": "runnable",
@@ -57,6 +61,10 @@
       ]
     },
     {
+      "type": "theory",
+      "content": "### Jejak baris per baris\n\n| Baris | Yang terjadi | Keluar |\n|---|---|---|\n| 4 | `cekUmur(20)` lolos | Umur: 20 |\n| 5 | `cekUmur(-5)` → throw | - |\n| 7 | catch membaca pesan | Ditolak: Umur tidak boleh minus |\n| 9 | finally selalu jalan | Pemeriksaan selesai |\n\nHasilnya:\n\n```text\nUmur: 20\nDitolak: Umur tidak boleh minus\nPemeriksaan selesai\n```"
+    },
+    {
       "type": "praktik_java",
       "judul": "Toko OOP 25: Tolak Pesanan Berlebih",
       "pembuka": "Method bisa **melempar** error sendiri dengan `throw` kalau datanya tidak masuk akal.",
@@ -66,11 +74,11 @@
           "jawaban": "public class Main {\n    static int ambilStok(int stok, int diminta) {\n        if (diminta > stok) {\n            throw new IllegalArgumentException(\"Stok tinggal \" + stok);\n        }\n        return stok - diminta;\n    }\n\n    public static void main(String[] args) {\n        try {\n            System.out.println(\"Sisa: \" + ambilStok(10, 3));\n            System.out.println(\"Sisa: \" + ambilStok(10, 20));\n        } catch (IllegalArgumentException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n    }\n}\n",
           "keluaran": "Sisa: 7\nGagal: Stok tinggal 10",
           "otomatis": true,
-          "benar": "`e.getMessage()` mengambil pesan yang kita tulis saat `throw`.\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
+          "benar": "`e.getMessage()` mengambil pesan yang kita tulis saat `throw`:\n\n```text\nambilStok(10, 3)  → return 7 → \"Sisa: 7\"\nambilStok(10, 20) → throw \"Stok tinggal 10\"\n                  → catch → \"Gagal: Stok tinggal 10\"\n```\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
           "petunjuk": ""
         },
         {
-          "arahan": "Tambahkan blok `finally` setelah `catch` yang mencetak `Cek stok selesai`.",
+          "arahan": "Tambahkan blok `finally` yang mencetak `Cek stok selesai`. Letaknya **tepat setelah** `}` penutup blok `catch`.\n\nContoh pola:\n\n```java\n} catch (IllegalArgumentException e) {\n    ...\n}\nfinally {\n    System.out.println(\"Cek stok selesai\");\n}\n```",
           "jawaban": "public class Main {\n    static int ambilStok(int stok, int diminta) {\n        if (diminta > stok) {\n            throw new IllegalArgumentException(\"Stok tinggal \" + stok);\n        }\n        return stok - diminta;\n    }\n\n    public static void main(String[] args) {\n        try {\n            System.out.println(\"Sisa: \" + ambilStok(10, 3));\n            System.out.println(\"Sisa: \" + ambilStok(10, 20));\n        } catch (IllegalArgumentException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n        finally {\n            System.out.println(\"Cek stok selesai\");\n        }\n    }\n}\n",
           "keluaran": "Sisa: 7\nGagal: Stok tinggal 10\nCek stok selesai",
           "wajib": [
@@ -79,12 +87,30 @@
               "pesan": "tambahkan blok `finally`."
             }
           ],
-          "petunjuk": "Tulis `finally { ... }` tepat setelah kurung kurawal penutup `catch`."
+          "petunjuk": "Tulis `finally { ... }` tepat setelah kurung kurawal penutup `catch`.",
+          "benar": "`finally` jalan setelah `catch`, walaupun tadi ada exception."
         },
         {
-          "arahan": "Tolak juga permintaan negatif: di `ambilStok`, sebelum cek stok, `throw new IllegalArgumentException(\"Jumlah tidak valid\")` kalau `diminta <= 0`. Ganti panggilan kedua menjadi `ambilStok(10, -1)`.",
-          "jawaban": "public class Main {\n    static int ambilStok(int stok, int diminta) {\n        if (diminta <= 0) {\n            throw new IllegalArgumentException(\"Jumlah tidak valid\");\n        }\n        if (diminta > stok) {\n            throw new IllegalArgumentException(\"Stok tinggal \" + stok);\n        }\n        return stok - diminta;\n    }\n\n    public static void main(String[] args) {\n        try {\n            System.out.println(\"Sisa: \" + ambilStok(10, 3));\n            System.out.println(\"Sisa: \" + ambilStok(10, -1));\n        } catch (IllegalArgumentException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n        finally {\n            System.out.println(\"Cek stok selesai\");\n        }\n    }\n}\n",
-          "keluaran": "Sisa: 7\nGagal: Jumlah tidak valid\nCek stok selesai",
+          "arahan": "`finally` juga jalan kalau **tidak** ada error, bahkan tanpa `catch`. **Di akhir main**, tambahkan try-finally kedua dengan `ambilStok(5, 5)`.\n\nContoh pola:\n\n```java\ntry {\n    System.out.println(\"Sisa: \" + ambilStok(5, 5));\n} finally {\n    System.out.println(\"Cek kedua selesai\");\n}\n```",
+          "wajib": [
+            {
+              "pola": "ambilStok\\s*\\(\\s*5\\s*,\\s*5\\s*\\)",
+              "pesan": "panggil `ambilStok(5, 5)`."
+            },
+            {
+              "pola": "\"Cek kedua selesai\"",
+              "pesan": "cetak `Cek kedua selesai` di `finally`."
+            }
+          ],
+          "petunjuk": "Bentuknya `try { ... } finally { ... }`, tanpa catch.",
+          "benar": "Tidak ada exception, tapi `finally` tetap jalan. Itulah sebabnya penutupan file ditaruh di `finally`.",
+          "jawaban": "public class Main {\n    static int ambilStok(int stok, int diminta) {\n        if (diminta > stok) {\n            throw new IllegalArgumentException(\"Stok tinggal \" + stok);\n        }\n        return stok - diminta;\n    }\n\n    public static void main(String[] args) {\n        try {\n            System.out.println(\"Sisa: \" + ambilStok(10, 3));\n            System.out.println(\"Sisa: \" + ambilStok(10, 20));\n        } catch (IllegalArgumentException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n        finally {\n            System.out.println(\"Cek stok selesai\");\n        }\n        try {\n            System.out.println(\"Sisa: \" + ambilStok(5, 5));\n        } finally {\n            System.out.println(\"Cek kedua selesai\");\n        }\n    }\n}\n",
+          "keluaran": "Sisa: 7\nGagal: Stok tinggal 10\nCek stok selesai\nSisa: 0\nCek kedua selesai"
+        },
+        {
+          "arahan": "Tolak juga permintaan negatif. Di method `ambilStok`, **sebelum** cek stok, lempar `IllegalArgumentException(\"Jumlah tidak valid\")` kalau `diminta <= 0`. Lalu ganti panggilan kedua di try pertama menjadi `ambilStok(10, -1)`.\n\nContoh pola (satu `if` lagi di awal method):\n\n```java\nif (syarat) {\n    throw new IllegalArgumentException(\"Pesan\");\n}\n```",
+          "jawaban": "public class Main {\n    static int ambilStok(int stok, int diminta) {\n        if (diminta <= 0) {\n            throw new IllegalArgumentException(\"Jumlah tidak valid\");\n        }\n        if (diminta > stok) {\n            throw new IllegalArgumentException(\"Stok tinggal \" + stok);\n        }\n        return stok - diminta;\n    }\n\n    public static void main(String[] args) {\n        try {\n            System.out.println(\"Sisa: \" + ambilStok(10, 3));\n            System.out.println(\"Sisa: \" + ambilStok(10, -1));\n        } catch (IllegalArgumentException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n        finally {\n            System.out.println(\"Cek stok selesai\");\n        }\n        try {\n            System.out.println(\"Sisa: \" + ambilStok(5, 5));\n        } finally {\n            System.out.println(\"Cek kedua selesai\");\n        }\n    }\n}\n",
+          "keluaran": "Sisa: 7\nGagal: Jumlah tidak valid\nCek stok selesai\nSisa: 0\nCek kedua selesai",
           "wajib": [
             {
               "pola": "\"Jumlah tidak valid\"",
@@ -102,8 +128,30 @@
       "penutup": "`throw` menolak data salah, `finally` selalu jalan, apa pun hasilnya."
     },
     {
+      "type": "code_challenge",
+      "prompt": "Buat method `cekSaldo(int saldo)` yang melempar IllegalArgumentException dengan pesan `Saldo kurang` jika saldo di bawah 10000. Panggil dengan 5000, tangkap, dan cetak pesannya.",
+      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
+      "tests": [
+        {
+          "input": "",
+          "expectedOutput": "Saldo kurang\n"
+        }
+      ],
+      "hints": [
+        "Lempar dengan throw new IllegalArgumentException(\"...\");",
+        "Ambil pesannya dengan e.getMessage()."
+      ],
+      "solution": "public class Main {\n    public static void main(String[] args) {\n        try {\n            cekSaldo(5000);\n        } catch (IllegalArgumentException e) {\n            System.out.println(e.getMessage());\n        }\n    }\n\n    static void cekSaldo(int saldo) {\n        if (saldo < 10000) {\n            throw new IllegalArgumentException(\"Saldo kurang\");\n        }\n    }\n}",
+      "steps": [
+        "Di method cekSaldo, jika saldo < 10000, lempar IllegalArgumentException(\"Saldo kurang\").",
+        "Panggil cekSaldo(5000) di dalam try.",
+        "Tangkap dan cetak e.getMessage()."
+      ],
+      "skeleton": "    static void cekSaldo(int saldo) {\n        if (saldo < 10000) {\n            ___ new IllegalArgumentException(\"Saldo kurang\");\n        }\n    }"
+    },
+    {
       "type": "understanding_check",
-      "minCorrect": 2,
+      "minCorrect": 4,
       "questions": [
         {
           "question": "Apa output kode ini?",
@@ -154,6 +202,19 @@
           "answer": 2,
           "explanation": "finally selalu dijalankan, biasanya untuk membereskan sumber daya.",
           "remedial": "Bayangkan kamu **satpam di pintu masuk**. Kalau ada tamu mencurigakan, tugasmu bukan mengusirnya sendiri, tapi **membunyikan alarm** dan melaporkan ke atasan.\n\nItulah `throw`: method yang menemukan masalah **melemparkannya** ke pemanggilnya, yang lebih tahu harus berbuat apa.\n\n```java\nif (umur < 0) {\n    throw new IllegalArgumentException(\"Umur tidak boleh minus\");\n}\n```\n\nBegitu `throw` dijalankan, method langsung berhenti, seperti `return`.\n\nLalu `finally`: blok yang **pasti dijalankan**, error atau tidak. Seperti **mematikan lampu sebelum pulang**, apa pun yang terjadi hari itu. Biasanya dipakai untuk menutup file atau koneksi."
+        },
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    static int bagi(int a, int b) {\n        if (b == 0) {\n            throw new IllegalArgumentException(\"b nol\");\n        }\n        return a / b;\n    }\n\n    public static void main(String[] args) {\n        try {\n            System.out.print(bagi(10, 2) + \" \");\n            System.out.print(bagi(1, 0) + \" \");\n            System.out.print(\"X\");\n        } catch (IllegalArgumentException e) {\n            System.out.print(e.getMessage());\n        }\n    }\n}",
+          "options": [
+            "5 X",
+            "5 b nol",
+            "5 0 X",
+            "b nol"
+          ],
+          "answer": 1,
+          "explanation": "bagi(10, 2) berhasil, mencetak 5. bagi(1, 0) melempar exception, jadi sisa baris di try (termasuk X) dilewati dan catch mencetak pesannya.",
+          "remedial": "Bayangkan kamu **satpam di pintu masuk**. Kalau ada tamu mencurigakan, tugasmu bukan mengusirnya sendiri, tapi **membunyikan alarm** dan melaporkan ke atasan.\n\nItulah `throw`: method yang menemukan masalah **melemparkannya** ke pemanggilnya, yang lebih tahu harus berbuat apa.\n\n```java\nif (umur < 0) {\n    throw new IllegalArgumentException(\"Umur tidak boleh minus\");\n}\n```\n\nBegitu `throw` dijalankan, method langsung berhenti, seperti `return`.\n\nLalu `finally`: blok yang **pasti dijalankan**, error atau tidak. Seperti **mematikan lampu sebelum pulang**, apa pun yang terjadi hari itu. Biasanya dipakai untuk menutup file atau koneksi."
         }
       ]
     },
@@ -170,34 +231,13 @@
       "explanation": "finally selalu dijalankan, biasanya untuk membereskan sumber daya."
     },
     {
-      "type": "code_challenge",
-      "prompt": "Buat method `cekSaldo(int saldo)` yang melempar IllegalArgumentException dengan pesan `Saldo kurang` jika saldo di bawah 10000. Panggil dengan 5000, tangkap, dan cetak pesannya.",
-      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
-      "tests": [
-        {
-          "input": "",
-          "expectedOutput": "Saldo kurang\n"
-        }
-      ],
-      "hints": [
-        "Lempar dengan throw new IllegalArgumentException(\"...\");",
-        "Ambil pesannya dengan e.getMessage()."
-      ],
-      "solution": "public class Main {\n    public static void main(String[] args) {\n        try {\n            cekSaldo(5000);\n        } catch (IllegalArgumentException e) {\n            System.out.println(e.getMessage());\n        }\n    }\n\n    static void cekSaldo(int saldo) {\n        if (saldo < 10000) {\n            throw new IllegalArgumentException(\"Saldo kurang\");\n        }\n    }\n}",
-      "steps": [
-        "Di method cekSaldo, jika saldo < 10000, lempar IllegalArgumentException(\"Saldo kurang\").",
-        "Panggil cekSaldo(5000) di dalam try.",
-        "Tangkap dan cetak e.getMessage()."
-      ],
-      "skeleton": "    static void cekSaldo(int saldo) {\n        if (saldo < 10000) {\n            ___ new IllegalArgumentException(\"Saldo kurang\");\n        }\n    }"
-    },
-    {
       "type": "summary",
       "points": [
         "throw melempar exception, throws mendeklarasikannya.",
         "Method boleh menyerahkan penanganan ke pemanggilnya.",
         "finally selalu dijalankan.",
-        "finally dipakai untuk membereskan sumber daya."
+        "finally dipakai untuk membereskan sumber daya.",
+        "Setelah throw, sisa baris di method dan di try dilewati sampai ketemu catch."
       ]
     }
   ]
