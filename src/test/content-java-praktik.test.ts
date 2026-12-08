@@ -84,7 +84,8 @@ describe('Praktik bersama Lingga di Java OOP', () => {
       it('punya satu kartu praktik setelah contoh kode dan sebelum cek pemahaman', () => {
         expect(lesson.cards.filter((c) => c.type === 'praktik_java').length).toBe(1);
         expect(idx).toBeGreaterThan(lesson.cards.findIndex((c) => c.type === 'runnable'));
-        expect(lesson.cards[idx + 1].type).toBe('understanding_check');
+        // pola "OOP diperjelas" (8 Des): praktik, tantangan kode, lalu cek pemahaman sebelum lanjut
+        expect(['understanding_check', 'code_challenge']).toContain(lesson.cards[idx + 1].type);
       });
 
       it('judul berurutan sebagai proyek bersambung', () => {
