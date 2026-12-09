@@ -423,7 +423,9 @@ export function CodeChallengeCardComponent({
 
   return (
     <div className="flex flex-col space-y-4 w-full">
-      <div className="font-bold text-lg [&_p]:mb-3 [&_p:last-child]:mb-0 [&_pre]:whitespace-pre-wrap [&_code]:break-words"><ReactMarkdown>{card.prompt}</ReactMarkdown></div>
+      {/* Paragraf pertama tetap tebal besar; paragraf dan blok kode berikutnya (langkah, hasil) dibuat biasa
+          dan blok kode digeser ke samping di HP, tidak dilipat. */}
+      <div data-testid="soal-tantangan" className="text-base [&>p:first-child]:font-bold [&>p:first-child]:text-lg [&_p]:mb-3 [&_p:last-child]:mb-0 [&_pre]:whitespace-pre [&_pre]:overflow-x-auto [&_pre]:my-2 [&_pre]:px-3 [&_pre]:py-2 [&_pre]:rounded-md [&_pre]:bg-[#f1ece0] [&_pre]:border [&_pre]:border-[#d9d2c3] [&_pre]:font-mono [&_pre]:text-[13px] [&_pre]:leading-[19px] [&_:not(pre)>code]:bg-[#f1ece0] [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_code]:break-words"><ReactMarkdown>{card.prompt}</ReactMarkdown></div>
       
       {card.steps && showSteps && (
         <div className="brutal-card bg-[var(--color-primary-light)] p-4 rounded-xl space-y-2">

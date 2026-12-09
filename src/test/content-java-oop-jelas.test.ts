@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Lesson, PraktikJavaCard, TheoryCard, UnderstandingCheckCard, SummaryCard } from '../types/schema';
+import type { Lesson, PraktikJavaCard, TheoryCard, UnderstandingCheckCard, SummaryCard, CodeChallengeCard } from '../types/schema';
 
 /**
  * Java OOP diperjelas (permintaan Lingga 8 Des): masalah nyata, cara kerja, gambar memori atau alur
@@ -55,14 +55,31 @@ describe('Java OOP diperjelas', () => {
         }
       });
 
-      it('cek pemahaman di akhir: minimal 4 soal, boleh salah satu', () => {
+      it('cek pemahaman di akhir: tetap 4 soal (permintaan Lingga 9 Des), boleh salah satu', () => {
         const cek = lesson.cards[8] as UnderstandingCheckCard;
-        expect(cek.questions.length).toBeGreaterThanOrEqual(4);
+        expect(cek.questions.length).toBe(4);
         expect(cek.minCorrect).toBe(cek.questions.length - 1);
         for (const q of cek.questions) {
           expect(new Set(q.options).size).toBe(q.options.length);
           expect(q.answer).toBeLessThan(q.options.length);
         }
+      });
+
+      it('tantangan kode setelah praktik: tujuan, langkah dengan ___, hasil, dan kenapa begitu (9 Des)', () => {
+        const cc = lesson.cards[7] as CodeChallengeCard;
+        expect(cc.prompt.startsWith('**Tujuan:** ')).toBe(true);
+        expect(cc.prompt).toContain('**Langkah 1.** ');
+        expect(cc.prompt).toContain('___');
+        expect(cc.prompt).toContain('**Kenapa begitu?** ');
+        const hasil = cc.prompt.match(/\*\*Hasil yang harus muncul\*\*\n\n```text\n([\s\S]*?)\n```/);
+        expect(hasil?.[1]).toBe(cc.tests[0].expectedOutput.trimEnd());
+        // kerangka = jawaban dengan beberapa bagian diganti ___
+        const kerangka = (cc.skeleton ?? '').split('\n');
+        const jawaban = cc.solution!.split('\n');
+        expect(kerangka.length).toBe(jawaban.length);
+        kerangka.forEach((b, i) => {
+          if (!b.includes('___')) expect(b).toBe(jawaban[i]);
+        });
       });
 
       it('ringkasan minimal 4 poin', () => {
