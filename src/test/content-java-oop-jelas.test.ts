@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Lesson, PraktikJavaCard, TheoryCard, UnderstandingCheckCard, SummaryCard, CodeChallengeCard } from '../types/schema';
+import type {
+  Lesson, PraktikJavaCard, TheoryCard, UnderstandingCheckCard, SummaryCard, CodeChallengeCard, PanduanLaptopCard,
+} from '../types/schema';
 
 /**
  * Java OOP diperjelas (permintaan Lingga 8 Des): masalah nyata, cara kerja, gambar memori atau alur
@@ -9,11 +11,64 @@ import type { Lesson, PraktikJavaCard, TheoryCard, UnderstandingCheckCard, Summa
  * letak baris, tantangan kode, lalu cek pemahaman sebelum lanjut. Kartu lama tidak dikurangi.
  */
 const dir = path.resolve(__dirname, '../../content/java/module-02-oop');
-const SUDAH = Array.from({ length: 30 }, (_, i) => i + 1);
+const RECORD = 38;
+const SUDAH = Array.from({ length: 43 }, (_, i) => i + 1).filter((n) => n !== RECORD);
+const baca = (n: number): Lesson =>
+  JSON.parse(fs.readFileSync(path.join(dir, `lesson-${String(n).padStart(2, '0')}.json`), 'utf-8'));
+
+/** Urutan materi mengikuti daftar Lingga (10 Des); materi yang tidak ada di daftar ditaruh paling akhir. */
+const URUTAN = [
+  'Pengenalan OOP', 'Membuat Class dan Object', 'Field', 'Method', 'Constructor', 'Constructor Overloading',
+  'Variable Shadowing', 'this Keyword', 'Inheritance', 'Override dan super', 'Object Class', 'Polymorphism',
+  'Casting', 'Variable Hiding', 'Encapsulation dengan private', 'Package dan Modifier Akses', 'Import',
+  'Abstract Class', 'Abstract Method', 'Getter dan Setter', 'Interface', 'Interface Inheritance',
+  'Banyak Interface dan Default Method', 'toString', 'equals', 'final', 'Inner Class', 'Anonymous Class', 'Static',
+  'Record Class', 'Enum', 'Enum dengan Field', 'Exception: try-catch', 'throw', 'Membuat Exception Sendiri', 'Error',
+  'StackTraceElement', 'Try with Resource', 'Annotation', 'Reflection', 'Composition', 'Memilih', 'Proyek Mini',
+];
+
+describe('Java OOP: urutan materi (10 Des)', () => {
+  const semua = fs.readdirSync(dir).filter((f) => f.startsWith('lesson-'))
+    .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf-8')) as Lesson)
+    .sort((a, b) => a.order - b.order);
+
+  it('43 materi, order 1 sampai 43 tanpa celah', () => {
+    expect(semua.map((l) => l.order)).toEqual(Array.from({ length: 43 }, (_, i) => i + 1));
+  });
+
+  it('judul mengikuti daftar Lingga', () => {
+    semua.forEach((l, i) => expect(l.title.startsWith(URUTAN[i]), `${l.order} ${l.title}`).toBe(true));
+  });
+});
+
+describe('Java OOP: Record Class praktik di laptop', () => {
+  const lesson = baca(RECORD);
+
+  it('urutan kartu: 4 teori, contoh kode, jejak, panduan laptop, cek, pilihan ganda, ringkasan', () => {
+    expect(lesson.cards.map((c) => c.type)).toEqual([
+      'theory', 'theory', 'theory', 'theory', 'runnable', 'theory',
+      'panduan_laptop', 'understanding_check', 'multiple_choice', 'summary',
+    ]);
+  });
+
+  it('panduan laptop: judul Toko OOP sesuai urutan, syarat JDK 16+, kode record', () => {
+    const p = lesson.cards[6] as PanduanLaptopCard;
+    expect(p.judul).toBe(`Toko OOP ${lesson.order}: Record di Laptop`);
+    expect(p.syarat[0]).toMatch(/JDK 17/);
+    expect(p.langkah[0].kode).toMatch(/record Produk\(String nama, int harga\)/);
+    expect(p.langkah.every((l) => l.teks.length > 0)).toBe(true);
+  });
+
+  it('contoh kode yang bisa dijalankan memakai Java 8 (bukan record)', () => {
+    const run = lesson.cards[4] as { code: string };
+    expect(run.code).not.toMatch(/^record /m);
+    expect((lesson.cards[7] as UnderstandingCheckCard).questions.length).toBe(4);
+  });
+});
 
 describe('Java OOP diperjelas', () => {
   for (const n of SUDAH) {
-    const lesson: Lesson = JSON.parse(fs.readFileSync(path.join(dir, `lesson-${String(n).padStart(2, '0')}.json`), 'utf-8'));
+    const lesson = baca(n);
 
     describe(`${lesson.id} ${lesson.title}`, () => {
       it('urutan kartu: 4 teori, contoh kode, jejak, praktik, tantangan, cek, pilihan ganda, ringkasan', () => {

@@ -70,12 +70,14 @@ describe('Praktik bersama Lingga di Java OOP', () => {
   const dir = path.resolve(__dirname, '../../content/java/module-02-oop');
   const files = fs.readdirSync(dir).filter((f) => f.startsWith('lesson-')).sort();
 
-  it('ada 30 materi', () => {
-    expect(files.length).toBe(30);
+  it('ada 43 materi', () => {
+    expect(files.length).toBe(43);
   });
 
   for (const file of files) {
     const lesson: Lesson = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8'));
+    // Record butuh Java 16+, editor website Java 8: praktiknya di laptop (permintaan Lingga 10 Des)
+    if (lesson.id === 'java-oop-38') continue;
 
     describe(`${lesson.id} ${lesson.title}`, () => {
       const idx = lesson.cards.findIndex((c) => c.type === 'praktik_java');

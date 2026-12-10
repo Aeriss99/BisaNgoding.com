@@ -1,0 +1,232 @@
+{
+  "id": "java-oop-39",
+  "moduleId": "java-oop",
+  "order": 36,
+  "title": "Error",
+  "estimatedMinutes": 15,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "### Masalahnya\n\nBanyak programmer menulis `catch (Exception e)` dengan anggapan \"semua masalah pasti tertangkap di sini\".\n\nLalu suatu hari ada method yang memanggil dirinya sendiri tanpa henti:\n\n```java\nstatic void hitung(int n) {\n    hitung(n + 1);   // lupa syarat berhenti\n}\n```\n\nProgram berhenti dengan `StackOverflowError`, dan `catch (Exception e)` sama sekali tidak menangkapnya. Kenapa? Karena `StackOverflowError` **bukan** `Exception`."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya: dua cabang di bawah Throwable\n\nSemua yang bisa di-`throw` adalah turunan `Throwable`. Di bawahnya ada dua cabang:\n\n| Cabang | Artinya | Contoh |\n|---|---|---|\n| `Exception` | masalah program yang bisa ditangani | `IllegalArgumentException`, `IllegalStateException` |\n| `Error` | masalah serius di JVM atau lingkungannya | `StackOverflowError`, `OutOfMemoryError` |\n\n`catch (Exception e)` hanya menangkap cabang `Exception`. `Error` lewat begitu saja.\n\n`Error` biasanya dilempar oleh JVM sendiri. Di contoh berikut, kita melemparnya sendiri supaya hasilnya pasti dan mudah dilihat:\n\n```java run\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            throw new StackOverflowError(\"tumpukan penuh\");\n        } catch (Exception e) {\n            System.out.println(\"Exception tertangkap\");\n        } catch (Error e) {\n            System.out.println(\"Error: \" + e.getMessage());\n        }\n    }\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Gambar di memori\n\nPohon keluarga yang bisa di-`throw`:\n\n```text\nThrowable\n ├ Exception                  ← boleh dan biasa ditangani\n │  ├ IOException ...\n │  └ RuntimeException\n │     ├ IllegalArgumentException\n │     └ IllegalStateException\n └ Error                      ← masalah serius, jangan ditangani biasa\n    ├ StackOverflowError\n    └ OutOfMemoryError\n```\n\nAsal `StackOverflowError`: setiap panggilan method menumpuk di **stack**, dan ukurannya terbatas.\n\n```text\nhitung(1)\n └ hitung(2)\n    └ hitung(3)\n       └ hitung(4) ... terus menumpuk\n          └ stack penuh → JVM melempar StackOverflowError\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa aturannya begitu\n\n**Kenapa `Error` dipisah dari `Exception`?** Karena programnya biasanya **tidak bisa memperbaiki** keadaan itu. Kalau memori habis, menangkap errornya tidak membuat memori bertambah. Lebih baik program berhenti dan kodenya diperbaiki.\n\n**Jadi `Error` tidak boleh di-catch?** Boleh secara aturan, tapi jarang tepat. Biasanya hanya di bagian paling luar program, untuk mencatat apa yang terjadi sebelum berhenti.\n\n**`catch (Throwable t)` menangkap semuanya.** Hindari kecuali benar-benar perlu, karena ikut menelan `Error` yang seharusnya menghentikan program.\n\n**Error juga tidak perlu `throws`.** Sama seperti `RuntimeException`, Java tidak memaksa kita menulis `throws` untuk `Error`.\n\n**Untuk aturan bisnis, pakai Exception.** Stok minus atau saldo kurang adalah masalah program. Buat exception sendiri seperti di materi Exception Sendiri, jangan `extends Error`."
+    },
+    {
+      "type": "runnable",
+      "code": "public class Main {\n    public static void main(String[] args) {\n        boolean[] kasus = {false, true};\n        for (boolean parah : kasus) {\n            try {\n                proses(parah);\n            } catch (Exception e) {\n                System.out.println(\"Exception: \" + e.getMessage());\n            } catch (Error e) {\n                System.out.println(\"Error: \" + e.getMessage());\n            }\n        }\n    }\n\n    static void proses(boolean parah) {\n        if (parah) {\n            throw new StackOverflowError(\"tumpukan penuh\");\n        }\n        throw new IllegalStateException(\"data salah\");\n    }\n}",
+      "predict": {
+        "question": "Tebak dulu: apa baris TERAKHIR yang tercetak?",
+        "options": [
+          "Error: tumpukan penuh",
+          "Exception: tumpukan penuh",
+          "Exception: data salah",
+          "Program berhenti tanpa pesan"
+        ],
+        "answer": 0
+      },
+      "annotations": [
+        {
+          "line": 7,
+          "note": "Hanya menangkap cabang Exception."
+        },
+        {
+          "line": 9,
+          "note": "Menangkap cabang Error."
+        },
+        {
+          "line": 17,
+          "note": "Biasanya dilempar JVM. Di sini dilempar sendiri sebagai contoh."
+        }
+      ],
+      "explanation": "Putaran pertama melempar `IllegalStateException`, turunan `Exception`, jadi masuk catch pertama. Putaran kedua melempar `StackOverflowError`, turunan `Error`, jadi melewati catch `Exception` dan masuk catch `Error`.",
+      "tryThis": [
+        {
+          "task": "Hapus catch (Error e) beserta isinya, lalu jalankan. Program berhenti di putaran kedua.",
+          "hint": null
+        },
+        {
+          "task": "Ganti StackOverflowError di baris 17 menjadi OutOfMemoryError.",
+          "hint": null
+        }
+      ]
+    },
+    {
+      "type": "theory",
+      "content": "### Jejak baris per baris\n\n| Baris | Yang terjadi | Keluar |\n|---|---|---|\n| 6, 19 | putaran 1: `IllegalStateException` | - |\n| 7-8 | turunan Exception, tertangkap | Exception: data salah |\n| 6, 17 | putaran 2: `StackOverflowError` | - |\n| 7 | bukan Exception, dilewati | - |\n| 9-10 | turunan Error, tertangkap | Error: tumpukan penuh |\n\nHasilnya:\n\n```text\nException: data salah\nError: tumpukan penuh\n```"
+    },
+    {
+      "type": "praktik_java",
+      "judul": "Toko OOP 36: Masalah Serius",
+      "pembuka": "Gudang toko diperiksa satu per satu. Stok minus adalah `Exception` biasa, tapi gudang yang terlalu penuh kita anggap `Error`.",
+      "langkah": [
+        {
+          "arahan": "Lihat aku dulu ya. Setiap stok diperiksa. Stok minus melempar `IllegalArgumentException` yang ditangkap `catch (Exception e)`.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        int[] data = {10, -5};\n        for (int stok : data) {\n            try {\n                cekGudang(stok);\n            } catch (Exception e) {\n                System.out.println(\"Ditangani: \" + e.getMessage());\n            }\n        }\n    }\n\n    static void cekGudang(int stok) {\n        if (stok < 0) {\n            throw new IllegalArgumentException(\"stok minus\");\n        }\n        System.out.println(\"Stok aman: \" + stok);\n    }\n}\n",
+          "keluaran": "Stok aman: 10\nDitangani: stok minus",
+          "otomatis": true,
+          "benar": "Dua putaran, dua hasil:\n\n```text\nstok 10  → cekGudang aman      → Stok aman: 10\nstok -5  → throw IllegalArgumentException\n             └ turunan Exception → Ditangani: stok minus\n```\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
+          "petunjuk": ""
+        },
+        {
+          "arahan": "**Tujuan:** lempar `OutOfMemoryError` untuk stok di atas 999, lalu tangkap dengan `catch (Error e)`.\n\n**Langkah 1.** Di method `cekGudang`, tepat **di baris pertama** isinya (setelah `static void cekGudang(int stok) {`), tulis 3 baris ini:\n\n```java\nif (stok > 999) {\n    throw new OutOfMemoryError(\"gudang penuh\");\n}\n```\n\n**Langkah 2.** Di method `main`, ganti baris `int[] data = {10, -5};` menjadi:\n\n```java\nint[] data = {10, -5, 5000};\n```\n\n**Langkah 3.** Di method `main`, cari baris `}` tepat **di bawah baris** `System.out.println(\"Ditangani: \" + e.getMessage());`, lalu ganti `}` itu menjadi:\n\n```java\n} catch (Error e) {\n    System.out.println(\"Error serius: \" + e.getMessage());\n}\n```",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        int[] data = {10, -5, 5000};\n        for (int stok : data) {\n            try {\n                cekGudang(stok);\n            } catch (Exception e) {\n                System.out.println(\"Ditangani: \" + e.getMessage());\n            } catch (Error e) {\n                System.out.println(\"Error serius: \" + e.getMessage());\n            }\n        }\n    }\n\n    static void cekGudang(int stok) {\n        if (stok > 999) {\n            throw new OutOfMemoryError(\"gudang penuh\");\n        }\n        if (stok < 0) {\n            throw new IllegalArgumentException(\"stok minus\");\n        }\n        System.out.println(\"Stok aman: \" + stok);\n    }\n}\n",
+          "keluaran": "Stok aman: 10\nDitangani: stok minus\nError serius: gudang penuh",
+          "wajib": [
+            {
+              "pola": "throw\\s+new\\s+OutOfMemoryError",
+              "pesan": "lempar `new OutOfMemoryError(\"gudang penuh\")`."
+            },
+            {
+              "pola": "catch\\s*\\(\\s*Error\\s+e\\s*\\)",
+              "pesan": "tambahkan `catch (Error e)`."
+            }
+          ],
+          "petunjuk": "Tanpa `catch (Error e)`, program berhenti di stok 5000 karena `catch (Exception e)` tidak menangkapnya. Tugas ini punya 3 langkah. Cek lagi satu per satu, jangan ada yang terlewat.",
+          "benar": "`OutOfMemoryError` melewati catch `Exception` dan masuk catch `Error`."
+        },
+        {
+          "arahan": "**Tujuan:** di dalam catch `Error`, cetak nama class errornya, hasilnya `Jenis: OutOfMemoryError`.\n\n**Langkah 1.** Di method `main`, tepat **di bawah baris** `System.out.println(\"Error serius: \" + e.getMessage());`, tulis baris ini:\n\n```java\nSystem.out.println(\"Jenis: \" + e.getClass().getSimpleName());\n```",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        int[] data = {10, -5, 5000};\n        for (int stok : data) {\n            try {\n                cekGudang(stok);\n            } catch (Exception e) {\n                System.out.println(\"Ditangani: \" + e.getMessage());\n            } catch (Error e) {\n                System.out.println(\"Error serius: \" + e.getMessage());\n                System.out.println(\"Jenis: \" + e.getClass().getSimpleName());\n            }\n        }\n    }\n\n    static void cekGudang(int stok) {\n        if (stok > 999) {\n            throw new OutOfMemoryError(\"gudang penuh\");\n        }\n        if (stok < 0) {\n            throw new IllegalArgumentException(\"stok minus\");\n        }\n        System.out.println(\"Stok aman: \" + stok);\n    }\n}\n",
+          "keluaran": "Stok aman: 10\nDitangani: stok minus\nError serius: gudang penuh\nJenis: OutOfMemoryError",
+          "wajib": [
+            {
+              "pola": "e\\.getClass\\s*\\(\\s*\\)\\s*\\.getSimpleName",
+              "pesan": "pakai `e.getClass().getSimpleName()`."
+            }
+          ],
+          "petunjuk": "`getClass()` warisan dari `Object`, jadi `Error` juga punya.",
+          "benar": "Nama class membantu membedakan jenis error saat dicatat."
+        },
+        {
+          "arahan": "**Tujuan:** buat method rekursif `hitungMundur` yang punya syarat berhenti, supaya tidak berakhir `StackOverflowError`.\n\n**Langkah 1.** Di class `Main`, tepat **di bawah** method `static void cekGudang(int stok)`, tulis kode baru ini (sekali saja):\n\n```java\nstatic void hitungMundur(int n) {\n    if (___) {\n        System.out.println(\"Selesai\");\n        return;\n    }\n    System.out.println(n);\n    hitungMundur(___);\n}\n```\n\n**Langkah 2.** Di method `main`, tepat **di bawah baris** `}` (penutup `for (int stok : data) {`), tulis baris ini:\n\n```java\nhitungMundur(3);\n```\n\nIsi setiap `___` sendiri, lalu jalankan.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        int[] data = {10, -5, 5000};\n        for (int stok : data) {\n            try {\n                cekGudang(stok);\n            } catch (Exception e) {\n                System.out.println(\"Ditangani: \" + e.getMessage());\n            } catch (Error e) {\n                System.out.println(\"Error serius: \" + e.getMessage());\n                System.out.println(\"Jenis: \" + e.getClass().getSimpleName());\n            }\n        }\n        hitungMundur(3);\n    }\n\n    static void cekGudang(int stok) {\n        if (stok > 999) {\n            throw new OutOfMemoryError(\"gudang penuh\");\n        }\n        if (stok < 0) {\n            throw new IllegalArgumentException(\"stok minus\");\n        }\n        System.out.println(\"Stok aman: \" + stok);\n    }\n\n    static void hitungMundur(int n) {\n        if (n == 0) {\n            System.out.println(\"Selesai\");\n            return;\n        }\n        System.out.println(n);\n        hitungMundur(n - 1);\n    }\n}\n",
+          "keluaran": "Stok aman: 10\nDitangani: stok minus\nError serius: gudang penuh\nJenis: OutOfMemoryError\n3\n2\n1\nSelesai",
+          "wajib": [
+            {
+              "pola": "n\\s*==\\s*0",
+              "pesan": "syarat berhentinya `n == 0`."
+            },
+            {
+              "pola": "hitungMundur\\s*\\(\\s*n\\s*-\\s*1\\s*\\)",
+              "pesan": "panggil lagi dengan `hitungMundur(n - 1);`."
+            }
+          ],
+          "tantangan": true,
+          "petunjuk": "Setiap panggilan harus mendekati syarat berhenti. Kalau angkanya tidak dikurangi, stack terus menumpuk sampai penuh. Tugas ini punya 2 langkah. Cek lagi satu per satu, jangan ada yang terlewat.",
+          "benar": "3, 2, 1, lalu berhenti di 0. Tanpa syarat berhenti, panggilan menumpuk sampai `StackOverflowError`."
+        }
+      ],
+      "penutup": "`catch (Exception e)` tidak menangkap `Error`. Error biasanya tanda kode harus diperbaiki, misalnya method rekursif tanpa syarat berhenti."
+    },
+    {
+      "type": "code_challenge",
+      "prompt": "**Tujuan:** tangkap `OutOfMemoryError` dengan catch yang tepat, lalu program tetap lanjut.\n\n**Langkah 1.** Di class `Main`, tepat **di bawah** method `main` (setelah `}` penutupnya), tulis kode baru ini (sekali saja):\n\n```java\nstatic void muat(int mb) {\n    if (mb > 1024) {\n        throw new ___(\"memori tidak cukup\");\n    }\n    System.out.println(\"Dimuat \" + mb + \" MB\");\n}\n```\n\n**Langkah 2.** Di method `main`, ganti baris `// Tulis kode kamu di sini` menjadi:\n\n```java\ntry {\n    muat(2000);\n} catch (Exception e) {\n    System.out.println(\"Exception\");\n} catch (___ e) {\n    System.out.println(\"Error: \" + e.getMessage());\n}\nSystem.out.println(\"Program tetap jalan\");\n```\n\nIsi setiap `___` sendiri, lalu jalankan.\n\n**Hasil yang harus muncul**\n\n```text\nError: memori tidak cukup\nProgram tetap jalan\n```\n\n**Kenapa begitu?** 2000 lebih dari 1024, jadi `OutOfMemoryError` dilempar. Ia bukan `Exception`, jadi melewati catch pertama dan masuk `catch (Error e)`. Setelah itu program lanjut.",
+      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
+      "tests": [
+        {
+          "input": "",
+          "expectedOutput": "Error: memori tidak cukup\nProgram tetap jalan\n"
+        }
+      ],
+      "hints": [
+        "Cabang yang menampung OutOfMemoryError bernama Error.",
+        "Error untuk memori habis namanya OutOfMemoryError."
+      ],
+      "solution": "public class Main {\n    public static void main(String[] args) {\n        try {\n            muat(2000);\n        } catch (Exception e) {\n            System.out.println(\"Exception\");\n        } catch (Error e) {\n            System.out.println(\"Error: \" + e.getMessage());\n        }\n        System.out.println(\"Program tetap jalan\");\n    }\n\n    static void muat(int mb) {\n        if (mb > 1024) {\n            throw new OutOfMemoryError(\"memori tidak cukup\");\n        }\n        System.out.println(\"Dimuat \" + mb + \" MB\");\n    }\n}",
+      "steps": [
+        "Di class Main, tepat di bawah method main (setelah } penutupnya): tulis kodenya.",
+        "Di method main: ganti baris yang disebut.",
+        "Isi setiap ___, jalankan, lalu cocokkan dengan hasil yang harus muncul."
+      ],
+      "skeleton": "public class Main {\n    public static void main(String[] args) {\n        try {\n            muat(2000);\n        } catch (Exception e) {\n            System.out.println(\"Exception\");\n        } catch (___ e) {\n            System.out.println(\"Error: \" + e.getMessage());\n        }\n        System.out.println(\"Program tetap jalan\");\n    }\n\n    static void muat(int mb) {\n        if (mb > 1024) {\n            throw new ___(\"memori tidak cukup\");\n        }\n        System.out.println(\"Dimuat \" + mb + \" MB\");\n    }\n}"
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    public static void main(String[] args) {\n        try {\n            throw new OutOfMemoryError(\"penuh\");\n        } catch (Exception e) {\n            System.out.println(\"A\");\n        } catch (Error e) {\n            System.out.println(\"B\");\n        }\n    }\n}",
+          "options": [
+            "A",
+            "B",
+            "A B",
+            "penuh"
+          ],
+          "answer": 1,
+          "explanation": "'OutOfMemoryError' turunan 'Error', jadi melewati catch 'Exception' dan masuk catch 'Error'.",
+          "remedial": "Semua yang bisa di-`throw` turunan **`Throwable`**, dengan dua cabang:\n\n- **`Exception`**: masalah program yang bisa ditangani.\n- **`Error`**: masalah serius di JVM, misalnya `StackOverflowError` dan `OutOfMemoryError`.\n\n```java\ncatch (Exception e)   // TIDAK menangkap Error\ncatch (Error e)       // menangkap Error\n```\n\nError biasanya tidak ditangani, karena program tidak bisa memperbaikinya. Perbaiki kodenya, misalnya beri syarat berhenti pada method rekursif."
+        },
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    public static void main(String[] args) {\n        try {\n            throw new IllegalStateException(\"x\");\n        } catch (Error e) {\n            System.out.println(\"A\");\n        } catch (Exception e) {\n            System.out.println(\"B\");\n        }\n    }\n}",
+          "options": [
+            "A",
+            "B",
+            "x",
+            "A B"
+          ],
+          "answer": 1,
+          "explanation": "'IllegalStateException' turunan 'Exception', bukan 'Error'.",
+          "remedial": "Semua yang bisa di-`throw` turunan **`Throwable`**, dengan dua cabang:\n\n- **`Exception`**: masalah program yang bisa ditangani.\n- **`Error`**: masalah serius di JVM, misalnya `StackOverflowError` dan `OutOfMemoryError`.\n\n```java\ncatch (Exception e)   // TIDAK menangkap Error\ncatch (Error e)       // menangkap Error\n```\n\nError biasanya tidak ditangani, karena program tidak bisa memperbaikinya. Perbaiki kodenya, misalnya beri syarat berhenti pada method rekursif."
+        },
+        {
+          "question": "Apa penyebab paling umum 'StackOverflowError'?",
+          "options": [
+            "Array terlalu besar",
+            "Method rekursif tanpa syarat berhenti",
+            "Membagi dengan nol",
+            "String terlalu panjang"
+          ],
+          "answer": 1,
+          "explanation": "Setiap panggilan menumpuk di stack. Tanpa syarat berhenti, stack penuh.",
+          "remedial": "Semua yang bisa di-`throw` turunan **`Throwable`**, dengan dua cabang:\n\n- **`Exception`**: masalah program yang bisa ditangani.\n- **`Error`**: masalah serius di JVM, misalnya `StackOverflowError` dan `OutOfMemoryError`.\n\n```java\ncatch (Exception e)   // TIDAK menangkap Error\ncatch (Error e)       // menangkap Error\n```\n\nError biasanya tidak ditangani, karena program tidak bisa memperbaikinya. Perbaiki kodenya, misalnya beri syarat berhenti pada method rekursif."
+        },
+        {
+          "question": "Kenapa 'Error' biasanya tidak ditangani dengan catch?",
+          "options": [
+            "Karena Java melarangnya",
+            "Karena program biasanya tidak bisa memperbaiki keadaan itu",
+            "Karena Error selalu dicetak otomatis",
+            "Karena Error lebih cepat"
+          ],
+          "answer": 1,
+          "explanation": "Memori habis atau stack penuh tidak bisa dipulihkan dengan catch. Kodenya yang perlu diperbaiki.",
+          "remedial": "Semua yang bisa di-`throw` turunan **`Throwable`**, dengan dua cabang:\n\n- **`Exception`**: masalah program yang bisa ditangani.\n- **`Error`**: masalah serius di JVM, misalnya `StackOverflowError` dan `OutOfMemoryError`.\n\n```java\ncatch (Exception e)   // TIDAK menangkap Error\ncatch (Error e)       // menangkap Error\n```\n\nError biasanya tidak ditangani, karena program tidak bisa memperbaikinya. Perbaiki kodenya, misalnya beri syarat berhenti pada method rekursif."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Untuk aturan bisnis seperti \"stok tidak boleh minus\", sebaiknya dipakai...",
+      "options": [
+        "Class turunan Error",
+        "Class turunan Exception",
+        "StackOverflowError",
+        "Throwable langsung"
+      ],
+      "answer": 1,
+      "explanation": "Aturan bisnis adalah masalah program yang bisa ditangani, jadi pakai 'Exception'."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Semua yang bisa di-throw turunan `Throwable`, dengan cabang `Exception` dan `Error`.",
+        "`Error` adalah masalah serius di JVM, misalnya `StackOverflowError` dan `OutOfMemoryError`.",
+        "`catch (Exception e)` tidak menangkap `Error`.",
+        "Error biasanya tidak ditangani; kodenya yang diperbaiki.",
+        "Method rekursif wajib punya syarat berhenti supaya tidak `StackOverflowError`."
+      ]
+    }
+  ]
+}

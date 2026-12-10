@@ -1,0 +1,237 @@
+{
+  "id": "java-oop-43",
+  "moduleId": "java-oop",
+  "order": 40,
+  "title": "Reflection",
+  "estimatedMinutes": 15,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "### Masalahnya\n\nBiasanya kita menulis kode untuk class yang sudah kita kenal: `p.nama`, `p.info()`. Nama field dan method-nya kita tulis langsung.\n\nTapi ada program yang harus bekerja dengan class yang **belum dikenalnya** saat ditulis:\n\n- library yang mengubah object apa pun menjadi teks JSON\n- JUnit yang mencari semua method berlabel `@Test`, lalu menjalankannya\n- kode kita di materi Annotation yang membaca label dari sebuah class\n\nProgram seperti itu perlu \"melihat ke dalam\" class: apa namanya, apa induknya, field apa saja yang dimilikinya. Kemampuan ini disebut **reflection**."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya: object Class\n\nUntuk setiap class, JVM menyimpan satu object bertipe `Class` yang berisi keterangan class itu. Cara mendapatkannya:\n\n```java\nClass<?> c = p.getClass();     // dari object\nClass<?> c = Produk.class;     // dari nama class\n```\n\nTanda `<?>` artinya \"class apa saja\". Dari object `Class` itu:\n\n| Method | Hasilnya |\n|---|---|\n| `getSimpleName()` | nama class |\n| `getSuperclass()` | class induknya |\n| `getDeclaredField(\"harga\")` | field bernama harga (`Field`) |\n| `getDeclaredMethod(\"info\")` | method bernama info (`Method`) |\n| `getDeclaredFields()` | semua field, sebagai array |\n\nMethod-method ini bisa melempar exception kalau namanya tidak ditemukan, jadi `main` ditulis dengan `throws Exception`.\n\n```java run\npublic class Main {\n    public static void main(String[] args) throws Exception {\n        Produk p = new Produk();\n        Class<?> c = p.getClass();\n        System.out.println(c.getSimpleName());\n        System.out.println(c.getSuperclass().getSimpleName());\n        System.out.println(c.getDeclaredFields().length + \" field\");\n    }\n}\n\nclass Produk {\n    private String nama = \"Kopi\";\n    private int harga = 15000;\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Gambar di memori\n\nObject biasa dan object `Class` miliknya:\n\n```text\np ──▶ ┌─ Produk ─────────┐\n      │ nama  = \"Kopi\"   │\n      │ harga = 15000    │\n      └──────────────────┘\n           │ p.getClass()\n           ▼\nc ──▶ ┌─ Class Produk ───────────────────┐  ← hanya satu per class,\n      │ nama   : \"Produk\"                │    dibuat JVM\n      │ induk  : Object                  │\n      │ field  : nama (String, private)  │\n      │          harga (int, private)    │\n      │ method : info()                  │\n      └──────────────────────────────────┘\n```\n\nMembaca field lewat reflection:\n\n```text\nField f = c.getDeclaredField(\"harga\");   ambil keterangan field harga\nf.setAccessible(true);                   buka kunci private\nf.get(p)                                 baca harga milik object p → 15000\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa aturannya begitu\n\n**Kenapa ada `throws Exception`?** Nama field dan method ditulis sebagai teks, misalnya `\"harga\"`. Kalau salah ketik, compiler tidak tahu. Kesalahan baru ketahuan saat program berjalan, dalam bentuk `NoSuchFieldException` atau `NoSuchMethodException`.\n\n**Kenapa `setAccessible(true)` bisa membuka `private`?** Supaya library seperti JSON dan framework bisa bekerja dengan class apa pun. Tapi ini melewati encapsulation yang kita pelajari di materi Encapsulation.\n\n**Kapan sebaiknya dipakai?** Jarang, di kode sehari-hari. Kelemahannya:\n\n- salah ketik baru ketahuan saat berjalan\n- lebih lambat daripada memanggil langsung\n- melanggar `private`\n\nPakai reflection untuk membuat alat yang harus bekerja dengan banyak class sekaligus. Untuk kode biasa, panggil method secara langsung.\n\n**Urutan `getDeclaredFields()` tidak dijamin.** Jangan mengandalkan urutan isinya. Ambil field berdasarkan nama dengan `getDeclaredField(\"nama\")`."
+    },
+    {
+      "type": "runnable",
+      "code": "import java.lang.reflect.Field;\nimport java.lang.reflect.Method;\n\npublic class Main {\n    public static void main(String[] args) throws Exception {\n        Produk p = new Produk(\"Kopi\", 15000);\n        Class<?> c = p.getClass();\n        Field f = c.getDeclaredField(\"harga\");\n        f.setAccessible(true);\n        System.out.println(\"Harga: \" + f.get(p));\n        f.set(p, 17000);\n        Method m = c.getDeclaredMethod(\"info\");\n        System.out.println(m.invoke(p));\n    }\n}\n\nclass Produk {\n    private String nama;\n    private int harga;\n\n    Produk(String nama, int harga) {\n        this.nama = nama;\n        this.harga = harga;\n    }\n\n    String info() {\n        return nama + \" \" + harga;\n    }\n}",
+      "predict": {
+        "question": "Tebak dulu: apa baris TERAKHIR yang tercetak?",
+        "options": [
+          "Kopi 17000",
+          "Kopi 15000",
+          "Error: harga private",
+          "null 0"
+        ],
+        "answer": 0
+      },
+      "annotations": [
+        {
+          "line": 8,
+          "note": "Ambil keterangan field harga dari class Produk."
+        },
+        {
+          "line": 9,
+          "note": "Buka kunci private."
+        },
+        {
+          "line": 11,
+          "note": "Ubah harga milik object p menjadi 17000."
+        },
+        {
+          "line": 13,
+          "note": "Jalankan method info() milik object p."
+        }
+      ],
+      "explanation": "`harga` private, tapi `setAccessible(true)` membuka kuncinya. `f.set` mengubah harga object `p` menjadi 17000. `m.invoke(p)` sama dengan memanggil `p.info()`.",
+      "tryThis": [
+        {
+          "task": "Hapus baris 9, lalu jalankan dan baca errornya.",
+          "hint": null
+        },
+        {
+          "task": "Ganti \"harga\" di baris 8 menjadi \"hrga\", lalu baca errornya.",
+          "hint": null
+        }
+      ]
+    },
+    {
+      "type": "theory",
+      "content": "### Jejak baris per baris\n\n| Baris | Yang terjadi | Keluar |\n|---|---|---|\n| 7 | ambil object Class milik Produk | - |\n| 8-9 | ambil field harga, buka private | - |\n| 10 | baca harga milik p | Harga: 15000 |\n| 11 | ubah harga milik p | - |\n| 12-13 | jalankan `info()` milik p | Kopi 17000 |\n\nHasilnya:\n\n```text\nHarga: 15000\nKopi 17000\n```"
+    },
+    {
+      "type": "praktik_java",
+      "judul": "Toko OOP 40: Intip Class Produk",
+      "pembuka": "Field `nama` dan `harga` di `Produk` sama-sama `private`. Dengan reflection, kita lihat isi class itu dari luar.",
+      "langkah": [
+        {
+          "arahan": "Lihat aku dulu ya. Dari object `p`, kita ambil object `Class` miliknya, lalu cetak nama class-nya.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) throws Exception {\n        Produk p = new Produk(\"Teh\", 8000);\n        Class<?> c = p.getClass();\n        System.out.println(\"Class: \" + c.getSimpleName());\n    }\n}\n\nclass Produk {\n    private String nama;\n    private int harga;\n\n    Produk(String nama, int harga) {\n        this.nama = nama;\n        this.harga = harga;\n    }\n}\n",
+          "keluaran": "Class: Produk",
+          "otomatis": true,
+          "benar": "Setiap object bisa menunjukkan class-nya:\n\n```text\np ──▶ object Produk (\"Teh\", 8000)\n│\n│ p.getClass()\n▼\nc ──▶ Class Produk → getSimpleName() = \"Produk\"\n```\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
+          "petunjuk": ""
+        },
+        {
+          "arahan": "**Tujuan:** cetak nama class induk `Produk`, hasilnya `Induk: Object`.\n\n**Langkah 1.** Di method `main`, tepat **di bawah baris** `System.out.println(\"Class: \" + c.getSimpleName());`, tulis baris ini:\n\n```java\nSystem.out.println(\"Induk: \" + c.getSuperclass().getSimpleName());\n```",
+          "jawaban": "public class Main {\n    public static void main(String[] args) throws Exception {\n        Produk p = new Produk(\"Teh\", 8000);\n        Class<?> c = p.getClass();\n        System.out.println(\"Class: \" + c.getSimpleName());\n        System.out.println(\"Induk: \" + c.getSuperclass().getSimpleName());\n    }\n}\n\nclass Produk {\n    private String nama;\n    private int harga;\n\n    Produk(String nama, int harga) {\n        this.nama = nama;\n        this.harga = harga;\n    }\n}\n",
+          "keluaran": "Class: Produk\nInduk: Object",
+          "wajib": [
+            {
+              "pola": "c\\.getSuperclass\\s*\\(\\s*\\)\\s*\\.getSimpleName",
+              "pesan": "pakai `c.getSuperclass().getSimpleName()`."
+            }
+          ],
+          "petunjuk": "`Produk` tidak menulis `extends`, jadi induknya `Object`.",
+          "benar": "Sesuai materi Object Class: class tanpa `extends` mewarisi `Object`."
+        },
+        {
+          "arahan": "**Tujuan:** baca field private `nama` lewat reflection, hasilnya `Nama: Teh`.\n\n**Langkah 1.** Di **baris paling atas** file, tulis baris ini:\n\n```java\nimport java.lang.reflect.Field;\n```\n\n**Langkah 2.** Di method `main`, tepat **di bawah baris** `System.out.println(\"Induk: \" + c.getSuperclass().getSimpleName());`, tulis 3 baris ini:\n\n```java\nField f = c.getDeclaredField(\"nama\");\nf.setAccessible(true);\nSystem.out.println(\"Nama: \" + f.get(p));\n```",
+          "jawaban": "import java.lang.reflect.Field;\n\npublic class Main {\n    public static void main(String[] args) throws Exception {\n        Produk p = new Produk(\"Teh\", 8000);\n        Class<?> c = p.getClass();\n        System.out.println(\"Class: \" + c.getSimpleName());\n        System.out.println(\"Induk: \" + c.getSuperclass().getSimpleName());\n        Field f = c.getDeclaredField(\"nama\");\n        f.setAccessible(true);\n        System.out.println(\"Nama: \" + f.get(p));\n    }\n}\n\nclass Produk {\n    private String nama;\n    private int harga;\n\n    Produk(String nama, int harga) {\n        this.nama = nama;\n        this.harga = harga;\n    }\n}\n",
+          "keluaran": "Class: Produk\nInduk: Object\nNama: Teh",
+          "wajib": [
+            {
+              "pola": "import\\s+java\\.lang\\.reflect\\.Field\\s*;",
+              "pesan": "tambahkan `import java.lang.reflect.Field;` di paling atas."
+            },
+            {
+              "pola": "f\\.setAccessible\\s*\\(\\s*true\\s*\\)",
+              "pesan": "buka kunci dengan `f.setAccessible(true);`."
+            }
+          ],
+          "petunjuk": "Tanpa `setAccessible(true)`, `f.get(p)` ditolak karena `nama` private. Tugas ini punya 2 langkah. Cek lagi satu per satu, jangan ada yang terlewat.",
+          "benar": "`f.get(p)` membaca isi field `nama` milik object `p`."
+        },
+        {
+          "arahan": "**Tujuan:** ubah field private `harga` menjadi 9000 lewat reflection, lalu baca lagi, hasilnya `Harga baru: 9000`.\n\n**Langkah 1.** Di method `main`, tepat **di bawah baris** `System.out.println(\"Nama: \" + f.get(p));`, tulis 4 baris ini:\n\n```java\nField h = c.getDeclaredField(\"harga\");\nh.___(true);\nh.___(p, 9000);\nSystem.out.println(\"Harga baru: \" + h.get(p));\n```\n\nIsi setiap `___` sendiri, lalu jalankan.",
+          "jawaban": "import java.lang.reflect.Field;\n\npublic class Main {\n    public static void main(String[] args) throws Exception {\n        Produk p = new Produk(\"Teh\", 8000);\n        Class<?> c = p.getClass();\n        System.out.println(\"Class: \" + c.getSimpleName());\n        System.out.println(\"Induk: \" + c.getSuperclass().getSimpleName());\n        Field f = c.getDeclaredField(\"nama\");\n        f.setAccessible(true);\n        System.out.println(\"Nama: \" + f.get(p));\n        Field h = c.getDeclaredField(\"harga\");\n        h.setAccessible(true);\n        h.set(p, 9000);\n        System.out.println(\"Harga baru: \" + h.get(p));\n    }\n}\n\nclass Produk {\n    private String nama;\n    private int harga;\n\n    Produk(String nama, int harga) {\n        this.nama = nama;\n        this.harga = harga;\n    }\n}\n",
+          "keluaran": "Class: Produk\nInduk: Object\nNama: Teh\nHarga baru: 9000",
+          "wajib": [
+            {
+              "pola": "h\\.setAccessible\\s*\\(\\s*true\\s*\\)",
+              "pesan": "buka kunci dengan `h.setAccessible(true);`."
+            },
+            {
+              "pola": "h\\.set\\s*\\(\\s*p\\s*,\\s*9000\\s*\\)",
+              "pesan": "ubah isinya dengan `h.set(p, 9000);`."
+            }
+          ],
+          "tantangan": true,
+          "petunjuk": "Pasangan `get` untuk membaca adalah `set` untuk mengubah. Kuncinya juga harus dibuka dulu.",
+          "benar": "`private` pun bisa diubah lewat reflection. Itulah kenapa reflection harus dipakai dengan hati-hati."
+        }
+      ],
+      "penutup": "Reflection membaca keterangan class saat program berjalan, bahkan membuka `private`. Kuat, tapi pakai hanya untuk membuat alat, bukan untuk kode sehari-hari."
+    },
+    {
+      "type": "code_challenge",
+      "prompt": "**Tujuan:** jalankan method `nyalakan()` milik object `Lampu` lewat reflection, lalu cetak nama method-nya.\n\n**Langkah 1.** Di **baris paling atas** file, tulis baris ini:\n\n```java\nimport java.lang.reflect.Method;\n```\n\n**Langkah 2.** Di **paling bawah file**, setelah `}` penutup class `Main`, tulis kode baru ini (sekali saja):\n\n```java\nclass Lampu {\n    void nyalakan() {\n        System.out.println(\"Lampu menyala\");\n    }\n}\n```\n\n**Langkah 3.** Di method `main`, ganti baris `// Tulis kode kamu di sini` menjadi:\n\n```java\nLampu l = new Lampu();\ntry {\n    Method m = Lampu.class.___(\"nyalakan\");\n    m.___(l);\n    System.out.println(\"Nama method: \" + m.getName());\n} catch (Exception e) {\n    System.out.println(\"Gagal: \" + e);\n}\n```\n\nIsi setiap `___` sendiri, lalu jalankan.\n\n**Hasil yang harus muncul**\n\n```text\nLampu menyala\nNama method: nyalakan\n```\n\n**Kenapa begitu?** `getDeclaredMethod(\"nyalakan\")` mengambil keterangan method, lalu `invoke(l)` menjalankannya pada object `l`, sama seperti `l.nyalakan()`. Reflection bisa melempar exception, jadi dibungkus `try-catch`.",
+      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
+      "tests": [
+        {
+          "input": "",
+          "expectedOutput": "Lampu menyala\nNama method: nyalakan\n"
+        }
+      ],
+      "hints": [
+        "Method untuk mengambil method berdasarkan nama: getDeclaredMethod.",
+        "Method untuk menjalankannya pada sebuah object: invoke."
+      ],
+      "solution": "import java.lang.reflect.Method;\n\npublic class Main {\n    public static void main(String[] args) {\n        Lampu l = new Lampu();\n        try {\n            Method m = Lampu.class.getDeclaredMethod(\"nyalakan\");\n            m.invoke(l);\n            System.out.println(\"Nama method: \" + m.getName());\n        } catch (Exception e) {\n            System.out.println(\"Gagal: \" + e);\n        }\n    }\n}\n\nclass Lampu {\n    void nyalakan() {\n        System.out.println(\"Lampu menyala\");\n    }\n}",
+      "steps": [
+        "Di baris paling atas file: tulis kodenya.",
+        "Di paling bawah file, setelah } penutup class Main: tulis kodenya.",
+        "Di method main: ganti baris yang disebut.",
+        "Isi setiap ___, jalankan, lalu cocokkan dengan hasil yang harus muncul."
+      ],
+      "skeleton": "import java.lang.reflect.Method;\n\npublic class Main {\n    public static void main(String[] args) {\n        Lampu l = new Lampu();\n        try {\n            Method m = Lampu.class.___(\"nyalakan\");\n            m.___(l);\n            System.out.println(\"Nama method: \" + m.getName());\n        } catch (Exception e) {\n            System.out.println(\"Gagal: \" + e);\n        }\n    }\n}\n\nclass Lampu {\n    void nyalakan() {\n        System.out.println(\"Lampu menyala\");\n    }\n}"
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    public static void main(String[] args) {\n        Class<?> c = Kucing.class;\n        System.out.println(c.getSuperclass().getSimpleName());\n    }\n}\n\nclass Hewan {\n}\n\nclass Kucing extends Hewan {\n}",
+          "options": [
+            "Kucing",
+            "Hewan",
+            "Object",
+            "Class"
+          ],
+          "answer": 1,
+          "explanation": "'getSuperclass()' memberi induk langsung 'Kucing', yaitu 'Hewan'.",
+          "remedial": "**Reflection** adalah kemampuan melihat dan memakai isi class saat program berjalan.\n\n```java\nClass<?> c = p.getClass();                 // atau Produk.class\nc.getSimpleName();                         // nama class\nField f = c.getDeclaredField(\"harga\");\nf.setAccessible(true);                     // buka private\nf.get(p);   f.set(p, 17000);               // baca, ubah\nMethod m = c.getDeclaredMethod(\"info\");\nm.invoke(p);                               // sama dengan p.info()\n```\n\nNama ditulis sebagai teks, jadi salah ketik baru ketahuan saat berjalan. Karena itu method-method ini bisa melempar exception."
+        },
+        {
+          "question": "Apa output kode ini?",
+          "code": "import java.lang.reflect.Field;\n\npublic class Main {\n    public static void main(String[] args) throws Exception {\n        Akun a = new Akun();\n        Field f = Akun.class.getDeclaredField(\"saldo\");\n        f.setAccessible(true);\n        f.set(a, 900);\n        System.out.println(a.lihat());\n    }\n}\n\nclass Akun {\n    private int saldo = 100;\n\n    int lihat() {\n        return saldo;\n    }\n}",
+          "options": [
+            "100",
+            "900",
+            "0",
+            "Error"
+          ],
+          "answer": 1,
+          "explanation": "'setAccessible(true)' membuka private, lalu 'f.set(a, 900)' mengubah saldo object 'a'.",
+          "remedial": "**Reflection** adalah kemampuan melihat dan memakai isi class saat program berjalan.\n\n```java\nClass<?> c = p.getClass();                 // atau Produk.class\nc.getSimpleName();                         // nama class\nField f = c.getDeclaredField(\"harga\");\nf.setAccessible(true);                     // buka private\nf.get(p);   f.set(p, 17000);               // baca, ubah\nMethod m = c.getDeclaredMethod(\"info\");\nm.invoke(p);                               // sama dengan p.info()\n```\n\nNama ditulis sebagai teks, jadi salah ketik baru ketahuan saat berjalan. Karena itu method-method ini bisa melempar exception."
+        },
+        {
+          "question": "Method apa untuk menjalankan sebuah 'Method' pada object tertentu?",
+          "options": [
+            "m.run(obj)",
+            "m.call(obj)",
+            "m.invoke(obj)",
+            "m.start(obj)"
+          ],
+          "answer": 2,
+          "explanation": "'m.invoke(obj)' sama dengan memanggil method itu pada 'obj'.",
+          "remedial": "**Reflection** adalah kemampuan melihat dan memakai isi class saat program berjalan.\n\n```java\nClass<?> c = p.getClass();                 // atau Produk.class\nc.getSimpleName();                         // nama class\nField f = c.getDeclaredField(\"harga\");\nf.setAccessible(true);                     // buka private\nf.get(p);   f.set(p, 17000);               // baca, ubah\nMethod m = c.getDeclaredMethod(\"info\");\nm.invoke(p);                               // sama dengan p.info()\n```\n\nNama ditulis sebagai teks, jadi salah ketik baru ketahuan saat berjalan. Karena itu method-method ini bisa melempar exception."
+        },
+        {
+          "question": "Kenapa method reflection seperti 'getDeclaredField' bisa melempar exception?",
+          "options": [
+            "Karena reflection selalu error",
+            "Karena nama ditulis sebagai teks dan bisa salah, ketahuan saat berjalan",
+            "Karena field harus public",
+            "Karena Java 8 tidak mendukung reflection"
+          ],
+          "answer": 1,
+          "explanation": "Compiler tidak memeriksa teks '\"harga\"'. Kalau namanya tidak ada, muncul 'NoSuchFieldException'.",
+          "remedial": "**Reflection** adalah kemampuan melihat dan memakai isi class saat program berjalan.\n\n```java\nClass<?> c = p.getClass();                 // atau Produk.class\nc.getSimpleName();                         // nama class\nField f = c.getDeclaredField(\"harga\");\nf.setAccessible(true);                     // buka private\nf.get(p);   f.set(p, 17000);               // baca, ubah\nMethod m = c.getDeclaredMethod(\"info\");\nm.invoke(p);                               // sama dengan p.info()\n```\n\nNama ditulis sebagai teks, jadi salah ketik baru ketahuan saat berjalan. Karena itu method-method ini bisa melempar exception."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kapan reflection sebaiknya dipakai?",
+      "options": [
+        "Untuk semua pemanggilan method",
+        "Untuk membuat alat yang harus bekerja dengan banyak class yang belum dikenal",
+        "Untuk mempercepat program",
+        "Untuk mengganti getter dan setter"
+      ],
+      "answer": 1,
+      "explanation": "Reflection lebih lambat dan melewati private. Pakai untuk alat seperti library JSON atau framework, bukan kode sehari-hari."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Reflection: melihat dan memakai isi class saat program berjalan.",
+        "Object `Class` didapat dari `obj.getClass()` atau `NamaClass.class`.",
+        "`getDeclaredField` dan `getDeclaredMethod` mengambil field dan method berdasarkan nama.",
+        "`setAccessible(true)` membuka private; `get`, `set`, dan `invoke` membaca, mengubah, dan menjalankan.",
+        "Salah ketik nama baru ketahuan saat berjalan, jadi pakai reflection seperlunya."
+      ]
+    }
+  ]
+}

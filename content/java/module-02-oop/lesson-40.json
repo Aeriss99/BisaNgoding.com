@@ -1,0 +1,227 @@
+{
+  "id": "java-oop-40",
+  "moduleId": "java-oop",
+  "order": 37,
+  "title": "StackTraceElement",
+  "estimatedMinutes": 15,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "### Masalahnya\n\nProgram toko gagal dan menangkap pesan `stok habis`. Tapi pesan saja tidak cukup:\n\n- Method mana yang melempar exception itu?\n- Lewat jalur mana method itu dipanggil?\n\nDi program kecil kita bisa menebak. Di program dengan ratusan method, menebak membuang waktu. Kita butuh **jejak lengkap** tempat kejadiannya."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya: exception menyimpan jejak panggilan\n\nSetiap exception yang dibuat mencatat **urutan method** yang sedang berjalan. Jejak itu diambil dengan `getStackTrace()`, hasilnya array `StackTraceElement`:\n\n| Method | Isinya |\n|---|---|\n| `getMethodName()` | nama method, misalnya `kurangiStok` |\n| `getClassName()` | nama class, misalnya `Main` |\n| `getLineNumber()` | nomor baris di file |\n| `getFileName()` | nama file, misalnya `Main.java` |\n\nIndeks `[0]` adalah tempat exception dibuat. `[1]` adalah yang memanggilnya, dan seterusnya sampai `main`.\n\n```java run\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            bayar();\n        } catch (RuntimeException e) {\n            StackTraceElement[] jejak = e.getStackTrace();\n            for (int i = 0; i < 3; i++) {\n                System.out.println(\"[\" + i + \"] \" + jejak[i].getMethodName());\n            }\n        }\n    }\n\n    static void bayar() {\n        hitung();\n    }\n\n    static void hitung() {\n        throw new RuntimeException(\"gagal\");\n    }\n}\n```\n\n`e.printStackTrace()` mencetak seluruh jejak sekaligus, lengkap dengan nomor baris, dalam bentuk seperti `at Main.hitung(Main.java:18)`."
+    },
+    {
+      "type": "theory",
+      "content": "### Gambar di memori\n\nSaat `throw` terjadi, method yang sedang berjalan bertumpuk seperti ini (paling baru di atas):\n\n```text\n┌──────────────────────────┐\n│ hitung()                 │ ← [0] tempat exception dibuat\n├──────────────────────────┤\n│ bayar()                  │ ← [1] memanggil hitung()\n├──────────────────────────┤\n│ main()                   │ ← [2] memanggil bayar()\n└──────────────────────────┘\n```\n\n`e.getStackTrace()` menyalin tumpukan itu menjadi array:\n\n```text\njejak ──▶ [0] hitung  (Main, baris 18)\n          [1] bayar   (Main, baris 14)\n          [2] main    (Main, baris 4)\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa aturannya begitu\n\n**Kenapa indeks 0 yang terdalam?** Karena itu yang paling dekat dengan sumber masalah. Saat mencari bug, kita mulai dari tempat kejadian, lalu mundur ke pemanggilnya.\n\n**Kenapa ada nomor baris?** Compiler `javac` menyimpan nomor baris di file `.class` secara bawaan. Kalau info itu dibuang saat kompilasi, `getLineNumber()` mengembalikan angka negatif.\n\n**Untuk apa mengambil jejak satu per satu, kalau `printStackTrace()` sudah mencetak semuanya?** Supaya kita bisa memilih yang penting saja, misalnya hanya mencatat `[0]` ke log: method dan barisnya. Log jadi ringkas dan tetap berguna.\n\n**Jumlah elemen tidak selalu sama.** Di luar `main`, Java kadang menambahkan method miliknya sendiri di ujung jejak. Karena itu ambil elemen dari indeks kecil yang pasti ada, jangan mengandalkan panjang array."
+    },
+    {
+      "type": "runnable",
+      "code": "public class Main {\n    public static void main(String[] args) {\n        try {\n            checkout();\n        } catch (IllegalStateException e) {\n            StackTraceElement[] jejak = e.getStackTrace();\n            System.out.println(\"Pesan: \" + e.getMessage());\n            System.out.println(\"Class: \" + jejak[0].getClassName());\n            System.out.println(\"Asal: \" + jejak[0].getMethodName());\n            System.out.println(\"Pemanggil: \" + jejak[1].getMethodName());\n        }\n    }\n\n    static void checkout() {\n        kurangiStok();\n    }\n\n    static void kurangiStok() {\n        throw new IllegalStateException(\"stok habis\");\n    }\n}",
+      "predict": {
+        "question": "Tebak dulu: apa baris TERAKHIR yang tercetak?",
+        "options": [
+          "Pemanggil: checkout",
+          "Pemanggil: main",
+          "Pemanggil: kurangiStok",
+          "Pemanggil: Main"
+        ],
+        "answer": 0
+      },
+      "annotations": [
+        {
+          "line": 6,
+          "note": "Ambil jejak panggilan sebagai array."
+        },
+        {
+          "line": 9,
+          "note": "[0] adalah tempat exception dibuat."
+        },
+        {
+          "line": 10,
+          "note": "[1] adalah method yang memanggil [0]."
+        }
+      ],
+      "explanation": "Exception dibuat di `kurangiStok`, jadi itulah `[0]`. `kurangiStok` dipanggil oleh `checkout`, jadi `checkout` adalah `[1]`.",
+      "tryThis": [
+        {
+          "task": "Tambahkan System.out.println(jejak[2].getMethodName()); di dalam catch.",
+          "hint": null
+        },
+        {
+          "task": "Tambahkan e.printStackTrace(); di dalam catch, lalu baca jejak lengkapnya.",
+          "hint": null
+        }
+      ]
+    },
+    {
+      "type": "theory",
+      "content": "### Jejak baris per baris\n\n| Baris | Yang terjadi | Keluar |\n|---|---|---|\n| 4, 15, 19 | main → checkout → kurangiStok → throw | - |\n| 6 | salin tumpukan jadi array | - |\n| 7 | pesan exception | Pesan: stok habis |\n| 8-9 | elemen [0] | Class: Main, Asal: kurangiStok |\n| 10 | elemen [1] | Pemanggil: checkout |\n\nHasilnya:\n\n```text\nPesan: stok habis\nClass: Main\nAsal: kurangiStok\nPemanggil: checkout\n```"
+    },
+    {
+      "type": "praktik_java",
+      "judul": "Toko OOP 37: Lacak Asal Error",
+      "pembuka": "Pesanan gagal disimpan karena stok habis. Dengan `StackTraceElement`, kita cari tahu method mana yang gagal dan siapa pemanggilnya.",
+      "langkah": [
+        {
+          "arahan": "Lihat aku dulu ya. Dari exception yang tertangkap, kita ambil elemen jejak `[0]` dan cetak nama method-nya.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try {\n            simpanPesanan();\n        } catch (RuntimeException e) {\n            StackTraceElement asal = e.getStackTrace()[0];\n            System.out.println(\"Gagal di \" + asal.getMethodName());\n        }\n    }\n\n    static void simpanPesanan() {\n        cekStok();\n    }\n\n    static void cekStok() {\n        throw new RuntimeException(\"stok habis\");\n    }\n}\n",
+          "keluaran": "Gagal di cekStok",
+          "otomatis": true,
+          "benar": "Tumpukan method saat `throw`:\n\n```text\n[0] cekStok        ← asal\n[1] simpanPesanan\n[2] main\n```\n\n`asal.getMethodName()` menghasilkan `cekStok`.\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
+          "petunjuk": ""
+        },
+        {
+          "arahan": "**Tujuan:** cetak juga nama class tempat exception terjadi, hasilnya `Class: Main`.\n\n**Langkah 1.** Di method `main`, tepat **di bawah baris** `System.out.println(\"Gagal di \" + asal.getMethodName());`, tulis baris ini:\n\n```java\nSystem.out.println(\"Class: \" + asal.getClassName());\n```",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try {\n            simpanPesanan();\n        } catch (RuntimeException e) {\n            StackTraceElement asal = e.getStackTrace()[0];\n            System.out.println(\"Gagal di \" + asal.getMethodName());\n            System.out.println(\"Class: \" + asal.getClassName());\n        }\n    }\n\n    static void simpanPesanan() {\n        cekStok();\n    }\n\n    static void cekStok() {\n        throw new RuntimeException(\"stok habis\");\n    }\n}\n",
+          "keluaran": "Gagal di cekStok\nClass: Main",
+          "wajib": [
+            {
+              "pola": "asal\\.getClassName\\s*\\(\\s*\\)",
+              "pesan": "pakai `asal.getClassName()`."
+            }
+          ],
+          "petunjuk": "`StackTraceElement` punya `getClassName()` selain `getMethodName()`.",
+          "benar": "Semua method di sini ditulis di class `Main`."
+        },
+        {
+          "arahan": "**Tujuan:** ambil elemen jejak `[1]` untuk tahu siapa yang memanggil `cekStok`, hasilnya `Dipanggil dari simpanPesanan`.\n\n**Langkah 1.** Di method `main`, tepat **di bawah baris** `System.out.println(\"Class: \" + asal.getClassName());`, tulis 2 baris ini:\n\n```java\nStackTraceElement pemanggil = e.getStackTrace()[1];\nSystem.out.println(\"Dipanggil dari \" + pemanggil.getMethodName());\n```",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try {\n            simpanPesanan();\n        } catch (RuntimeException e) {\n            StackTraceElement asal = e.getStackTrace()[0];\n            System.out.println(\"Gagal di \" + asal.getMethodName());\n            System.out.println(\"Class: \" + asal.getClassName());\n            StackTraceElement pemanggil = e.getStackTrace()[1];\n            System.out.println(\"Dipanggil dari \" + pemanggil.getMethodName());\n        }\n    }\n\n    static void simpanPesanan() {\n        cekStok();\n    }\n\n    static void cekStok() {\n        throw new RuntimeException(\"stok habis\");\n    }\n}\n",
+          "keluaran": "Gagal di cekStok\nClass: Main\nDipanggil dari simpanPesanan",
+          "wajib": [
+            {
+              "pola": "getStackTrace\\s*\\(\\s*\\)\\s*\\[\\s*1\\s*\\]",
+              "pesan": "ambil `e.getStackTrace()[1]`."
+            }
+          ],
+          "petunjuk": "Indeks berikutnya setelah tempat kejadian adalah pemanggilnya.",
+          "benar": "`[1]` adalah `simpanPesanan`, method yang memanggil `cekStok`."
+        },
+        {
+          "arahan": "**Tujuan:** tambah satu tingkat: `main` memanggil `bayar()`, lalu `bayar()` memanggil `simpanPesanan()`. Cetak elemen jejak `[2]`.\n\n**Langkah 1.** Di class `Main`, tepat **di bawah** method `static void simpanPesanan()`, tulis kode baru ini (sekali saja):\n\n```java\nstatic void bayar() {\n    simpanPesanan();\n}\n```\n\n**Langkah 2.** Di method `main`, ganti baris `simpanPesanan();` menjadi:\n\n```java\nbayar();\n```\n\n**Langkah 3.** Di method `main`, tepat **di bawah baris** `System.out.println(\"Dipanggil dari \" + pemanggil.getMethodName());`, tulis baris ini:\n\n```java\nSystem.out.println(\"Paling awal: \" + e.getStackTrace()[___].getMethodName());\n```\n\nIsi setiap `___` sendiri, lalu jalankan.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try {\n            bayar();\n        } catch (RuntimeException e) {\n            StackTraceElement asal = e.getStackTrace()[0];\n            System.out.println(\"Gagal di \" + asal.getMethodName());\n            System.out.println(\"Class: \" + asal.getClassName());\n            StackTraceElement pemanggil = e.getStackTrace()[1];\n            System.out.println(\"Dipanggil dari \" + pemanggil.getMethodName());\n            System.out.println(\"Paling awal: \" + e.getStackTrace()[2].getMethodName());\n        }\n    }\n\n    static void simpanPesanan() {\n        cekStok();\n    }\n\n    static void bayar() {\n        simpanPesanan();\n    }\n\n    static void cekStok() {\n        throw new RuntimeException(\"stok habis\");\n    }\n}\n",
+          "keluaran": "Gagal di cekStok\nClass: Main\nDipanggil dari simpanPesanan\nPaling awal: bayar",
+          "wajib": [
+            {
+              "pola": "static\\s+void\\s+bayar\\s*\\(\\s*\\)\\s*\\{\\s*simpanPesanan\\s*\\(\\s*\\)\\s*;",
+              "pesan": "buat method `bayar()` yang memanggil `simpanPesanan();`."
+            },
+            {
+              "pola": "getStackTrace\\s*\\(\\s*\\)\\s*\\[\\s*2\\s*\\]",
+              "pesan": "ambil `e.getStackTrace()[2]`."
+            }
+          ],
+          "tantangan": true,
+          "petunjuk": "Urutannya sekarang: `[0]` cekStok, `[1]` simpanPesanan, `[2]` bayar, `[3]` main. Tugas ini punya 3 langkah. Cek lagi satu per satu, jangan ada yang terlewat.",
+          "benar": "Satu tingkat baru menambah satu elemen di jejak. `[2]` sekarang `bayar`."
+        }
+      ],
+      "penutup": "`getStackTrace()` memberi urutan method dari tempat kejadian sampai `main`. Indeks 0 adalah sumber masalah."
+    },
+    {
+      "type": "code_challenge",
+      "prompt": "**Tujuan:** ambil jejak exception sebagai array, lalu cetak nama method di indeks 0 dan 1.\n\n**Langkah 1.** Di class `Main`, tepat **di bawah** method `main` (setelah `}` penutupnya), tulis kode baru ini (sekali saja):\n\n```java\nstatic void kirim() {\n    hitungOngkir();\n}\n\nstatic void hitungOngkir() {\n    throw new RuntimeException(\"alamat kosong\");\n}\n```\n\n**Langkah 2.** Di method `main`, ganti baris `// Tulis kode kamu di sini` menjadi:\n\n```java\ntry {\n    kirim();\n} catch (RuntimeException e) {\n    ___[] jejak = e.___();\n    System.out.println(jejak[0].getMethodName());\n    System.out.println(jejak[1].getMethodName());\n}\n```\n\nIsi setiap `___` sendiri, lalu jalankan.\n\n**Hasil yang harus muncul**\n\n```text\nhitungOngkir\nkirim\n```\n\n**Kenapa begitu?** Exception dibuat di `hitungOngkir`, jadi itu `[0]`. Yang memanggilnya `kirim`, jadi itu `[1]`.",
+      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
+      "tests": [
+        {
+          "input": "",
+          "expectedOutput": "hitungOngkir\nkirim\n"
+        }
+      ],
+      "hints": [
+        "Tipe setiap elemen jejak adalah StackTraceElement.",
+        "Method untuk mengambil jejak dari exception: getStackTrace()."
+      ],
+      "solution": "public class Main {\n    public static void main(String[] args) {\n        try {\n            kirim();\n        } catch (RuntimeException e) {\n            StackTraceElement[] jejak = e.getStackTrace();\n            System.out.println(jejak[0].getMethodName());\n            System.out.println(jejak[1].getMethodName());\n        }\n    }\n\n    static void kirim() {\n        hitungOngkir();\n    }\n\n    static void hitungOngkir() {\n        throw new RuntimeException(\"alamat kosong\");\n    }\n}",
+      "steps": [
+        "Di class Main, tepat di bawah method main (setelah } penutupnya): tulis kodenya.",
+        "Di method main: ganti baris yang disebut.",
+        "Isi setiap ___, jalankan, lalu cocokkan dengan hasil yang harus muncul."
+      ],
+      "skeleton": "public class Main {\n    public static void main(String[] args) {\n        try {\n            kirim();\n        } catch (RuntimeException e) {\n            ___[] jejak = e.___();\n            System.out.println(jejak[0].getMethodName());\n            System.out.println(jejak[1].getMethodName());\n        }\n    }\n\n    static void kirim() {\n        hitungOngkir();\n    }\n\n    static void hitungOngkir() {\n        throw new RuntimeException(\"alamat kosong\");\n    }\n}"
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    public static void main(String[] args) {\n        try {\n            a();\n        } catch (RuntimeException e) {\n            System.out.println(e.getStackTrace()[0].getMethodName());\n        }\n    }\n\n    static void a() {\n        b();\n    }\n\n    static void b() {\n        throw new RuntimeException();\n    }\n}",
+          "options": [
+            "main",
+            "a",
+            "b",
+            "RuntimeException"
+          ],
+          "answer": 2,
+          "explanation": "Exception dibuat di 'b', jadi 'b' adalah '[0]'.",
+          "remedial": "Setiap exception menyimpan **jejak panggilan** saat dibuat:\n\n```java\nStackTraceElement[] jejak = e.getStackTrace();\njejak[0].getMethodName();   // method tempat exception dibuat\njejak[1].getMethodName();   // method yang memanggilnya\n```\n\n- `[0]` paling dalam, lalu mundur sampai `main`.\n- Isi setiap elemen: `getMethodName()`, `getClassName()`, `getLineNumber()`, `getFileName()`.\n- `e.printStackTrace()` mencetak semuanya sekaligus."
+        },
+        {
+          "question": "'main' memanggil 'a()', lalu 'a()' memanggil 'b()' yang melempar exception. Apa isi 'e.getStackTrace()[1].getMethodName()'?",
+          "options": [
+            "main",
+            "a",
+            "b",
+            "catch"
+          ],
+          "answer": 1,
+          "explanation": "'b' dipanggil oleh 'a', jadi 'a' adalah '[1]'.",
+          "remedial": "Setiap exception menyimpan **jejak panggilan** saat dibuat:\n\n```java\nStackTraceElement[] jejak = e.getStackTrace();\njejak[0].getMethodName();   // method tempat exception dibuat\njejak[1].getMethodName();   // method yang memanggilnya\n```\n\n- `[0]` paling dalam, lalu mundur sampai `main`.\n- Isi setiap elemen: `getMethodName()`, `getClassName()`, `getLineNumber()`, `getFileName()`.\n- `e.printStackTrace()` mencetak semuanya sekaligus."
+        },
+        {
+          "question": "Method apa yang mengambil jejak panggilan dari sebuah exception?",
+          "options": [
+            "e.getMessage()",
+            "e.getStackTrace()",
+            "e.getCause()",
+            "e.getClass()"
+          ],
+          "answer": 1,
+          "explanation": "'getStackTrace()' mengembalikan array 'StackTraceElement'.",
+          "remedial": "Setiap exception menyimpan **jejak panggilan** saat dibuat:\n\n```java\nStackTraceElement[] jejak = e.getStackTrace();\njejak[0].getMethodName();   // method tempat exception dibuat\njejak[1].getMethodName();   // method yang memanggilnya\n```\n\n- `[0]` paling dalam, lalu mundur sampai `main`.\n- Isi setiap elemen: `getMethodName()`, `getClassName()`, `getLineNumber()`, `getFileName()`.\n- `e.printStackTrace()` mencetak semuanya sekaligus."
+        },
+        {
+          "question": "Method 'StackTraceElement' apa yang memberi nomor baris?",
+          "options": [
+            "getLine()",
+            "getLineNumber()",
+            "getRow()",
+            "lineNumber()"
+          ],
+          "answer": 1,
+          "explanation": "'getLineNumber()' memberi nomor baris di file sumber.",
+          "remedial": "Setiap exception menyimpan **jejak panggilan** saat dibuat:\n\n```java\nStackTraceElement[] jejak = e.getStackTrace();\njejak[0].getMethodName();   // method tempat exception dibuat\njejak[1].getMethodName();   // method yang memanggilnya\n```\n\n- `[0]` paling dalam, lalu mundur sampai `main`.\n- Isi setiap elemen: `getMethodName()`, `getClassName()`, `getLineNumber()`, `getFileName()`.\n- `e.printStackTrace()` mencetak semuanya sekaligus."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kenapa sebaiknya tidak mengandalkan panjang array dari 'getStackTrace()'?",
+      "options": [
+        "Karena array-nya selalu kosong",
+        "Karena Java kadang menambahkan method miliknya sendiri di ujung jejak",
+        "Karena panjangnya selalu 1",
+        "Karena array itu tidak bisa dibaca"
+      ],
+      "answer": 1,
+      "explanation": "Di luar 'main' bisa ada method milik Java. Ambil dari indeks kecil yang pasti ada."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Setiap exception menyimpan jejak panggilan saat dibuat.",
+        "`e.getStackTrace()` mengembalikan array `StackTraceElement`.",
+        "Indeks `[0]` adalah tempat exception dibuat, `[1]` pemanggilnya, dan seterusnya.",
+        "Setiap elemen punya `getMethodName()`, `getClassName()`, `getLineNumber()`, dan `getFileName()`.",
+        "`e.printStackTrace()` mencetak seluruh jejak sekaligus."
+      ]
+    }
+  ]
+}
