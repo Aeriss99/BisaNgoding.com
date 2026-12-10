@@ -1,0 +1,236 @@
+{
+  "id": "java-oop-41",
+  "moduleId": "java-oop",
+  "order": 38,
+  "title": "Try with Resource",
+  "estimatedMinutes": 15,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "### Masalahnya\n\nAda benda yang wajib **ditutup** setelah dipakai: file, koneksi database, printer, laci kasir. Kalau lupa, benda itu tetap terbuka dan lama-lama program kehabisan sumber daya.\n\nDengan `finally`, kodenya jadi seperti ini:\n\n```java\nLaci laci = new Laci();\ntry {\n    laci.hitung();\n} finally {\n    laci.close();\n}\n```\n\nJalan, tapi panjang, dan harus diingat setiap kali. Kalau ada dua atau tiga benda yang harus ditutup, `finally`-nya makin rumit."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya: buka di dalam kurung try\n\nTulis pembuatan object-nya di dalam kurung setelah `try`:\n\n```java\ntry (Laci laci = new Laci()) {\n    laci.hitung();\n}\n```\n\nSaat blok selesai, normal maupun karena error, Java memanggil `laci.close()` **otomatis**. Syaratnya: class itu harus `implements AutoCloseable`, interface yang hanya punya satu method, `close()`.\n\nLebih dari satu benda dipisah titik koma. Yang dibuka terakhir ditutup duluan.\n\n```java run\npublic class Main {\n    public static void main(String[] args) {\n        try (Laci laci = new Laci()) {\n            System.out.println(\"Hitung uang\");\n        }\n    }\n}\n\nclass Laci implements AutoCloseable {\n    Laci() {\n        System.out.println(\"Laci dibuka\");\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Laci dikunci\");\n    }\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Alur try-with-resource\n\n```text\ntry (A a = new A(); B b = new B()) {   1. buka A, lalu buka B\n    ... kode ...                       2. kode jalan (boleh error)\n}                                      3. tutup B, lalu tutup A (otomatis)\ncatch (Exception e) {                  4. baru masuk catch, kalau tadi error\n    ...\n}\n```\n\nUrutan tutup kebalikan urutan buka, seperti tumpukan piring:\n\n```text\nbuka:   A ──▶ B\ntutup:  B ──▶ A\n```\n\nYang penting: saat `catch` berjalan, semua benda **sudah tertutup**."
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa aturannya begitu\n\n**Kenapa harus `AutoCloseable`?** Java perlu jaminan bahwa object itu punya method `close()`. Interface adalah cara Java meminta jaminan itu. Class bawaan seperti `Scanner` dan pembaca file sudah `implements AutoCloseable`.\n\n**Kenapa ditutup terbalik?** Benda yang dibuka belakangan sering bergantung pada yang dibuka duluan. Misalnya pembaca dibuka di atas file. Pembacanya harus selesai dulu sebelum file-nya ditutup.\n\n**Kenapa ditutup sebelum `catch`?** Supaya saat menangani error, kita tidak perlu memikirkan benda yang masih terbuka.\n\n**Soal `throws`.** Di interface `AutoCloseable`, `close()` ditulis `throws Exception`. Saat mengisinya, `throws` itu boleh dihapus seperti di contoh, sehingga kita tidak wajib menulis `catch`. Kalau `throws Exception` tetap ditulis, Java mewajibkan `catch` atau `throws` di method pemanggil.\n\nVariabel di dalam kurung `try` hanya hidup di dalam blok itu."
+    },
+    {
+      "type": "runnable",
+      "code": "public class Main {\n    public static void main(String[] args) {\n        try (Koneksi db = new Koneksi(\"DB\"); Koneksi printer = new Koneksi(\"Printer\")) {\n            System.out.println(\"Cetak struk\");\n            throw new IllegalStateException(\"kertas habis\");\n        } catch (IllegalStateException e) {\n            System.out.println(\"Gagal: \" + e.getMessage());\n        }\n    }\n}\n\nclass Koneksi implements AutoCloseable {\n    String nama;\n\n    Koneksi(String nama) {\n        this.nama = nama;\n        System.out.println(\"Buka \" + nama);\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Tutup \" + nama);\n    }\n}",
+      "predict": {
+        "question": "Tebak dulu: apa baris TERAKHIR yang tercetak?",
+        "options": [
+          "Gagal: kertas habis",
+          "Tutup DB",
+          "Tutup Printer",
+          "Cetak struk"
+        ],
+        "answer": 0
+      },
+      "annotations": [
+        {
+          "line": 3,
+          "note": "Dua benda dibuka berurutan: DB, lalu Printer."
+        },
+        {
+          "line": 5,
+          "note": "Error di tengah blok. Kedua benda tetap ditutup."
+        },
+        {
+          "line": 6,
+          "note": "catch baru jalan setelah semua benda tertutup."
+        },
+        {
+          "line": 12,
+          "note": "Syarat dipakai di try(...): implements AutoCloseable."
+        }
+      ],
+      "explanation": "DB dibuka duluan, lalu Printer. Saat error, Java menutup kebalikannya: Printer, lalu DB. Setelah semua tertutup, baru `catch` berjalan.",
+      "tryThis": [
+        {
+          "task": "Hapus baris 5, lalu jalankan. Kedua benda tetap ditutup walaupun tidak ada error.",
+          "hint": null
+        },
+        {
+          "task": "Hapus implements AutoCloseable di baris 12, lalu baca errornya.",
+          "hint": null
+        }
+      ]
+    },
+    {
+      "type": "theory",
+      "content": "### Jejak baris per baris\n\n| Baris | Yang terjadi | Keluar |\n|---|---|---|\n| 3, 17 | buka DB, lalu Printer | Buka DB, Buka Printer |\n| 4 | isi blok try | Cetak struk |\n| 5 | error dilempar | - |\n| 22 | tutup otomatis, terbalik | Tutup Printer, Tutup DB |\n| 6-7 | baru masuk catch | Gagal: kertas habis |\n\nHasilnya:\n\n```text\nBuka DB\nBuka Printer\nCetak struk\nTutup Printer\nTutup DB\nGagal: kertas habis\n```"
+    },
+    {
+      "type": "praktik_java",
+      "judul": "Toko OOP 38: Laci Kasir Otomatis",
+      "pembuka": "Laci kasir harus dikunci setiap selesai dipakai. Dengan try-with-resource, Java yang menguncinya, bahkan saat ada error.",
+      "langkah": [
+        {
+          "arahan": "Lihat aku dulu ya. `Laci` dibuka di dalam kurung `try`. Kita tidak memanggil `close()`, tapi laci tetap terkunci di akhir.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try (Laci laci = new Laci()) {\n            laci.masuk(15000);\n        }\n    }\n}\n\nclass Laci implements AutoCloseable {\n    int isi;\n\n    Laci() {\n        System.out.println(\"Laci dibuka\");\n    }\n\n    void masuk(int uang) {\n        isi += uang;\n        System.out.println(\"Isi: \" + isi);\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Laci dikunci\");\n    }\n}\n",
+          "keluaran": "Laci dibuka\nIsi: 15000\nLaci dikunci",
+          "otomatis": true,
+          "benar": "Urutan kejadiannya:\n\n```text\ntry (Laci laci = new Laci())   → Laci dibuka\n    laci.masuk(15000)          → Isi: 15000\n}                              → close() otomatis → Laci dikunci\n```\n\nSekarang giliranmu. Kodeku sudah ada di editor, kamu lanjutkan dari situ.",
+          "petunjuk": ""
+        },
+        {
+          "arahan": "**Tujuan:** masukkan uang kedua 8000, hasilnya `Isi: 23000` sebelum laci dikunci.\n\n**Langkah 1.** Di method `main`, tepat **di bawah baris** `laci.masuk(15000);`, tulis baris ini:\n\n```java\nlaci.masuk(8000);\n```",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try (Laci laci = new Laci()) {\n            laci.masuk(15000);\n            laci.masuk(8000);\n        }\n    }\n}\n\nclass Laci implements AutoCloseable {\n    int isi;\n\n    Laci() {\n        System.out.println(\"Laci dibuka\");\n    }\n\n    void masuk(int uang) {\n        isi += uang;\n        System.out.println(\"Isi: \" + isi);\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Laci dikunci\");\n    }\n}\n",
+          "keluaran": "Laci dibuka\nIsi: 15000\nIsi: 23000\nLaci dikunci",
+          "wajib": [
+            {
+              "pola": "laci\\.masuk\\s*\\(\\s*8000\\s*\\)",
+              "pesan": "panggil `laci.masuk(8000);` di dalam blok try."
+            }
+          ],
+          "petunjuk": "Tulis di dalam blok `try`, supaya laci belum terkunci saat uang masuk.",
+          "benar": "Laci baru dikunci setelah semua isi blok `try` selesai."
+        },
+        {
+          "arahan": "**Tujuan:** tolak uang minus dengan exception, lalu tangkap dengan `catch`. Perhatikan laci sudah terkunci sebelum `Ditolak` tercetak.\n\n**Langkah 1.** Di method `masuk`, tepat **di baris pertama** isinya (setelah `void masuk(int uang) {`), tulis 3 baris ini:\n\n```java\nif (uang < 0) {\n    throw new IllegalArgumentException(\"uang minus\");\n}\n```\n\n**Langkah 2.** Di method `main`, tepat **di bawah baris** `laci.masuk(8000);`, tulis baris ini:\n\n```java\nlaci.masuk(-500);\n```\n\n**Langkah 3.** Masih di method `main`, cari baris `}` tepat **di bawah baris** `laci.masuk(-500);` (penutup blok `try`), lalu ganti `}` itu menjadi:\n\n```java\n} catch (IllegalArgumentException e) {\n    System.out.println(\"Ditolak: \" + e.getMessage());\n}\n```",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try (Laci laci = new Laci()) {\n            laci.masuk(15000);\n            laci.masuk(8000);\n            laci.masuk(-500);\n        } catch (IllegalArgumentException e) {\n            System.out.println(\"Ditolak: \" + e.getMessage());\n        }\n    }\n}\n\nclass Laci implements AutoCloseable {\n    int isi;\n\n    Laci() {\n        System.out.println(\"Laci dibuka\");\n    }\n\n    void masuk(int uang) {\n        if (uang < 0) {\n            throw new IllegalArgumentException(\"uang minus\");\n        }\n        isi += uang;\n        System.out.println(\"Isi: \" + isi);\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Laci dikunci\");\n    }\n}\n",
+          "keluaran": "Laci dibuka\nIsi: 15000\nIsi: 23000\nLaci dikunci\nDitolak: uang minus",
+          "wajib": [
+            {
+              "pola": "throw\\s+new\\s+IllegalArgumentException",
+              "pesan": "lempar `IllegalArgumentException` kalau uang minus."
+            },
+            {
+              "pola": "catch\\s*\\(\\s*IllegalArgumentException\\s+e\\s*\\)",
+              "pesan": "tambahkan `catch (IllegalArgumentException e)` setelah blok try."
+            }
+          ],
+          "petunjuk": "Urutan keluaran: isi, `Laci dikunci`, baru `Ditolak`. Laci tertutup dulu, baru catch jalan. Tugas ini punya 3 langkah. Cek lagi satu per satu, jangan ada yang terlewat.",
+          "benar": "Walaupun error, `close()` tetap dipanggil, dan dipanggil sebelum `catch`."
+        },
+        {
+          "arahan": "**Tujuan:** buat class `Printer` yang juga `AutoCloseable`, lalu buka bersama laci di satu `try`.\n\n**Langkah 1.** Di **paling bawah file**, setelah `}` penutup class `Laci`, tulis kode baru ini (sekali saja):\n\n```java\nclass Printer implements ___ {\n    Printer() {\n        System.out.println(\"Printer nyala\");\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Printer mati\");\n    }\n}\n```\n\n**Langkah 2.** Di method `main`, ganti baris `try (Laci laci = new Laci()) {` menjadi:\n\n```java\ntry (Laci laci = new Laci(); Printer p = new ___()) {\n```\n\nIsi setiap `___` sendiri, lalu jalankan.",
+          "jawaban": "public class Main {\n    public static void main(String[] args) {\n        try (Laci laci = new Laci(); Printer p = new Printer()) {\n            laci.masuk(15000);\n            laci.masuk(8000);\n            laci.masuk(-500);\n        } catch (IllegalArgumentException e) {\n            System.out.println(\"Ditolak: \" + e.getMessage());\n        }\n    }\n}\n\nclass Laci implements AutoCloseable {\n    int isi;\n\n    Laci() {\n        System.out.println(\"Laci dibuka\");\n    }\n\n    void masuk(int uang) {\n        if (uang < 0) {\n            throw new IllegalArgumentException(\"uang minus\");\n        }\n        isi += uang;\n        System.out.println(\"Isi: \" + isi);\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Laci dikunci\");\n    }\n}\n\nclass Printer implements AutoCloseable {\n    Printer() {\n        System.out.println(\"Printer nyala\");\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Printer mati\");\n    }\n}\n",
+          "keluaran": "Laci dibuka\nPrinter nyala\nIsi: 15000\nIsi: 23000\nPrinter mati\nLaci dikunci\nDitolak: uang minus",
+          "wajib": [
+            {
+              "pola": "class\\s+Printer\\s+implements\\s+AutoCloseable",
+              "pesan": "tulis `class Printer implements AutoCloseable`."
+            },
+            {
+              "pola": "try\\s*\\(\\s*Laci\\s+laci\\s*=\\s*new\\s+Laci\\s*\\(\\s*\\)\\s*;\\s*Printer\\s+p\\s*=\\s*new\\s+Printer\\s*\\(\\s*\\)\\s*\\)",
+              "pesan": "tulis `try (Laci laci = new Laci(); Printer p = new Printer()) {`."
+            }
+          ],
+          "tantangan": true,
+          "petunjuk": "Dua benda dipisah titik koma di dalam kurung `try`. Laci dibuka duluan, jadi ditutup paling akhir. Tugas ini punya 2 langkah. Cek lagi satu per satu, jangan ada yang terlewat.",
+          "benar": "Buka: laci, printer. Tutup: printer, laci. Terbalik, seperti tumpukan piring."
+        }
+      ],
+      "penutup": "Benda yang dibuka di `try (...)` pasti ditutup, dengan urutan terbalik, sebelum `catch` berjalan."
+    },
+    {
+      "type": "code_challenge",
+      "prompt": "**Tujuan:** buat class `Lampu` yang otomatis mati setelah dipakai di `try`.\n\n**Langkah 1.** Di **paling bawah file**, setelah `}` penutup class `Main`, tulis kode baru ini (sekali saja):\n\n```java\nclass Lampu implements ___ {\n    Lampu() {\n        System.out.println(\"Lampu nyala\");\n    }\n\n    @Override\n    public void ___() {\n        System.out.println(\"Lampu mati\");\n    }\n}\n```\n\n**Langkah 2.** Di method `main`, ganti baris `// Tulis kode kamu di sini` menjadi:\n\n```java\ntry (Lampu l = new Lampu()) {\n    System.out.println(\"Membaca buku\");\n}\nSystem.out.println(\"Selesai\");\n```\n\nIsi setiap `___` sendiri, lalu jalankan.\n\n**Hasil yang harus muncul**\n\n```text\nLampu nyala\nMembaca buku\nLampu mati\nSelesai\n```\n\n**Kenapa begitu?** Lampu dinyalakan saat dibuat di `try (...)`. Setelah blok selesai, Java memanggil `close()` otomatis, baru program lanjut ke `Selesai`.",
+      "starterCode": "public class Main {\n    public static void main(String[] args) {\n        // Tulis kode kamu di sini\n    }\n}",
+      "tests": [
+        {
+          "input": "",
+          "expectedOutput": "Lampu nyala\nMembaca buku\nLampu mati\nSelesai\n"
+        }
+      ],
+      "hints": [
+        "Class yang boleh dipakai di try(...) harus implements AutoCloseable.",
+        "Method yang dipanggil otomatis namanya close."
+      ],
+      "solution": "public class Main {\n    public static void main(String[] args) {\n        try (Lampu l = new Lampu()) {\n            System.out.println(\"Membaca buku\");\n        }\n        System.out.println(\"Selesai\");\n    }\n}\n\nclass Lampu implements AutoCloseable {\n    Lampu() {\n        System.out.println(\"Lampu nyala\");\n    }\n\n    @Override\n    public void close() {\n        System.out.println(\"Lampu mati\");\n    }\n}",
+      "steps": [
+        "Di paling bawah file, setelah } penutup class Main: tulis kodenya.",
+        "Di method main: ganti baris yang disebut.",
+        "Isi setiap ___, jalankan, lalu cocokkan dengan hasil yang harus muncul."
+      ],
+      "skeleton": "public class Main {\n    public static void main(String[] args) {\n        try (Lampu l = new Lampu()) {\n            System.out.println(\"Membaca buku\");\n        }\n        System.out.println(\"Selesai\");\n    }\n}\n\nclass Lampu implements ___ {\n    Lampu() {\n        System.out.println(\"Lampu nyala\");\n    }\n\n    @Override\n    public void ___() {\n        System.out.println(\"Lampu mati\");\n    }\n}"
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    public static void main(String[] args) {\n        try (Pintu p = new Pintu()) {\n            System.out.print(\"masuk \");\n        }\n        System.out.print(\"pulang\");\n    }\n}\n\nclass Pintu implements AutoCloseable {\n    @Override\n    public void close() {\n        System.out.print(\"tutup \");\n    }\n}",
+          "options": [
+            "masuk pulang",
+            "masuk tutup pulang",
+            "tutup masuk pulang",
+            "masuk pulang tutup"
+          ],
+          "answer": 1,
+          "explanation": "'close()' dipanggil saat blok try selesai, sebelum baris setelahnya.",
+          "remedial": "**Try-with-resource** membuka benda di dalam kurung `try`, lalu Java menutupnya otomatis:\n\n```java\ntry (Laci laci = new Laci()) {\n    laci.hitung();\n}   // laci.close() dipanggil otomatis\n```\n\n- Class-nya wajib `implements AutoCloseable` (punya `close()`).\n- Ditutup walaupun terjadi error, dan **sebelum** `catch` berjalan.\n- Beberapa benda dipisah titik koma, ditutup dengan urutan terbalik."
+        },
+        {
+          "question": "Apa output kode ini?",
+          "code": "public class Main {\n    public static void main(String[] args) {\n        try (Benda a = new Benda(\"A\"); Benda b = new Benda(\"B\")) {\n            System.out.print(\"isi \");\n        }\n    }\n}\n\nclass Benda implements AutoCloseable {\n    String n;\n\n    Benda(String n) {\n        this.n = n;\n    }\n\n    @Override\n    public void close() {\n        System.out.print(n + \" \");\n    }\n}",
+          "options": [
+            "isi A B ",
+            "isi B A ",
+            "A B isi ",
+            "B A isi "
+          ],
+          "answer": 1,
+          "explanation": "Yang dibuka terakhir (B) ditutup duluan, lalu A.",
+          "remedial": "**Try-with-resource** membuka benda di dalam kurung `try`, lalu Java menutupnya otomatis:\n\n```java\ntry (Laci laci = new Laci()) {\n    laci.hitung();\n}   // laci.close() dipanggil otomatis\n```\n\n- Class-nya wajib `implements AutoCloseable` (punya `close()`).\n- Ditutup walaupun terjadi error, dan **sebelum** `catch` berjalan.\n- Beberapa benda dipisah titik koma, ditutup dengan urutan terbalik."
+        },
+        {
+          "question": "Supaya object bisa dibuka di 'try (...)', class-nya harus...",
+          "options": [
+            "extends Exception",
+            "implements AutoCloseable",
+            "punya method open()",
+            "bersifat abstract"
+          ],
+          "answer": 1,
+          "explanation": "Java perlu jaminan ada 'close()', dan jaminan itu datang dari 'AutoCloseable'.",
+          "remedial": "**Try-with-resource** membuka benda di dalam kurung `try`, lalu Java menutupnya otomatis:\n\n```java\ntry (Laci laci = new Laci()) {\n    laci.hitung();\n}   // laci.close() dipanggil otomatis\n```\n\n- Class-nya wajib `implements AutoCloseable` (punya `close()`).\n- Ditutup walaupun terjadi error, dan **sebelum** `catch` berjalan.\n- Beberapa benda dipisah titik koma, ditutup dengan urutan terbalik."
+        },
+        {
+          "question": "Kalau terjadi error di dalam blok try-with-resource, kapan 'close()' dipanggil?",
+          "options": [
+            "Tidak dipanggil",
+            "Setelah catch selesai",
+            "Sebelum catch berjalan",
+            "Saat program berakhir"
+          ],
+          "answer": 2,
+          "explanation": "Benda ditutup dulu, baru 'catch' berjalan.",
+          "remedial": "**Try-with-resource** membuka benda di dalam kurung `try`, lalu Java menutupnya otomatis:\n\n```java\ntry (Laci laci = new Laci()) {\n    laci.hitung();\n}   // laci.close() dipanggil otomatis\n```\n\n- Class-nya wajib `implements AutoCloseable` (punya `close()`).\n- Ditutup walaupun terjadi error, dan **sebelum** `catch` berjalan.\n- Beberapa benda dipisah titik koma, ditutup dengan urutan terbalik."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Apa kelebihan utama try-with-resource dibanding 'try' + 'finally' biasa?",
+      "options": [
+        "Program jadi lebih cepat",
+        "close() dipanggil otomatis, jadi tidak mungkin lupa",
+        "Tidak perlu class sama sekali",
+        "Error tidak pernah terjadi"
+      ],
+      "answer": 1,
+      "explanation": "Java yang memanggil 'close()', dengan urutan yang benar, walaupun ada error."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Try-with-resource: buka benda di dalam kurung `try (...)`.",
+        "Java memanggil `close()` otomatis saat blok selesai, walaupun ada error.",
+        "Class-nya wajib `implements AutoCloseable`.",
+        "Beberapa benda dipisah titik koma dan ditutup dengan urutan terbalik.",
+        "Semua benda sudah tertutup sebelum `catch` berjalan."
+      ]
+    }
+  ]
+}
