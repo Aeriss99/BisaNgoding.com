@@ -344,6 +344,16 @@ function urai(rumus: string): Simpul {
 
 /** Periksa penulisan rumus tanpa menghitung. Kembalikan pesan kesalahan atau null. */
 export function periksaRumus(rumus: string): GalatRumus | null {
+  // Nama fungsi benar tapi tanpa kurung, misalnya =ROUNDUP. Excel menganggapnya nama yang tidak dikenal (#NAME?),
+  // padahal kesalahannya kurang tanda kurung dan argumen.
+  const tanpaKurung = /^=\s*([A-Za-z][A-Za-z0-9.]*)\s*$/.exec(rumus.trim());
+  if (tanpaKurung && FUNGSI[tanpaKurung[1].toUpperCase()]) {
+    const nama = tanpaKurung[1].toUpperCase();
+    return new GalatRumus(
+      'kurung',
+      `Nama fungsi ${nama} sudah benar, tapi kurang tanda kurung dan argumennya. Contoh: =${nama}(${CONTOH_ARGUMEN[nama] ?? '...'}).`
+    );
+  }
   try {
     urai(rumus.replace(/^=/, ''));
     return null;
@@ -879,6 +889,17 @@ function agregatJika(jenis: 'sum' | 'avg' | 'max' | 'min'): ImplFungsi {
     return jenis === 'max' ? Math.max(...angka) : Math.min(...angka);
   };
 }
+
+/** Contoh isi kurung untuk pesan "kurang tanda kurung". */
+const CONTOH_ARGUMEN: Record<string, string> = {
+  ROUND: 'sel; angka', ROUNDUP: 'sel; angka', ROUNDDOWN: 'sel; angka',
+  SUM: 'B2:B10', AVERAGE: 'B2:B10', MIN: 'B2:B10', MAX: 'B2:B10', COUNT: 'B2:B10', COUNTA: 'B2:B10', COUNTBLANK: 'B2:B10',
+  IF: 'syarat; jika benar; jika salah', IFERROR: 'rumus; jika error', AND: 'syarat1; syarat2', OR: 'syarat1; syarat2', NOT: 'syarat',
+  COUNTIF: 'rentang; kriteria', SUMIF: 'rentang; kriteria; rentang jumlah',
+  VLOOKUP: 'yang dicari; tabel; nomor kolom; FALSE', HLOOKUP: 'yang dicari; tabel; nomor baris; FALSE',
+  LEFT: 'teks; jumlah huruf', RIGHT: 'teks; jumlah huruf', MID: 'teks; mulai; jumlah huruf', LEN: 'teks', TRIM: 'teks',
+  UPPER: 'teks', LOWER: 'teks', PROPER: 'teks', TODAY: '', NOW: '',
+};
 
 const FUNGSI: Record<string, DefFungsi> = {
   SUM: { min: 1, maks: 255, f: (a, k) => { const v = kumpulkanAngka(a, k); return isGalat(v) ? v : v.reduce((x, y) => x + y, 0); } },
@@ -1602,4 +1623,43 @@ export function cekLangkah(lembar: Lembar, langkah: LangkahCek, ketikan: string)
     return { benar: false, pesan: `Hasil di ${beda} jadi ${vPelajar.galat === LINGKAR ? 'circular reference' : vPelajar.galat}. ${artiGalat(vPelajar.galat)}` };
   }
   return { benar: false, pesan: `Hasil di ${beda} jadi ${hasilnya}, belum sesuai.` };
+}
+
+/**
+ * Ubah rumus versi Excel Indonesia ke versi Excel Inggris: pemisah ; jadi , dan koma desimal jadi titik.
+ * Isi teks di dalam tanda kutip tidak diubah. Koma setelah alamat sel (C2,5) bukan desimal, jadi tidak diubah.
+ */
+export function keRumusInggris(rumus: string): string {
+  let hasil = '';
+  let diKutip = false;
+  for (let i = 0; i < rumus.length; i++) {
+    const c = rumus[i];
+    if (c === '"') {
+      diKutip = !diKutip;
+      hasil += c;
+      continue;
+    }
+    if (!diKutip && c === ';') {
+      hasil += ',';
+      continue;
+    }
+    if (!diKutip && c === ',' && /\d/.test(rumus[i + 1] ?? '')) {
+      let j = i - 1;
+      while (j >= 0 && /\d/.test(rumus[j])) j--;
+      const adaAngka = j < i - 1;
+      const sebelum = j >= 0 ? rumus[j] : '';
+      if (adaAngka && !/[A-Za-z$_.]/.test(sebelum)) {
+        hasil += '.';
+        continue;
+      }
+    }
+    hasil += c;
+  }
+  return hasil;
+}
+
+/** Potongan kode teori yang perlu ditulis dua versi (Indonesia dan Inggris). */
+export function perluDuaVersi(kode: string): boolean {
+  const rumus = kode.startsWith('=') || /^[A-Z][A-Z0-9.]*\(/.test(kode);
+  return rumus && keRumusInggris(kode) !== kode;
 }

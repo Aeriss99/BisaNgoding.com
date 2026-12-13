@@ -198,4 +198,19 @@ describe('PraktikExcelCardComponent', () => {
     expect(tabel.parentElement).toHaveClass('relative');
     expect(tabel.parentElement).toHaveClass('overflow-x-auto');
   });
+
+  it('kesalahan yang sama tidak menumpuk gelembung baru', () => {
+    render(<PraktikExcelCardComponent card={kartu} onSuccess={vi.fn()} />);
+    ketik('=SUMM(B2)');
+    ketik('=SUMM(B2)');
+    ketik('=SUMM(B2)');
+    expect(screen.getAllByText(/#NAME\?/)).toHaveLength(1);
+    expect(screen.getByText('Kesalahan yang sama (3x)')).toBeInTheDocument();
+  });
+
+  it('nama fungsi benar tanpa kurung diberi pesan yang tepat', () => {
+    render(<PraktikExcelCardComponent card={kartu} onSuccess={vi.fn()} />);
+    ketik('=SUM');
+    expect(screen.getByText(/Nama fungsi SUM sudah benar, tapi kurang tanda kurung dan argumennya/)).toBeInTheDocument();
+  });
 });
