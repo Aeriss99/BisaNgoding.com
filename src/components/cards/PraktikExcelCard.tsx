@@ -15,7 +15,7 @@ import {
 import { GelembungLingga } from './PraktikTerminalCard';
 
 type Entri =
-  | { jenis: 'lingga'; teks: string; label?: string; tantangan?: boolean }
+  | { jenis: 'lingga'; teks: string; label?: string; tantangan?: boolean; galat?: string; ulang?: number }
   | { jenis: 'isi'; target: string; isi: string };
 
 const JEDA_MULAI = 600;
@@ -188,8 +188,16 @@ function Praktik({ card, onSuccess }: { card: PraktikExcelCard; onSuccess: (atte
     setSalahDiLangkah(jumlahSalah);
     setSalahTotal((n) => n + 1);
     const tambahan = jumlahSalah >= 2 ? '\n\nKalau buntu, tekan **Lihat jawabannya**.' : '';
-    const teks = hasil.khusus ? `${hasil.pesan}${tambahan}` : `${hasil.pesan} ${langkah.petunjuk}${tambahan}`;
-    setEntri((e) => [...e, { jenis: 'lingga', teks }]);
+    const dasar = hasil.khusus ? `${hasil.pesan}` : `${hasil.pesan} ${langkah.petunjuk}`;
+    const teks = `${dasar}${tambahan}`;
+    // Kesalahan yang sama dengan sebelumnya: perbarui gelembung terakhir, jangan menumpuk gelembung baru.
+    setEntri((e) => {
+      const akhir = e[e.length - 1];
+      if (akhir?.jenis === 'lingga' && akhir.galat === dasar) {
+        return [...e.slice(0, -1), { ...akhir, teks, ulang: (akhir.ulang ?? 1) + 1 }];
+      }
+      return [...e, { jenis: 'lingga', teks, galat: dasar }];
+    });
     fokusKetik();
   };
 
@@ -298,7 +306,12 @@ function Praktik({ card, onSuccess }: { card: PraktikExcelCard; onSuccess: (atte
       <div role="log" aria-live="polite" aria-label="Percakapan dengan Lingga" className="space-y-3">
         {entri.map((e, i) =>
           e.jenis === 'lingga' ? (
-            <GelembungLingga key={i} teks={e.teks} label={e.label} tantangan={e.tantangan} />
+            <GelembungLingga
+              key={e.galat ? `${i}-${e.ulang ?? 1}` : i}
+              teks={e.teks}
+              label={e.label ?? (e.ulang ? `Kesalahan yang sama (${e.ulang}x)` : undefined)}
+              tantangan={e.tantangan}
+            />
           ) : (
             <div key={i} className="ml-11 inline-flex max-w-[calc(100%-2.75rem)] items-center gap-2 rounded-lg border-2 border-[#1e7e45] bg-[#e8f5ec] px-3 py-1.5 font-mono text-[13px] [overflow-wrap:anywhere]">
               <span className="font-bold text-[#1e7e45]">{e.target}</span>

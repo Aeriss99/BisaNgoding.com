@@ -11,6 +11,7 @@ import { EditorView } from '@codemirror/view';
 import { rapikanKetikan } from '../../lib/ketikan';
 import { ekstensiBahasa } from '../../lib/editorBahasa';
 import { acakOpsi, susunPutaran } from '../../lib/quizLogic';
+import { LembarSoal, uraiLembarSoal } from './LembarSoal';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -100,7 +101,8 @@ export function UnderstandingCheckCardComponent({
 
       <div className="space-y-4">
         <h3 className="font-bold text-lg [overflow-wrap:anywhere]">{q.question}</h3>
-        {q.code && (
+        {q.code && language === 'excel' && uraiLembarSoal(q.code) && <LembarSoal kode={q.code} />}
+        {q.code && !(language === 'excel' && uraiLembarSoal(q.code)) && (
           <div className="border-2 border-[var(--color-text-main)] rounded-xl overflow-hidden">
             <CodeMirror
               value={q.code}
@@ -116,18 +118,19 @@ export function UnderstandingCheckCardComponent({
           {q.options.map((opt: string, i: number) => {
             const isSelected = selected === i;
             const isCorrectOption = i === q.answer;
-            let btnClass = 'border-gray-200 hover:border-blue-300';
+            let btnClass = 'bg-white border-gray-200 hover:border-blue-300';
 
+            // `!` perlu karena .brutal-btn (border) menimpa warna border dan latar biasa.
             if (showResult) {
               if (isCorrectOption)
                 btnClass =
-                  'border-green-500 bg-green-50 shadow-[2px_2px_0_#111] translate-y-[-2px]';
+                  '!bg-[var(--color-success-light)] !border-[var(--color-success)] shadow-[2px_2px_0_#111] translate-y-[-2px]';
               else if (isSelected)
                 btnClass =
-                  'border-red-500 bg-red-50 opacity-50 shadow-[0_0_0_#111] translate-y-0';
+                  '!bg-[var(--color-danger-light)] !border-[var(--color-danger)] shadow-[0_0_0_#111] translate-y-0';
               else
                 btnClass =
-                  'border-gray-200 opacity-50 shadow-[0_0_0_#111] translate-y-0';
+                  'bg-white border-gray-200 opacity-50 shadow-[0_0_0_#111] translate-y-0';
             }
 
             return (
@@ -135,9 +138,13 @@ export function UnderstandingCheckCardComponent({
                 key={i}
                 disabled={showResult}
                 onClick={() => handleSelect(i)}
-                className={`w-full text-left p-4 rounded-xl transition-all font-sans font-medium text-base brutal-btn bg-white whitespace-pre-wrap [overflow-wrap:anywhere] ${btnClass}`}
+                className={`w-full text-left p-4 rounded-xl transition-all font-sans font-medium text-base brutal-btn whitespace-pre-wrap [overflow-wrap:anywhere] disabled:!opacity-100 ${btnClass}`}
               >
-                {opt}
+                <span className="flex items-start justify-between gap-3">
+                  <span>{opt}</span>
+                  {showResult && isCorrectOption && <Check className="w-5 h-5 shrink-0 text-[var(--color-success)]" aria-hidden="true" data-testid="tanda-benar" />}
+                  {showResult && isSelected && !isCorrectOption && <X className="w-5 h-5 shrink-0 text-[var(--color-danger)]" aria-hidden="true" data-testid="tanda-salah" />}
+                </span>
               </button>
             );
           })}
@@ -146,7 +153,7 @@ export function UnderstandingCheckCardComponent({
         {showResult && (
           <div className="animate-in fade-in slide-in-from-bottom-4 mt-6">
             {selected === q.answer ? (
-              <div className="brutal-card bg-[var(--color-success)] text-white p-5 space-y-4">
+              <div className="brutal-card !bg-[var(--color-success)] text-white p-5 space-y-4">
                 <div className="font-space text-lg flex items-center gap-2">
                   <CheckCircle className="w-6 h-6" /> Benar!
                 </div>
@@ -161,7 +168,7 @@ export function UnderstandingCheckCardComponent({
                 )}
               </div>
             ) : (
-              <div className="brutal-card bg-[#FFE838] text-[var(--color-text-main)] p-5 space-y-4">
+              <div className="brutal-card !bg-[#FFE838] text-[var(--color-text-main)] p-5 space-y-4">
                 <div className="font-space text-lg flex items-center gap-2">
                   <AlertTriangle className="w-6 h-6" /> Coba kita lihat dari
                   sisi lain
@@ -226,6 +233,11 @@ export function FillBlankCardComponent({
 
   const handleCheck = () => {
     if (isSuccess) return;
+    // Kotak kosong belum dihitung sebagai jawaban salah.
+    if (inputs.some((x) => !(x ?? '').trim())) {
+      setErrorMsg(inputs.length > 1 ? 'Isi dulu semua kotak yang kosong, lalu tekan Cek Jawaban.' : 'Isi dulu kotak yang kosong, lalu tekan Cek Jawaban.');
+      return;
+    }
     const newAttempts = attempts + 1;
     setAttempts(newAttempts);
     const hasil = card.answers.map((a, i) => !jawabanDiterima(a).includes(rapikanKetikan(inputs[i] ?? '').trim()));
@@ -234,8 +246,6 @@ export function FillBlankCardComponent({
       setIsSuccess(true);
       setErrorMsg('');
       onSuccess(newAttempts);
-    } else if (inputs.some((x) => !x.trim())) {
-      setErrorMsg('Masih ada kotak yang kosong.');
     } else {
       setErrorMsg('Masih ada yang salah. Baca lagi petunjuk di atas kodenya, lalu coba lagi!');
     }
@@ -358,6 +368,9 @@ export function PredictOutputCardComponent({
   return (
     <div className="space-y-4">
       <h3 className="font-bold text-lg [overflow-wrap:anywhere]">{card.question ?? 'Apa output dari program ini?'}</h3>
+      {language === 'excel' && uraiLembarSoal(card.code) ? (
+        <LembarSoal kode={card.code} />
+      ) : (
       <div className="border rounded-lg overflow-hidden border-gray-300">
         <CodeMirror
           value={card.code}
@@ -367,18 +380,19 @@ export function PredictOutputCardComponent({
           basicSetup={{ lineNumbers: true }}
         />
       </div>
+      )}
 
       <div className="space-y-2 mt-4">
         {kartu.options.map((opt, i) => {
           const isSelected = selected === i;
           const isCorrectOption = i === kartu.answer;
-          let btnClass = 'border-gray-200 hover:border-blue-300';
+          let btnClass = 'bg-white border-gray-200 hover:border-blue-300';
 
+          // `!` perlu karena .brutal-btn (border) menimpa warna border dan latar biasa.
           if (showExplanation) {
-            if (isCorrectOption) btnClass = 'border-green-500 bg-green-50';
-            else if (isSelected)
-              btnClass = 'border-red-500 bg-red-50 opacity-50';
-            else btnClass = 'border-gray-200 opacity-50';
+            if (isCorrectOption) btnClass = '!bg-[var(--color-success-light)] !border-[var(--color-success)]';
+            else if (isSelected) btnClass = '!bg-[var(--color-danger-light)] !border-[var(--color-danger)]';
+            else btnClass = 'bg-white border-gray-200 opacity-50';
           }
 
           return (
@@ -386,7 +400,7 @@ export function PredictOutputCardComponent({
               key={i}
               disabled={showExplanation && isSuccess}
               onClick={() => handleSelect(i)}
-              className={`w-full text-left p-4 rounded-xl transition-colors font-mono text-sm brutal-btn bg-white whitespace-pre-wrap [overflow-wrap:anywhere] ${btnClass}`}
+              className={`w-full text-left p-4 rounded-xl transition-colors font-mono text-sm brutal-btn whitespace-pre-wrap [overflow-wrap:anywhere] disabled:!opacity-100 ${btnClass}`}
             >
               {opt}
             </button>
@@ -396,7 +410,7 @@ export function PredictOutputCardComponent({
 
       {showExplanation && (
         <div
-          className={`p-4 rounded-xl mt-4 brutal-border ${isSuccess ? 'bg-[var(--color-success)] text-[var(--color-text-main)]' : 'bg-[var(--color-danger)] text-white'}`}
+          className={`p-4 rounded-xl mt-4 brutal-border text-white ${isSuccess ? '!bg-[var(--color-success)]' : '!bg-[var(--color-danger)]'}`}
         >
           <div className="font-bold flex items-center gap-2 mb-1">
             {isSuccess ? (

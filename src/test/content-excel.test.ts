@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Lembar, cekLangkah, isGalat, periksaRumus, rentangAlamat, tampilkan } from '../lib/excel';
+import { Lembar, cekLangkah, isGalat, perluDuaVersi, periksaRumus, rentangAlamat, tampilkan } from '../lib/excel';
 import type { Lesson, Module, PraktikExcelCard, QuizQuestion } from '../types/schema';
 
 // Kelas Excel: struktur materi, dan setiap jawaban (praktik, tebak hasil, quiz) dihitung ulang dengan mesin rumus.
@@ -89,7 +89,7 @@ describe('Kelas Excel: susunan kartu', () => {
         const sisa = jenis.slice(teori.length);
         const harap = TANPA_PRAKTIK.has(l.id)
           ? ['understanding_check', 'predict_output', 'fill_blank', 'summary']
-          : ['praktik_excel', 'understanding_check', 'predict_output', 'fill_blank', 'summary'];
+          : ['understanding_check', 'predict_output', 'fill_blank', 'praktik_excel', 'summary'];
         expect(sisa).toEqual(harap);
       });
     }
@@ -172,3 +172,58 @@ describe('Kelas Excel: soal dengan isi sel dicek dengan mesin', () => {
     expect(dicek).toBeGreaterThan(150);
   });
 });
+
+describe('Kelas Excel: audit 13 Des (arahan, catatan, soal)', () => {
+  const kode = (t: string) => [...t.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
+  for (const { materi } of semua) {
+    for (const l of materi) {
+      it(`${l.id}: arahan tugas tidak menulis rumus jawabannya utuh`, () => {
+        for (const c of l.cards) {
+          if (c.type !== 'praktik_excel') continue;
+          for (const x of c.langkah) {
+            if (x.otomatis || !x.jawaban.startsWith('=')) continue;
+            expect(x.arahan.replace(/\s/g, ''), `${x.sel}`).not.toContain(x.jawaban.replace(/\s/g, ''));
+          }
+        }
+      });
+
+      it(`${l.id}: satu catatan pemisah ; dan , kalau teorinya punya rumus dua versi`, () => {
+        const teori = l.cards.filter((c) => c.type === 'theory').map((c) => (c as { content: string }).content);
+        const punyaRumus = teori.some((t) => kode(t).some(perluDuaVersi));
+        const catatan = teori.join('\n').split('**Excel Indonesia dan Excel Inggris.**').length - 1;
+        if (l.id === 'excel-dasar-05') expect(catatan).toBe(0); // materi ini sudah punya tabel pengaturan wilayah
+        else expect(catatan).toBe(punyaRumus ? 1 : 0);
+      });
+
+      it(`${l.id}: catatan fill handle sekali di praktik yang menyalin rumus`, () => {
+        for (const c of l.cards) {
+          if (c.type !== 'praktik_excel') continue;
+          const menyalin = c.langkah.some((x) => x.sampai && x.sampai.toUpperCase() !== x.sel.toUpperCase());
+          const teks = JSON.stringify(c).toLowerCase();
+          if (menyalin) expect(teks).toContain('fill handle');
+        }
+      });
+
+      it(`${l.id}: soal tidak menyalin rumus dan angka contoh teori`, () => {
+        const teori = l.cards.filter((c) => c.type === 'theory').map((c) => (c as { content: string }).content).join('\n');
+        const rumusTeori = new Set(kode(teori).filter((k) => k.startsWith('=')).map((k) => k.replace(/[\s$]/g, '')));
+        for (const c of l.cards) {
+          const qs = c.type === 'understanding_check' ? c.questions : c.type === 'predict_output' ? [c] : [];
+          for (const q of qs) {
+            if (!q.code) continue;
+            const sel = Object.fromEntries([...q.code.matchAll(/^([A-Z]+\d+): (.*)$/gm)].map((m) => [m[1], m[2]]));
+            for (const isi of Object.values(sel)) {
+              if (!isi.startsWith('=')) continue;
+              let ganti = isi;
+              for (const [a, v] of Object.entries(sel)) {
+                if (!v.startsWith('=') && /^-?[\d,]+$/.test(v)) ganti = ganti.replace(new RegExp(`\\$?${a}(?!\\d)`, 'g'), v);
+              }
+              expect(rumusTeori.has(ganti.replace(/[\s$]/g, '')), `${q.code}`).toBe(false);
+            }
+          }
+        }
+      });
+    }
+  }
+});
+

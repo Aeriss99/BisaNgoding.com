@@ -45,6 +45,7 @@ import { SkenarioCardComponent, PanduanLaptopCardComponent } from '../components
 import { PraktikGitHubCardComponent } from '../components/cards/PraktikGitHubCard';
 import { PraktikJavaCardComponent } from '../components/cards/PraktikJavaCard';
 import { PraktikExcelCardComponent } from '../components/cards/PraktikExcelCard';
+import { keRumusInggris, perluDuaVersi } from '../lib/excel';
 import { PraktikPythonCardComponent } from '../components/cards/PraktikPythonCard';
 
 const Mermaid = lazy(() =>
@@ -293,7 +294,12 @@ export default function LessonPage() {
                   <th className="px-4 py-3 whitespace-nowrap">{children}</th>
                 ),
                 td: ({ children }: any) => (
-                  <td className="px-4 py-3">{children}</td>
+                  // Excel: rumus di tabel tidak dipotong (tabelnya yang digeser), dua versinya bertumpuk.
+                  <td
+                    className={`px-4 py-3 ${language === 'excel' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] [&_.rumus-dua]:flex-col [&_.rumus-dua]:items-start' : ''}`}
+                  >
+                    {children}
+                  </td>
                 ),
                 img: ({ node, ...props }: any) => (
                   // Gambar gagal dimuat biasanya berarti materi yang tampil masih versi lama (tersimpan di HP).
@@ -340,11 +346,27 @@ export default function LessonPage() {
                       </CodeBlockWithCopy>
                     );
                   }
+                  const kelasKode =
+                    'font-mono bg-[var(--color-primary-light)] text-[var(--color-text-main)] px-1.5 py-px border border-[var(--color-text-main)] rounded [overflow-wrap:anywhere]';
+                  // Excel: rumus ditulis dua versi, Excel Indonesia (;) dan Excel Inggris (,).
+                  const teksKode = String(children);
+                  if (language === 'excel' && perluDuaVersi(teksKode)) {
+                    return (
+                      <span className="rumus-dua inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-1 align-baseline">
+                        <code className={kelasKode} title="Excel bahasa Indonesia" {...props}>
+                          {teksKode}
+                        </code>
+                        <span className="inline-flex items-baseline gap-1">
+                          <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Inggris</span>
+                          <code className={`${kelasKode} !bg-white`} title="Excel bahasa Inggris">
+                            {keRumusInggris(teksKode)}
+                          </code>
+                        </span>
+                      </span>
+                    );
+                  }
                   return (
-                    <code
-                      className="font-mono bg-[var(--color-primary-light)] text-[var(--color-text-main)] px-1.5 py-px border border-[var(--color-text-main)] rounded [overflow-wrap:anywhere]"
-                      {...props}
-                    >
+                    <code className={kelasKode} {...props}>
                       {children}
                     </code>
                   );
