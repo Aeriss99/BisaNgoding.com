@@ -223,6 +223,19 @@ describe('Kelas Excel: audit 13 Des (arahan, catatan, soal)', () => {
           }
         }
       });
+
+      it(`${l.id}: angka khas di soal tidak semuanya diambil dari contoh teori`, () => {
+        const teori = l.cards.filter((c) => c.type === 'theory').map((c) => (c as { content: string }).content).join('\n');
+        const khas = (t: string) => new Set([...t.matchAll(/(?<![\w,])\d+,\d+|\b\d{4,}\b/g)].map((m) => m[0]).filter((x) => !/^20\d\d$/.test(x)));
+        const angkaTeori = khas(teori);
+        for (const c of l.cards) {
+          const qs = c.type === 'understanding_check' ? c.questions : c.type === 'predict_output' ? [c] : [];
+          for (const q of qs) {
+            const angka = [...khas(q.code ?? '')];
+            if (angka.length) expect(angka.every((x) => angkaTeori.has(x)), `${q.code}`).toBe(false);
+          }
+        }
+      });
     }
   }
 });

@@ -170,9 +170,12 @@ export function UnderstandingCheckCardComponent({
             ) : (
               <div className="brutal-card !bg-[#FFE838] text-[var(--color-text-main)] p-5 space-y-4">
                 <div className="font-space text-lg flex items-center gap-2">
-                  <AlertTriangle className="w-6 h-6" /> Coba kita lihat dari
-                  sisi lain
+                  <AlertTriangle className="w-6 h-6" /> Kurang tepat.
                 </div>
+                <p className="font-medium" data-testid="penjelasan-salah">
+                  Jawaban yang benar: <strong>{q.options[q.answer]}</strong>. {q.explanation}
+                </p>
+                <div className="font-bold">Coba kita lihat dari sisi lain</div>
                 <div className="prose prose-sm prose-black max-w-none font-medium">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {q.remedial}
