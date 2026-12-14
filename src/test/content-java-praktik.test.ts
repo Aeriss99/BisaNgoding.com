@@ -19,10 +19,12 @@ describe('Praktik bersama Lingga di Java Dasar', () => {
       const idx = lesson.cards.findIndex((c) => c.type === 'praktik_java');
       const card = lesson.cards[idx] as PraktikJavaCard;
 
-      it('punya satu kartu praktik setelah teori terakhir dan sebelum cek pemahaman', () => {
+      it('satu kartu praktik sesudah soal (cek pemahaman, pilihan ganda), sebelum tantangan kode (14 Des)', () => {
         expect(lesson.cards.filter((c) => c.type === 'praktik_java').length).toBe(1);
-        expect(lesson.cards[idx - 1].type).toBe('theory');
-        expect(lesson.cards[idx + 1].type).toBe('understanding_check');
+        expect(lesson.cards[idx - 1].type).toBe('multiple_choice');
+        expect(lesson.cards[idx - 2].type).toBe('understanding_check');
+        expect(lesson.cards[idx - 3].type).toBe('theory');
+        expect(lesson.cards[idx + 1].type).toBe('code_challenge');
         expect(lesson.cards.slice(idx + 1).some((c) => c.type === 'theory')).toBe(false);
       });
 
@@ -83,12 +85,12 @@ describe('Praktik bersama Lingga di Java OOP', () => {
       const idx = lesson.cards.findIndex((c) => c.type === 'praktik_java');
       const card = lesson.cards[idx] as PraktikJavaCard;
 
-      it('punya satu kartu praktik setelah contoh kode dan sebelum cek pemahaman', () => {
+      it('satu kartu praktik sesudah soal (cek pemahaman, pilihan ganda), lalu tantangan kode (14 Des)', () => {
         expect(lesson.cards.filter((c) => c.type === 'praktik_java').length).toBe(1);
         expect(idx).toBeGreaterThan(lesson.cards.findIndex((c) => c.type === 'runnable'));
-        // pola "OOP diperjelas" (8 Des): praktik, tantangan kode, lalu cek pemahaman sebelum lanjut
+        expect(lesson.cards[idx - 2].type).toBe('understanding_check');
+        expect(lesson.cards[idx - 1].type).toBe('multiple_choice');
         expect(lesson.cards[idx + 1].type).toBe('code_challenge');
-        expect(lesson.cards[idx + 2].type).toBe('understanding_check');
       });
 
       it('judul berurutan sebagai proyek bersambung', () => {

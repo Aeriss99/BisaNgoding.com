@@ -15,6 +15,7 @@ import { acakKartu } from '../lib/quizLogic';
 import MenuRamping from '../components/layout/MenuRamping';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { rehypeLabelTabel } from '../lib/labelTabel';
 import { useProgress } from '../context/ProgressContext';
 import { initCheerpJ } from '../lib/javaRunner';
 import {
@@ -266,37 +267,41 @@ export default function LessonPage() {
             )}
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
+              rehypePlugins={language === 'java' ? [rehypeLabelTabel] : []}
               components={{
                 pre: ({ children }: any) => <>{children}</>,
+                // Kelas Java di HP: setiap baris tabel ditumpuk (judul kolom di atas isinya), supaya kode tidak
+                // terpotong dan kolom penjelasan tidak tersembunyi di kanan layar.
                 table: ({ children }: any) => (
                   <div className="overflow-x-auto my-4 rounded-xl brutal-border brutal-card">
-                    <table className="min-w-full text-sm text-left">
+                    <table data-testid="tabel-materi" className={`min-w-full text-sm text-left ${language === 'java' ? 'max-sm:block' : ''}`}>
                       {children}
                     </table>
                   </div>
                 ),
                 thead: ({ children }: any) => (
-                  <thead className="bg-[var(--color-accent)] text-[var(--color-text-main)] font-extrabold border-b-[2px] border-[var(--color-text-main)]">
+                  <thead className={`bg-[var(--color-accent)] text-[var(--color-text-main)] font-extrabold border-b-[2px] border-[var(--color-text-main)] ${language === 'java' ? 'max-sm:hidden' : ''}`}>
                     {children}
                   </thead>
                 ),
                 tbody: ({ children }: any) => (
-                  <tbody className="divide-y-[2px] divide-[var(--color-text-main)] bg-white">
+                  <tbody className={`divide-y-[2px] divide-[var(--color-text-main)] bg-white ${language === 'java' ? 'max-sm:block' : ''}`}>
                     {children}
                   </tbody>
                 ),
                 tr: ({ children }: any) => (
-                  <tr className="hover:bg-gray-50 transition-colors">
+                  <tr className={`hover:bg-gray-50 transition-colors ${language === 'java' ? 'max-sm:block max-sm:py-2' : ''}`}>
                     {children}
                   </tr>
                 ),
                 th: ({ children }: any) => (
                   <th className="px-4 py-3 whitespace-nowrap">{children}</th>
                 ),
-                td: ({ children }: any) => (
-                  // Excel: rumus di tabel tidak dipotong (tabelnya yang digeser), dua versinya bertumpuk.
+                td: ({ children, ...p }: any) => (
+                  // Excel dan Java: kode di tabel tidak dipotong. Excel: tabelnya yang digeser, dua versi rumus bertumpuk.
                   <td
-                    className={`px-4 py-3 ${language === 'excel' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] [&_.rumus-dua]:flex-col [&_.rumus-dua]:items-start' : ''}`}
+                    data-label={p['data-label']}
+                    className={`px-4 py-3 ${language === 'excel' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] [&_.rumus-dua]:flex-col [&_.rumus-dua]:items-start' : language === 'java' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] max-sm:block max-sm:py-1 max-sm:overflow-x-auto max-sm:before:block max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:font-extrabold max-sm:before:text-[var(--color-text-secondary)] max-sm:before:mb-0.5' : ''}`}
                   >
                     {children}
                   </td>

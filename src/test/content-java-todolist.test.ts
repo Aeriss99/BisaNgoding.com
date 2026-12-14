@@ -7,7 +7,7 @@ import { cekWajib, keluaranSama, kodeAwalLangkah } from '../lib/praktikJava';
 /**
  * Proyek Aplikasi Todolist (setelah Java Dasar), pola "praktik dulu" (permintaan Lingga 4 Des):
  * teori pendek (contoh + perumpamaan), tabel jejak, contoh kode untuk ditebak lalu diubah angkanya,
- * satu kartu "Awas", praktik dengan arahan yang menyebut kode persisnya, baru cek pemahaman.
+ * satu kartu "Awas", cek pemahaman, lalu praktik dengan arahan berupa petunjuk (kode lengkap ada di petunjuk setelah salah).
  */
 const dir = path.resolve(__dirname, '../../content/java/module-01c-todolist');
 const files = fs.readdirSync(dir).filter((f) => /^lesson-\d+\.json$/.test(f)).sort();
@@ -21,9 +21,9 @@ describe('Proyek Aplikasi Todolist: pola praktik dulu', () => {
     const lesson: Lesson = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8'));
 
     describe(`${lesson.id} ${lesson.title}`, () => {
-      it('urutan kartu: coba dulu, jejak, contoh kode, awas, praktik, cek, tantangan kode, ringkasan', () => {
+      it('urutan kartu (14 Des): coba dulu, jejak, contoh kode, awas, cek, praktik, tantangan kode, ringkasan', () => {
         expect(lesson.cards.map((c) => c.type)).toEqual([
-          'theory', 'theory', 'runnable', 'theory', 'praktik_java', 'understanding_check', 'code_challenge', 'summary',
+          'theory', 'theory', 'runnable', 'theory', 'understanding_check', 'praktik_java', 'code_challenge', 'summary',
         ]);
       });
 
@@ -47,7 +47,7 @@ describe('Proyek Aplikasi Todolist: pola praktik dulu', () => {
         for (const t of run.tryThis ?? []) expect(t.hint).toBeTruthy();
       });
 
-      it('praktik: contoh Lingga, 3 tugas dengan kode persis di arahan, 1 tantangan', () => {
+      it('praktik: contoh Lingga, 3 tugas dengan petunjuk dan letaknya, 1 tantangan', () => {
         const card = lesson.cards.find((c): c is PraktikJavaCard => c.type === 'praktik_java')!;
         expect(card.judul).toMatch(new RegExp(`^Aplikasi Todolist ${lesson.order}: `));
         expect(card.langkah.length).toBe(5);
@@ -62,9 +62,9 @@ describe('Proyek Aplikasi Todolist: pola praktik dulu', () => {
           if (l.otomatis) return;
           expect(l.petunjuk.length).toBeGreaterThan(0);
           expect((l.wajib ?? []).length).toBeGreaterThan(0);
-          // arahan tugas biasa menyebut kode yang harus ditulis dan letaknya
+          // arahan tugas biasa menyebut letaknya; kode lengkapnya ada di petunjuk (14 Des)
           if (!l.tantangan) {
-            expect(l.arahan).toMatch(/`[^`]*[;{(][^`]*`/);
+            expect(l.petunjuk).toMatch(/```java\n/);
             expect(l.arahan).toMatch(/di bawah|di akhir|di baris|setelah|ganti|sebelum/i);
           }
           const awal = kodeAwalLangkah(card, i);
