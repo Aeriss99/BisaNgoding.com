@@ -13,6 +13,7 @@ import {
   PASSING_SCORE,
 } from '../lib/quizLogic';
 import CodeMirror from '@uiw/react-codemirror';
+import { LembarSoal, uraiLembarSoal } from '../components/cards/LembarSoal';
 import { EditorView } from '@codemirror/view';
 import { ekstensiBahasa } from '../lib/editorBahasa';
 import {
@@ -271,7 +272,8 @@ export default function QuizPage() {
                   </div>
                   <div className="font-bold text-lg [overflow-wrap:anywhere]">{q.question}</div>
                 </div>
-                {q.code && (
+                {q.code && language === 'excel' && uraiLembarSoal(q.code) && <LembarSoal kode={q.code} />}
+                {q.code && !(language === 'excel' && uraiLembarSoal(q.code)) && (
                   <div className="border rounded-lg overflow-hidden border-gray-300">
                     <CodeMirror
                       value={q.code}
@@ -371,7 +373,9 @@ export default function QuizPage() {
           <p className="text-sm font-bold text-gray-500">Soal {currentIndex + 1} dari {questions.length}</p>
           <h3 className="font-bold text-xl [overflow-wrap:anywhere]">{q.question}</h3>
 
-          {q.code && (
+          {/* Soal Excel tampil sebagai potongan lembar kerja, bukan editor kode bernomor baris. */}
+          {q.code && language === 'excel' && uraiLembarSoal(q.code) && <LembarSoal kode={q.code} />}
+          {q.code && !(language === 'excel' && uraiLembarSoal(q.code)) && (
             <div className="border rounded-lg overflow-hidden border-gray-300">
               <CodeMirror
                 value={q.code}

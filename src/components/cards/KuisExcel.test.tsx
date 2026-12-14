@@ -61,4 +61,14 @@ describe('Soal Excel tampil sebagai lembar kerja', () => {
     expect(screen.getByRole('button', { name: /^13000/ }).className).toContain('!bg-[var(--color-success-light)]');
     expect(screen.getByTestId('tanda-benar')).toBeInTheDocument();
   });
+
+  it('jawaban salah: kotak berisi status, jawaban benar, dan penjelasan soal', () => {
+    const cek: UnderstandingCheckCard = { type: 'understanding_check', minCorrect: 2, questions: [{ ...tebak, remedial: 'Penjelasan konsep.' }] };
+    render(<UnderstandingCheckCardComponent card={cek} onSuccess={vi.fn()} onNavigateToTheory={vi.fn()} language="excel" />);
+    fireEvent.click(screen.getByRole('button', { name: /^12000/ }));
+    expect(screen.getByText('Kurang tepat.')).toBeInTheDocument();
+    expect(screen.getByTestId('penjelasan-salah')).toHaveTextContent('Jawaban yang benar: 13000. ROUNDUP(12001;-3) membulatkan');
+    expect(screen.getByText('Penjelasan konsep.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^12000/ }).className).toContain('!bg-[var(--color-danger-light)]');
+  });
 });
