@@ -44,15 +44,15 @@ describe('Java OOP: urutan materi (10 Des)', () => {
 describe('Java OOP: Record Class praktik di laptop', () => {
   const lesson = baca(RECORD);
 
-  it('urutan kartu: 4 teori, contoh kode, jejak, panduan laptop, cek, pilihan ganda, ringkasan', () => {
+  it('urutan kartu: 4 teori, contoh kode, jejak, cek, pilihan ganda, panduan laptop, ringkasan', () => {
     expect(lesson.cards.map((c) => c.type)).toEqual([
       'theory', 'theory', 'theory', 'theory', 'runnable', 'theory',
-      'panduan_laptop', 'understanding_check', 'multiple_choice', 'summary',
+      'understanding_check', 'multiple_choice', 'panduan_laptop', 'summary',
     ]);
   });
 
   it('panduan laptop: judul Toko OOP sesuai urutan, syarat JDK 16+, kode record', () => {
-    const p = lesson.cards[6] as PanduanLaptopCard;
+    const p = lesson.cards[8] as PanduanLaptopCard;
     expect(p.judul).toBe(`Toko OOP ${lesson.order}: Record di Laptop`);
     expect(p.syarat[0]).toMatch(/JDK 17/);
     expect(p.langkah[0].kode).toMatch(/record Produk\(String nama, int harga\)/);
@@ -62,7 +62,7 @@ describe('Java OOP: Record Class praktik di laptop', () => {
   it('contoh kode yang bisa dijalankan memakai Java 8 (bukan record)', () => {
     const run = lesson.cards[4] as { code: string };
     expect(run.code).not.toMatch(/^record /m);
-    expect((lesson.cards[7] as UnderstandingCheckCard).questions.length).toBe(4);
+    expect((lesson.cards[6] as UnderstandingCheckCard).questions.length).toBe(4);
   });
 });
 
@@ -71,10 +71,10 @@ describe('Java OOP diperjelas', () => {
     const lesson = baca(n);
 
     describe(`${lesson.id} ${lesson.title}`, () => {
-      it('urutan kartu: 4 teori, contoh kode, jejak, praktik, tantangan, cek, pilihan ganda, ringkasan', () => {
+      it('urutan kartu (14 Des, seperti Excel): 4 teori, contoh kode, jejak, cek, pilihan ganda, praktik, tantangan, ringkasan', () => {
         expect(lesson.cards.map((c) => c.type)).toEqual([
           'theory', 'theory', 'theory', 'theory', 'runnable', 'theory',
-          'praktik_java', 'code_challenge', 'understanding_check', 'multiple_choice', 'summary',
+          'understanding_check', 'multiple_choice', 'praktik_java', 'code_challenge', 'summary',
         ]);
       });
 
@@ -94,15 +94,17 @@ describe('Java OOP diperjelas', () => {
         expect(jejak).toMatch(/Hasilnya:\n\n```text\n/);
       });
 
-      it('praktik: contoh Lingga dengan gambar memori, setiap tugas punya tujuan, langkah bernomor, letak, dan kode lengkap', () => {
-        const card = lesson.cards[6] as PraktikJavaCard;
+      it('praktik: contoh Lingga dengan gambar memori, setiap tugas punya tujuan, langkah bernomor, letak, dan petunjuk (14 Des)', () => {
+        const card = lesson.cards[8] as PraktikJavaCard;
         expect(card.langkah.length).toBeGreaterThanOrEqual(4);
         expect(card.langkah[0].benar).toMatch(/```text\n/);
         for (const l of card.langkah.slice(1)) {
-          // arahan tanpa ambigu (permintaan Lingga 8 Des): tujuan, langkah bernomor per tempat, kode lengkap
+          // arahan tanpa ambigu (permintaan Lingga 8 Des): tujuan, langkah bernomor per tempat.
+          // 14 Des: tugas biasa hanya berisi petunjuk, kode lengkap pindah ke petunjuk setelah salah.
           expect(l.arahan.startsWith('**Tujuan:** ')).toBe(true);
           expect(l.arahan).toContain('**Langkah 1.** ');
-          expect(l.arahan).toMatch(/```java\n/);
+          if (l.tantangan) expect(l.arahan).toMatch(/```java\n/);
+          else expect(l.petunjuk).toMatch(/```java\n/);
           expect(l.arahan).toMatch(/di bawah|di atas|di baris|ganti baris|ganti bagian|paling bawah file|paling atas/i);
           expect(l.arahan).not.toMatch(/Contoh pola|\.\.\.;|\n\s*\.\.\.\n/);
           if (l.tantangan) expect(l.arahan).toContain('___');
@@ -110,8 +112,8 @@ describe('Java OOP diperjelas', () => {
         }
       });
 
-      it('cek pemahaman di akhir: tetap 4 soal (permintaan Lingga 9 Des), boleh salah satu', () => {
-        const cek = lesson.cards[8] as UnderstandingCheckCard;
+      it('cek pemahaman sebelum praktik: tetap 4 soal (permintaan Lingga 9 Des), boleh salah satu', () => {
+        const cek = lesson.cards[6] as UnderstandingCheckCard;
         expect(cek.questions.length).toBe(4);
         expect(cek.minCorrect).toBe(cek.questions.length - 1);
         for (const q of cek.questions) {
@@ -121,7 +123,7 @@ describe('Java OOP diperjelas', () => {
       });
 
       it('tantangan kode setelah praktik: tujuan, langkah dengan ___, hasil, dan kenapa begitu (9 Des)', () => {
-        const cc = lesson.cards[7] as CodeChallengeCard;
+        const cc = lesson.cards[9] as CodeChallengeCard;
         expect(cc.prompt.startsWith('**Tujuan:** ')).toBe(true);
         expect(cc.prompt).toContain('**Langkah 1.** ');
         expect(cc.prompt).toContain('___');

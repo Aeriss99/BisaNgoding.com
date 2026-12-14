@@ -158,6 +158,7 @@ function Praktik({ card, onSuccess }: { card: PraktikJavaCard; onSuccess: (attem
   const js = card.bahasa === 'javascript';
   const ph = card.bahasa === 'php';
   const py = card.bahasa === 'python';
+  const bahasaJava = !card.bahasa;
   const namaFile = ts ? 'main.ts' : nd ? 'main.js' : js ? 'script.js' : ph ? 'main.php' : py ? 'main.py' : 'Main.java';
   const [langkahKe, setLangkahKe] = useState(0);
   const [entri, setEntri] = useState<Entri[]>(() => {
@@ -248,7 +249,24 @@ function Praktik({ card, onSuccess }: { card: PraktikJavaCard; onSuccess: (attem
     setSalahDiLangkah(jumlahSalah);
     setSalahTotal((n) => n + 1);
     const ajak = jumlahSalah >= 2 ? '\n\nKalau buntu, tekan **Lihat jawabannya**.' : '';
-    setEntri((e) => [...e, ...tambahan, { jenis: 'lingga', teks: teksLingga + ajak }]);
+    const bubble: Entri = { jenis: 'lingga', teks: teksLingga + ajak };
+    setEntri((e) => {
+      // Kelas Java: kesalahan yang sama dengan sebelumnya tidak menambah gelembung baru, cukup perbarui yang terakhir.
+      if (bahasaJava && e.length >= 1 + tambahan.length) {
+        const ekor = e.slice(e.length - 1 - tambahan.length);
+        const teksAkhir = ekor[ekor.length - 1].jenis === 'lingga' ? (ekor[ekor.length - 1] as { teks: string }).teks : '';
+        const sama =
+          ekor[ekor.length - 1].jenis === 'lingga' &&
+          teksAkhir.replace(/\n\nKalau buntu[\s\S]*$/, '').replace(/^Kesalahan yang sama \(\d+x\)\.\s*/, '') === teksLingga &&
+          tambahan.every((t, i) => JSON.stringify(t) === JSON.stringify(ekor[i]));
+        if (sama) {
+          // hitung berapa kali kesalahan yang sama ini muncul berturut-turut, bukan semua salah di langkah ini
+          const ke = Number(teksAkhir.match(/^Kesalahan yang sama \((\d+)x\)/)?.[1] ?? 1) + 1;
+          return [...e.slice(0, e.length - 1), { jenis: 'lingga', teks: `Kesalahan yang sama (${ke}x). ${teksLingga}${ajak}` }];
+        }
+      }
+      return [...e, ...tambahan, bubble];
+    });
   };
 
   const jalankan = async () => {

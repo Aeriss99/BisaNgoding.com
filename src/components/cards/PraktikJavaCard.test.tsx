@@ -66,6 +66,25 @@ describe('Kartu praktik Java bersama Lingga', () => {
     tanpaAnimasi();
   });
 
+  it('kesalahan yang sama tidak menambah gelembung baru (kelas Java)', async () => {
+    render(<PraktikJavaCardComponent card={kartu} onSuccess={() => {}} />);
+    const err = { exitCode: 1, stderr: 'Main.java:4: error: package system does not exist' };
+    await jalankan(KODE1, err);
+    await jalankan(KODE1, err);
+    await jalankan(KODE1, err);
+    expect(screen.getAllByText(/System dengan S besar/)).toHaveLength(1);
+    expect(screen.getByText(/Kesalahan yang sama \(3x\)/)).toBeInTheDocument();
+  });
+
+  it('hitungan "Kesalahan yang sama" hanya menghitung kesalahan yang sama berturut-turut', async () => {
+    render(<PraktikJavaCardComponent card={kartu} onSuccess={() => {}} />);
+    await jalankan(KODE1, { stdout: 'salah\n' });
+    const err = { exitCode: 1, stderr: 'Main.java:4: error: package system does not exist' };
+    await jalankan(KODE1, err);
+    await jalankan(KODE1, err);
+    expect(screen.getByText(/Kesalahan yang sama \(2x\)/)).toBeInTheDocument();
+  });
+
   it('contoh Lingga langsung tampil dengan kode dan hasilnya, lalu editor berisi kode contoh', () => {
     render(<PraktikJavaCardComponent card={kartu} onSuccess={() => {}} />);
     expect(screen.getByText('Contoh dari Lingga')).toBeInTheDocument();
