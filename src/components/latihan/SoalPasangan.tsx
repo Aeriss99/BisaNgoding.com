@@ -78,6 +78,8 @@ export function SoalPasangan({ pairs, onCorrect, onWrong }: MatchPairsProps) {
 
   const handleRightClick = (item: Item) => {
     if (matched.has(item.pairId) || errorPair) return;
+    // Kolom kanan berbahasa Indonesia: ketuk = dengar dengan suara Indonesia laki-laki (kalau rekamannya ada).
+    if (adaRekaman(item.text, 'id')) void ucapkan(item.text, false, 'id');
     if (selectedRight === item.pairId) {
       setSelectedRight(null);
     } else if (selectedLeft !== null) {

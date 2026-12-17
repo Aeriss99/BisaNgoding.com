@@ -1,3 +1,13 @@
+/** Urutan 0..n-1 yang diacak (Fisher-Yates). Dipakai untuk mengacak pilihan ganda kelas English. */
+export function acakUrutan(n: number, acak: () => number = Math.random): number[] {
+  const hasil = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(acak() * (i + 1));
+    [hasil[i], hasil[j]] = [hasil[j], hasil[i]];
+  }
+  return hasil;
+}
+
 export function cekUbin(pilihan: string[], answers: string[][]): boolean {
   const normPilihan = pilihan.map(s => s.trim().toLowerCase());
   return answers.some(ans => {

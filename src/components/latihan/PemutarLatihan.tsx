@@ -1,16 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { X, Check, XCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import type { Lesson } from '../../types/schema';
 import { useProgress } from '../../context/ProgressContext';
-import { mulaiLatihan, setelahJawab, progres, sudahSelesai, cekUbin, cekKetik, type StatusLatihan } from '../../lib/latihan';
+import { mulaiLatihan, setelahJawab, progres, sudahSelesai, cekUbin, cekKetik, acakUrutan, type StatusLatihan } from '../../lib/latihan';
 
 import { SoalSusunUbin } from './SoalSusunUbin';
 import { SoalPasangan } from './SoalPasangan';
 import { SoalKetik } from './SoalKetik';
 import { SoalPilihan } from './SoalPilihan';
-import { ucapkan, hentikanSuara, siapkanSuara, teksSuaraLatihan } from '../../lib/suara';
+import { ucapkan, hentikanSuara, siapkanSuara, teksSuaraLatihan, teksSuaraIndonesia } from '../../lib/suara';
 
 interface PemutarLatihanProps {
   lesson: Lesson;
@@ -42,6 +42,7 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
   // Restart if lesson changes
   useEffect(() => {
     void siapkanSuara(teksSuaraLatihan(lesson));
+    void siapkanSuara(teksSuaraIndonesia(lesson), 'id');
     setFase('intro');
     setStatus(mulaiLatihan(lesson.cards.length));
     setShowTips(false);
@@ -54,6 +55,12 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
 
   const cardIndex = status.antrean[status.posisi];
   const card = lesson.cards[cardIndex];
+
+  // Pilihan ganda diacak setiap kali soal tampil, karena di data jawaban benar selalu pilihan pertama.
+  // urutanPilihan[i] = nomor pilihan asli yang tampil di posisi i.
+  const jumlahPilihan = card?.type === 'multiple_choice' ? card.options.length : 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const urutanPilihan = useMemo(() => acakUrutan(jumlahPilihan), [lesson.id, status.posisi, cardIndex, jumlahPilihan]);
 
   const handleMulai = () => {
     setFase('main');
@@ -344,7 +351,7 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
           }} />
         )}
         {card.type === 'multiple_choice' && (
-          <SoalPilihan key={status.posisi} question={card.question} options={card.options} onSelect={(idx) => { if(!sedangDiperiksa) setJawaban(idx) }} />
+          <SoalPilihan key={status.posisi} question={card.question} options={urutanPilihan.map((i) => card.options[i])} onSelect={(idx) => { if(!sedangDiperiksa) setJawaban(idx === null ? null : urutanPilihan[idx]) }} />
         )}
         <div ref={bottomRef} className="h-4" />
       </div>

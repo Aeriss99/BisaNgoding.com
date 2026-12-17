@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Volume2 } from 'lucide-react';
 import { KalimatBerarti } from './KalimatBerarti';
-import { ucapkan, hentikanSuara, type HasilSuara } from '../../lib/suara';
+import { ucapkan, hentikanSuara, type HasilSuara, type Bahasa } from '../../lib/suara';
 
 interface SoalSusunUbinProps {
   type: 'translate_tiles' | 'listen_tiles';
-  /** Hanya untuk translate_tiles. en-id = kalimat soal berbahasa Inggris (bisa didengar). */
+  /** Hanya untuk translate_tiles. en-id = kalimat soal berbahasa Inggris, id-en = berbahasa Indonesia (keduanya bisa didengar). */
   direction?: 'en-id' | 'id-en';
   prompt?: string;
   text?: string;
@@ -33,12 +33,14 @@ export function SoalSusunUbin({ type, direction, prompt, text, tiles, newWords, 
   const [suara, setSuara] = useState<HasilSuara | null>(null);
   const [tampilkanTeks, setTampilkanTeks] = useState(false);
 
-  // Teks bahasa Inggris yang dibacakan untuk soal ini (null = soal ini tidak punya suara).
-  const teksDidengar = type === 'listen_tiles' ? text ?? null : direction === 'en-id' ? prompt ?? null : null;
+  // Teks yang dibacakan untuk soal ini (null = soal ini tidak punya suara).
+  // Soal id-en: kalimat Indonesianya dibacakan dengan suara Indonesia laki-laki.
+  const teksDidengar = type === 'listen_tiles' ? text ?? null : prompt ?? null;
+  const bahasaDidengar: Bahasa = type === 'translate_tiles' && direction === 'id-en' ? 'id' : 'en';
 
   const putar = (lambat = false) => {
     if (!teksDidengar) return;
-    ucapkan(teksDidengar, lambat).then(setSuara);
+    ucapkan(teksDidengar, lambat, bahasaDidengar).then(setSuara);
   };
 
   useEffect(() => {
@@ -123,7 +125,7 @@ export function SoalSusunUbin({ type, direction, prompt, text, tiles, newWords, 
             <button
               type="button"
               onClick={() => putar(false)}
-              aria-label="Dengarkan kalimat"
+              aria-label={bahasaDidengar === 'id' ? 'Dengarkan kalimat bahasa Indonesia' : 'Dengarkan kalimat'}
               className="mt-1 w-10 h-10 bg-[var(--color-primary)] border-[3px] border-black rounded-xl flex items-center justify-center text-black hover:bg-[var(--color-accent)] transition-colors shrink-0 shadow-[2px_2px_0_#111]"
             >
               <Volume2 className="w-5 h-5" />

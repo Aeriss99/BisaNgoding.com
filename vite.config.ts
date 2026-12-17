@@ -84,6 +84,16 @@ export default defineConfig({
               rangeRequests: true,
             },
           },
+          {
+            urlPattern: ({ url }) => url.pathname.includes('/audio/id/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'suara-id',
+              expiration: { maxEntries: 1500, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [0, 200] },
+              rangeRequests: true,
+            },
+          },
         ],
       },
       manifest: {

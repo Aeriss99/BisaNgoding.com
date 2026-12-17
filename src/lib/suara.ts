@@ -1,17 +1,24 @@
-// Suara untuk kelas bahasa Inggris.
+// Suara untuk kelas bahasa Inggris (kalimat Inggris dan, mulai 17 Des, kalimat Indonesia dengan suara laki-laki).
 //
 // Urutan yang dicoba:
-//   1. Rekaman MP3 yang sudah dibuat sebelumnya (public/audio/en/*.mp3).
+//   1. Rekaman MP3 yang sudah dibuat sebelumnya (public/audio/en/*.mp3 dan public/audio/id/*.mp3).
 //      Terdengar sama di semua perangkat, tidak bergantung pada suara bawaan browser.
 //   2. Suara bawaan browser (speechSynthesis), hanya kalau rekamannya tidak ada.
 //   3. Kalau dua-duanya tidak bisa, hasilnya 'gagal' supaya tampilan menawarkan teksnya.
 //
-// Daftar rekaman ada di src/data/rekaman-en.json: { kunci: nama_file }.
-// Kunci dibuat dengan kunciSuara(). Skrip pembuat rekaman memakai aturan yang sama persis.
+// Daftar rekaman ada di src/data/rekaman-en.json dan rekaman-id.json: { kunci: nama_file }.
+// Kunci dibuat dengan kunciSuara(). Skrip pembuat rekaman (scripts/buat-rekaman.py) memakai aturan yang sama persis.
 import type { Lesson } from '../types/schema';
-import daftarRekaman from '../data/rekaman-en.json';
+import daftarRekamanEn from '../data/rekaman-en.json';
+import daftarRekamanId from '../data/rekaman-id.json';
 
-const REKAMAN: Record<string, string> = daftarRekaman;
+/** en = kalimat bahasa Inggris, id = kalimat bahasa Indonesia (suara laki-laki). */
+export type Bahasa = 'en' | 'id';
+
+const REKAMAN: Record<Bahasa, Record<string, string>> = {
+  en: daftarRekamanEn,
+  id: daftarRekamanId as Record<string, string>,
+};
 
 /**
  * rekaman   = rekaman MP3 diputar
@@ -31,19 +38,19 @@ export function kunciSuara(teks: string): string {
     .trim();
 }
 
-export function adaRekaman(teks: string): boolean {
-  return Object.prototype.hasOwnProperty.call(REKAMAN, kunciSuara(teks));
+export function adaRekaman(teks: string, bahasa: Bahasa = 'en'): boolean {
+  return Object.prototype.hasOwnProperty.call(REKAMAN[bahasa], kunciSuara(teks));
 }
 
 /** Naikkan kalau file rekaman diganti (nama file tetap), supaya cache lama di HP tidak dipakai lagi. */
-const VERSI_REKAMAN = 2;
+const VERSI_REKAMAN: Record<Bahasa, number> = { en: 2, id: 1 };
 
 /** Alamat file rekaman, atau null kalau tidak ada. Mengikuti base Vite (GitHub Pages). */
-export function alamatRekaman(teks: string): string | null {
-  const nama = REKAMAN[kunciSuara(teks)];
+export function alamatRekaman(teks: string, bahasa: Bahasa = 'en'): string | null {
+  const nama = REKAMAN[bahasa][kunciSuara(teks)];
   if (!nama) return null;
   const base = import.meta.env.BASE_URL || '/';
-  return `${base}audio/en/${nama}.mp3?v=${VERSI_REKAMAN}`;
+  return `${base}audio/${bahasa}/${nama}.mp3?v=${VERSI_REKAMAN[bahasa]}`;
 }
 
 let audioAktif: HTMLAudioElement | null = null;
@@ -54,13 +61,13 @@ const siapDiputar = new Map<string, string>();
 const sedangDisiapkan = new Map<string, Promise<void>>();
 
 /** Mengunduh utuh rekaman untuk teks-teks ini (sekali per file), supaya saat diklik langsung berbunyi. */
-export function siapkanSuara(daftar: string[]): Promise<void> {
+export function siapkanSuara(daftar: string[], bahasa: Bahasa = 'en'): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch !== 'function' || typeof URL.createObjectURL !== 'function') {
     return Promise.resolve();
   }
   const tugas: Promise<void>[] = [];
   for (const teks of daftar) {
-    const url = alamatRekaman(teks);
+    const url = alamatRekaman(teks, bahasa);
     if (!url || siapDiputar.has(url) || sedangDisiapkan.has(url)) continue;
     const p = fetch(url)
       .then((r) => (r.ok ? r.blob() : null))
@@ -100,6 +107,23 @@ export function teksSuaraLatihan(lesson: Lesson): string[] {
   return hasil;
 }
 
+/** Teks bahasa Indonesia yang bisa dibacakan di satu pelajaran latihan (soal id-en dan kolom kanan pasangan kata). */
+export function teksSuaraIndonesia(lesson: Lesson): string[] {
+  const hasil: string[] = [];
+  for (const card of lesson.cards) {
+    switch (card.type) {
+      case 'translate_tiles':
+      case 'type_translation':
+        if (card.direction === 'id-en') hasil.push(card.prompt);
+        break;
+      case 'match_pairs':
+        card.pairs.forEach((p) => hasil.push(p.id));
+        break;
+    }
+  }
+  return hasil;
+}
+
 /** Menghentikan suara yang sedang diputar (rekaman maupun suara browser). */
 export function hentikanSuara(): void {
   giliran++;
@@ -113,21 +137,21 @@ export function hentikanSuara(): void {
 }
 
 /**
- * Mengucapkan teks bahasa Inggris. Selalu mengembalikan hasil, tidak pernah melempar error.
+ * Mengucapkan teks (bawaan: bahasa Inggris). Selalu mengembalikan hasil, tidak pernah melempar error.
  * Panggilan baru menghentikan suara sebelumnya.
  */
-export async function ucapkan(teks: string, lambat = false): Promise<HasilSuara> {
+export async function ucapkan(teks: string, lambat = false, bahasa: Bahasa = 'en'): Promise<HasilSuara> {
   if (typeof window === 'undefined' || !teks.trim()) return 'gagal';
   hentikanSuara();
   const saya = giliran;
 
-  const url = alamatRekaman(teks);
+  const url = alamatRekaman(teks, bahasa);
   if (url) {
     const hasil = await putarRekaman(url, lambat, saya);
     if (hasil !== 'gagal') return hasil;
   }
   if (saya !== giliran) return 'rekaman'; // sudah digantikan panggilan lain
-  return ucapkanBrowser(teks, lambat, saya);
+  return ucapkanBrowser(teks, lambat, saya, bahasa);
 }
 
 async function putarRekaman(url: string, lambat: boolean, saya: number): Promise<HasilSuara> {
@@ -156,8 +180,18 @@ function suaraInggris(): SpeechSynthesisVoice | undefined {
   );
 }
 
-function ucapkanBrowser(teks: string, lambat: boolean, saya: number): Promise<HasilSuara> {
+/**
+ * Suara Indonesia bawaan browser, hanya yang laki-laki (permintaan Lingga 17 Des: jangan suara perempuan).
+ * Nama suara laki-laki yang dikenal: Ardi (Edge), Andika (Windows). Kalau tidak ada, tidak bersuara.
+ */
+export function suaraIndonesiaLaki(semua: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  return semua.find((v) => /^(id|in)(-|_|$)/i.test(v.lang) && /ardi|andika|\bmale\b|laki|pria/i.test(v.name));
+}
+
+function ucapkanBrowser(teks: string, lambat: boolean, saya: number, bahasa: Bahasa = 'en'): Promise<HasilSuara> {
   if (!('speechSynthesis' in window)) return Promise.resolve('gagal');
+  const suaraId = bahasa === 'id' ? suaraIndonesiaLaki(window.speechSynthesis.getVoices()) : undefined;
+  if (bahasa === 'id' && !suaraId) return Promise.resolve('gagal');
   return new Promise((selesai) => {
     let sudah = false;
     const akhiri = (h: HasilSuara) => {
@@ -170,9 +204,9 @@ function ucapkanBrowser(teks: string, lambat: boolean, saya: number): Promise<Ha
     const batasWaktu = setTimeout(() => akhiri(saya === giliran ? 'gagal' : 'browser'), 3000);
     try {
       const u = new SpeechSynthesisUtterance(teks);
-      u.lang = 'en-US';
+      u.lang = bahasa === 'id' ? 'id-ID' : 'en-US';
       // Jangan memakai suara bahasa lain: kalimat Inggris dengan suara Indonesia justru mengajarkan pelafalan yang salah.
-      const v = suaraInggris();
+      const v = bahasa === 'id' ? suaraId : suaraInggris();
       if (v) u.voice = v;
       u.rate = lambat ? 0.6 : 0.9;
       u.onstart = () => akhiri('browser');
