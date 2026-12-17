@@ -1,3 +1,5 @@
+import type { Card, Lesson } from '../types/schema';
+
 /** Urutan 0..n-1 yang diacak (Fisher-Yates). Dipakai untuk mengacak pilihan ganda kelas English. */
 export function acakUrutan(n: number, acak: () => number = Math.random): number[] {
   const hasil = Array.from({ length: n }, (_, i) => i);
@@ -122,4 +124,76 @@ export function progres(s: StatusLatihan, jumlahSoal: number): number {
 
 export function sudahSelesai(s: StatusLatihan): boolean {
   return s.posisi >= s.antrean.length;
+}
+
+// ---------------------------------------------------------------- urutan latihan (permintaan Lingga 17 Des)
+
+/** Kartu kenalan kata baru: tidak dinilai, muncul tepat sebelum soal pertama yang memakai kata itu. */
+export interface KartuKenalKata {
+  type: 'kenal_kata';
+  word: string;
+  meaning: string;
+}
+export type KartuLatihan = Card | KartuKenalKata;
+
+/** Urutan dari mudah ke sulit: kenali, pasangkan, pilih, susun (en-id), dengar, susun (id-en), ketik. */
+function tingkat(c: Card): number {
+  switch (c.type) {
+    case 'match_pairs': return 0;
+    case 'multiple_choice': return 1;
+    case 'translate_tiles': return c.direction === 'en-id' ? 2 : 4;
+    case 'listen_tiles': return 3;
+    case 'type_translation': return c.direction === 'en-id' ? 5 : 6;
+    default: return 3;
+  }
+}
+
+/** Teks bahasa Inggris yang tampil atau harus disusun di satu soal (untuk mencari kemunculan kata baru). */
+function teksInggris(c: Card): string {
+  switch (c.type) {
+    case 'listen_tiles': return c.text;
+    case 'translate_tiles': return c.direction === 'en-id' ? c.prompt : c.answers[0].join(' ');
+    case 'type_translation': return c.direction === 'en-id' ? c.prompt : c.answers[0];
+    case 'match_pairs': return c.pairs.map((p) => p.en).join(' | ');
+    case 'multiple_choice': return [c.question, ...c.options].join(' | ');
+    default: return '';
+  }
+}
+
+function memuatKata(teks: string, kata: string): boolean {
+  const k = kata.toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z'])${k}([^a-z']|$)`, 'i').test(teks);
+}
+
+/**
+ * Susunan kartu latihan kelas English: soal diurutkan dari mudah ke sulit (urutan asli dipertahankan di dalam
+ * tingkat yang sama), lalu setiap kata baru dikenalkan tepat sebelum soal pertama yang memakainya.
+ */
+export function susunLatihan(lesson: Lesson): KartuLatihan[] {
+  const soal = lesson.cards.map((c, i) => ({ c, i })).sort((a, b) => tingkat(a.c) - tingkat(b.c) || a.i - b.i).map((x) => x.c);
+  const hasil: KartuLatihan[] = [];
+  const belum = [...(lesson.newWords ?? [])];
+  const kenal = (w: { word: string; meaning: string }): KartuKenalKata => ({ type: 'kenal_kata', word: w.word, meaning: w.meaning });
+  // Kata baru yang tidak dipakai di soal mana pun dikenalkan di awal.
+  for (const w of [...belum]) {
+    if (!soal.some((c) => memuatKata(teksInggris(c), w.word))) {
+      hasil.push(kenal(w));
+      belum.splice(belum.indexOf(w), 1);
+    }
+  }
+  for (const c of soal) {
+    for (const w of [...belum]) {
+      if (memuatKata(teksInggris(c), w.word)) {
+        hasil.push(kenal(w));
+        belum.splice(belum.indexOf(w), 1);
+      }
+    }
+    hasil.push(c);
+  }
+  return hasil;
+}
+
+/** Jumlah soal yang dinilai (kartu kenalan tidak dihitung). */
+export function jumlahDinilai(kartu: KartuLatihan[]): number {
+  return kartu.filter((k) => k.type !== 'kenal_kata').length;
 }

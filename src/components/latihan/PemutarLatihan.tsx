@@ -2,9 +2,11 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { X, Check, XCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import type { Lesson } from '../../types/schema';
 import { useProgress } from '../../context/ProgressContext';
-import { mulaiLatihan, setelahJawab, progres, sudahSelesai, cekUbin, cekKetik, acakUrutan, type StatusLatihan } from '../../lib/latihan';
+import { mulaiLatihan, setelahJawab, progres, sudahSelesai, cekUbin, cekKetik, acakUrutan, susunLatihan, jumlahDinilai, type StatusLatihan } from '../../lib/latihan';
+import { KartuKenalKata } from './KartuKenalKata';
 
 import { SoalSusunUbin } from './SoalSusunUbin';
 import { SoalPasangan } from './SoalPasangan';
@@ -24,7 +26,9 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
   const [showTips, setShowTips] = useState(false);
   const [showConfirmQuit, setShowConfirmQuit] = useState(false);
   
-  const [status, setStatus] = useState<StatusLatihan>(() => mulaiLatihan(lesson.cards.length));
+  // Soal diurutkan dari mudah ke sulit, kata baru dikenalkan sebelum soal pertama yang memakainya.
+  const kartu = useMemo(() => susunLatihan(lesson), [lesson]);
+  const [status, setStatus] = useState<StatusLatihan>(() => mulaiLatihan(kartu.length));
   
   // State for current question answering
   const [jawaban, setJawaban] = useState<any>(null); // depends on card type
@@ -44,7 +48,7 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
     void siapkanSuara(teksSuaraLatihan(lesson));
     void siapkanSuara(teksSuaraIndonesia(lesson), 'id');
     setFase('intro');
-    setStatus(mulaiLatihan(lesson.cards.length));
+    setStatus(mulaiLatihan(kartu.length));
     setShowTips(false);
     setShowConfirmQuit(false);
     setJawaban(null);
@@ -54,7 +58,10 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
   }, [lesson.id]);
 
   const cardIndex = status.antrean[status.posisi];
-  const card = lesson.cards[cardIndex];
+  const card = kartu[cardIndex];
+  // Petunjuk "ketuk kata" hanya di soal kalimat pertama yang dikerjakan.
+  const soalKalimatPertama = kartu.findIndex((k) => k.type === 'translate_tiles' || k.type === 'type_translation');
+  const tampilPetunjuk = cardIndex === soalKalimatPertama && !status.selesai.has(cardIndex) && status.posisi < kartu.length;
 
   // Pilihan ganda diacak setiap kali soal tampil, karena di data jawaban benar selalu pilihan pertama.
   // urutanPilihan[i] = nomor pilihan asli yang tampil di posisi i.
@@ -67,6 +74,10 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
   };
 
   const handlePeriksa = () => {
+    if (card?.type === 'kenal_kata') {
+      handleLanjut();
+      return;
+    }
     if (sedangDiperiksa || jawaban === null) return;
     
     let benar = false;
@@ -119,7 +130,7 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
 
   const handleLanjut = () => {
     hentikanSuara();
-    const isBenar = hasilPeriksa === 'benar' || hasilPeriksa === 'hampir';
+    const isBenar = card?.type === 'kenal_kata' || hasilPeriksa === 'benar' || hasilPeriksa === 'hampir';
     const nextStatus = setelahJawab(status, isBenar);
     
     if (sudahSelesai(nextStatus)) {
@@ -143,7 +154,10 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         // Prevent default only if we are taking action
-        if (fase === 'main' && card?.type !== 'type_translation') {
+        if (fase === 'main' && card?.type === 'kenal_kata') {
+          e.preventDefault();
+          handleLanjut();
+        } else if (fase === 'main' && card?.type !== 'type_translation') {
           // Inside SoalKetik we handle enter separately, but we also want global Enter to submit or next
           if (sedangDiperiksa) {
             e.preventDefault();
@@ -212,7 +226,7 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
                 <button onClick={() => setShowTips(false)} className="p-2 hover:bg-gray-100 rounded-lg"><X /></button>
               </div>
               <div className="prose prose-p:my-2 prose-h3:mt-4">
-                <ReactMarkdown>{lesson.tips || ''}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{lesson.tips || ''}</ReactMarkdown>
               </div>
             </div>
           </div>
@@ -222,7 +236,8 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
   }
 
   if (fase === 'selesai') {
-    const akurasi = Math.round(((lesson.cards.length - status.salahPertama.size) / lesson.cards.length) * 100);
+    const dinilai = jumlahDinilai(kartu);
+    const akurasi = Math.round(((dinilai - status.salahPertama.size) / dinilai) * 100);
     const xpBase = 10;
     const xpBonus = status.salahPertama.size === 0 ? 5 : 0;
     
@@ -278,7 +293,7 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
   }
 
   // fase === 'main'
-  const progressPercent = progres(status, lesson.cards.length) * 100;
+  const progressPercent = progres(status, kartu.length) * 100;
 
   return (
     <div className="min-h-screen bg-[var(--color-bg-base)] text-[var(--color-text-main)] flex flex-col">
@@ -303,8 +318,9 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
 
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto px-4 md:px-8 py-4 pb-32">
+        {card.type === 'kenal_kata' && <KartuKenalKata key={status.posisi} word={card.word} meaning={card.meaning} />}
         {card.type === 'translate_tiles' && (
-          <SoalSusunUbin key={status.posisi} type="translate_tiles" direction={card.direction} prompt={card.prompt} tiles={card.tiles} newWords={lesson.newWords} glossary={lesson.glossary} onAnswerChange={(ans) => { if(!sedangDiperiksa) setJawaban(ans.length > 0 ? ans : null) }} />
+          <SoalSusunUbin key={status.posisi} type="translate_tiles" direction={card.direction} prompt={card.prompt} tiles={card.tiles} newWords={lesson.newWords} glossary={lesson.glossary} petunjuk={tampilPetunjuk} onAnswerChange={(ans) => { if(!sedangDiperiksa) setJawaban(ans.length > 0 ? ans : null) }} />
         )}
         {card.type === 'listen_tiles' && (
           <SoalSusunUbin key={status.posisi} type="listen_tiles" text={card.text} tiles={card.tiles} onAnswerChange={(ans) => { if(!sedangDiperiksa) setJawaban(ans.length > 0 ? ans : null) }} />
@@ -345,7 +361,7 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
           />
         )}
         {card.type === 'type_translation' && (
-          <SoalKetik key={status.posisi} prompt={card.prompt} direction={card.direction} newWords={lesson.newWords} glossary={lesson.glossary} onAnswerChange={(v) => { if(!sedangDiperiksa) setJawaban(v.trim() ? v : null) }} onEnter={() => {
+          <SoalKetik key={status.posisi} prompt={card.prompt} direction={card.direction} newWords={lesson.newWords} glossary={lesson.glossary} petunjuk={tampilPetunjuk} onAnswerChange={(v) => { if(!sedangDiperiksa) setJawaban(v.trim() ? v : null) }} onEnter={() => {
             if (sedangDiperiksa) handleLanjut();
             else if (jawaban !== null) handlePeriksa();
           }} />
@@ -394,14 +410,14 @@ export function PemutarLatihan({ lesson }: PemutarLatihanProps) {
 
             {/* Action Button */}
             <button
-              onClick={sedangDiperiksa ? handleLanjut : handlePeriksa}
-              disabled={!sedangDiperiksa && jawaban === null}
+              onClick={sedangDiperiksa || card.type === 'kenal_kata' ? handleLanjut : handlePeriksa}
+              disabled={!sedangDiperiksa && jawaban === null && card.type !== 'kenal_kata'}
               className={`w-full md:w-auto min-w-[160px] px-8 py-3.5 md:py-4 font-bungee text-lg md:text-xl border-[3px] border-black transition-all shadow-[4px_4px_0_#111] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0_#111] rounded-xl shrink-0
                 ${sedangDiperiksa ? (hasilPeriksa === 'salah' ? 'bg-red-500 text-white' : 'bg-green-500 text-white') : 
-                  (jawaban !== null ? 'bg-[var(--color-primary)] text-black' : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none border-gray-400')}
+                  (jawaban !== null || card.type === 'kenal_kata' ? 'bg-[var(--color-primary)] text-black' : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none border-gray-400')}
               `}
             >
-              {sedangDiperiksa ? 'LANJUT' : 'PERIKSA'}
+              {sedangDiperiksa || card.type === 'kenal_kata' ? 'LANJUT' : 'PERIKSA'}
             </button>
           </div>
         </div>
