@@ -5,7 +5,7 @@ import { ucapkan, hentikanSuara } from '../../lib/suara';
 
 interface SoalKetikProps {
   prompt: string;
-  /** en-id = kalimat soal berbahasa Inggris, jadi ada tombol untuk mendengarnya. */
+  /** en-id = kalimat soal berbahasa Inggris, id-en = berbahasa Indonesia. Keduanya ada tombol untuk mendengarnya. */
   direction?: 'en-id' | 'id-en';
   newWords?: { word: string; meaning: string }[];
   glossary?: Record<string, string>;
@@ -43,11 +43,11 @@ export function SoalKetik({ prompt, direction, newWords, glossary, onAnswerChang
         {direction === 'id-en' ? 'Tulis dalam bahasa Inggris' : 'Tulis artinya dalam bahasa Indonesia'}
       </p>
       <div className="flex items-start gap-3">
-        {direction === 'en-id' && (
+        {direction && (
           <button
             type="button"
-            onClick={() => void ucapkan(prompt)}
-            aria-label="Dengarkan kalimat"
+            onClick={() => void ucapkan(prompt, false, direction === 'id-en' ? 'id' : 'en')}
+            aria-label={direction === 'id-en' ? 'Dengarkan kalimat bahasa Indonesia' : 'Dengarkan kalimat'}
             className="mt-1 w-10 h-10 bg-[var(--color-primary)] border-[3px] border-black rounded-xl flex items-center justify-center text-black hover:bg-[var(--color-accent)] transition-colors shrink-0 shadow-[2px_2px_0_#111]"
           >
             <Volume2 className="w-5 h-5" />
