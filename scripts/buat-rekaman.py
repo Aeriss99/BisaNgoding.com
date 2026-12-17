@@ -11,8 +11,10 @@ sampai tersisa 0,03 detik (sama dengan scripts/potong-hening-suara.py).
 
 Butuh: python3, ffmpeg, dan paket edge-tts (pip install edge-tts). Butuh internet.
 Pakai (dari folder repo):
-  python3 scripts/buat-rekaman.py          hanya laporan: berapa rekaman yang belum ada
-  python3 scripts/buat-rekaman.py --tulis  membuat rekaman yang belum ada, lalu memperbarui daftar JSON
+  python3 scripts/buat-rekaman.py                      hanya laporan: berapa rekaman yang belum ada
+  python3 scripts/buat-rekaman.py --tulis              membuat semua rekaman yang belum ada
+  python3 scripts/buat-rekaman.py --tulis --batas 300  membuat paling banyak 300 rekaman sekali jalan
+Setiap selesai, daftar JSON diperbarui dari file MP3 yang ada, jadi kalau terhenti cukup dijalankan lagi.
 """
 import asyncio, glob, hashlib, json, os, re, subprocess, sys, tempfile
 
@@ -140,9 +142,8 @@ def main():
         raise SystemExit('BERHENTI: jalankan dari folder repo BisaNgoding.com')
     teks = kumpulkan()
     daftar = {b: json.load(open(DAFTAR[b], encoding='utf-8')) for b in DAFTAR}
-    belum = {b: {k: t for k, t in teks[b].items()
-                 if k not in daftar[b] or not os.path.exists(os.path.join(FOLDER[b], daftar[b][k] + '.mp3'))}
-             for b in teks}
+    ada = lambda b, k: os.path.exists(os.path.join(FOLDER[b], nama_file(k) + '.mp3'))
+    belum = {b: {k: t for k, t in teks[b].items() if not ada(b, k)} for b in teks}
     for b in ('en', 'id'):
         print(f'{b}: {len(teks[b])} teks, {len(belum[b])} belum punya rekaman (suara {SUARA[b]})')
     if '--tulis' not in sys.argv:
@@ -150,13 +151,18 @@ def main():
     import edge_tts  # noqa: F401  (berhenti di sini kalau paketnya belum ada)
     for b in FOLDER:
         os.makedirs(FOLDER[b], exist_ok=True)
+    if '--batas' in sys.argv:
+        sisa = int(sys.argv[sys.argv.index('--batas') + 1])
+        for b in ('en', 'id'):
+            belum[b] = dict(list(belum[b].items())[:sisa])
+            sisa -= len(belum[b])
     jadi, gagal = asyncio.run(tulis(belum))
-    for b, k in jadi:
-        daftar[b][k] = nama_file(k)
     for b in DAFTAR:
+        daftar[b].update({k: nama_file(k) for k in teks[b] if ada(b, k)})
         with open(DAFTAR[b], 'w', encoding='utf-8') as f:
             f.write(json.dumps(daftar[b], indent=0, ensure_ascii=False, sort_keys=True) + '\n')
-    print(f'Dibuat: {len(jadi)} rekaman. Gagal: {len(gagal)}.')
+    sisa_total = sum(1 for b in teks for k in teks[b] if not ada(b, k))
+    print(f'Dibuat: {len(jadi)} rekaman. Gagal: {len(gagal)}. Belum: {sisa_total}.')
     for g in gagal[:20]:
         print('  GAGAL', g)
     if gagal:
