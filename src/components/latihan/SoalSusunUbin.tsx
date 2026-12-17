@@ -12,6 +12,7 @@ interface SoalSusunUbinProps {
   tiles: string[];
   newWords?: { word: string; meaning: string }[];
   glossary?: Record<string, string>;
+  petunjuk?: boolean;
   onAnswerChange: (answer: string[]) => void;
 }
 
@@ -26,7 +27,7 @@ function acak(tiles: string[]): Ubin[] {
   return hasil;
 }
 
-export function SoalSusunUbin({ type, direction, prompt, text, tiles, newWords, glossary, onAnswerChange }: SoalSusunUbinProps) {
+export function SoalSusunUbin({ type, direction, prompt, text, tiles, newWords, glossary, petunjuk, onAnswerChange }: SoalSusunUbinProps) {
   const [bank, setBank] = useState<Ubin[]>(() => acak(tiles));
   const [jawaban, setJawaban] = useState<Ubin[]>([]);
   // null = belum dicoba. Pesan hanya muncul kalau suara benar-benar gagal diputar.
@@ -131,7 +132,7 @@ export function SoalSusunUbin({ type, direction, prompt, text, tiles, newWords, 
               <Volume2 className="w-5 h-5" />
             </button>
           )}
-          {prompt && <KalimatBerarti kalimat={prompt} newWords={newWords} glossary={glossary} />}
+          {prompt && <KalimatBerarti kalimat={prompt} newWords={newWords} glossary={glossary} petunjuk={petunjuk} />}
         </div>
         </div>
       )}

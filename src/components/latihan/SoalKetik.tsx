@@ -9,11 +9,12 @@ interface SoalKetikProps {
   direction?: 'en-id' | 'id-en';
   newWords?: { word: string; meaning: string }[];
   glossary?: Record<string, string>;
+  petunjuk?: boolean;
   onAnswerChange: (answer: string) => void;
   onEnter: () => void;
 }
 
-export function SoalKetik({ prompt, direction, newWords, glossary, onAnswerChange, onEnter }: SoalKetikProps) {
+export function SoalKetik({ prompt, direction, newWords, glossary, petunjuk, onAnswerChange, onEnter }: SoalKetikProps) {
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -53,7 +54,7 @@ export function SoalKetik({ prompt, direction, newWords, glossary, onAnswerChang
             <Volume2 className="w-5 h-5" />
           </button>
         )}
-        <KalimatBerarti kalimat={prompt} newWords={newWords} glossary={glossary} />
+        <KalimatBerarti kalimat={prompt} newWords={newWords} glossary={glossary} petunjuk={petunjuk} />
       </div>
 
       <textarea

@@ -5,7 +5,7 @@
 - Indonesia: public/audio/id/*.mp3, daftar di src/data/rekaman-id.json (suara laki-laki id-ID-ArdiNeural)
 
 Teks yang direkam sama persis dengan yang diputar aplikasi (src/lib/suara.ts: teksSuaraLatihan dan
-teksSuaraIndonesia). Kunci = kunciSuara(teks), nama file = 12 huruf pertama sha1(kunci).
+teksSuaraIndonesia, termasuk arti kata baru untuk kartu kenalan). Kunci = kunciSuara(teks), nama file = 12 huruf pertama sha1(kunci).
 Rekaman yang sudah ada tidak dibuat ulang. Format: MP3 24 kHz mono 48 kb/s, hening di awal dipotong
 sampai tersisa 0,03 detik (sama dengan scripts/potong-hening-suara.py).
 
@@ -70,6 +70,7 @@ def kumpulkan():
                 en += [p['en'] for p in c['pairs']]
                 idn += [p['id'] for p in c['pairs']]
         en += [nw['word'] for nw in d.get('newWords', [])]
+        idn += [nw['meaning'] for nw in d.get('newWords', [])]
         for bahasa, daftar in (('en', en), ('id', idn)):
             for teks in daftar:
                 k = kunci_suara(teks)

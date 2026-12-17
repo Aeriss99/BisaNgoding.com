@@ -121,6 +121,8 @@ export function teksSuaraIndonesia(lesson: Lesson): string[] {
         break;
     }
   }
+  // Arti kata baru dibacakan di kartu kenalan kata.
+  (lesson.newWords ?? []).forEach((w) => hasil.push(w.meaning));
   return hasil;
 }
 
