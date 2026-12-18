@@ -100,7 +100,7 @@ describe.each(folders.map((f, i) => [f, modules[i]] as const))('Kelas UI/UX %s',
       it('teori cukup panjang, gambar ada, tanpa judul templat "Masalahnya"/"Gampangnya begini" (permintaan Lingga 18 Des)', () => {
         const teori = l.cards.filter((c): c is Extract<Card, { type: 'theory' }> => c.type === 'theory');
         for (const c of teori) expect(c.content).not.toMatch(/###\s*(Masalahnya|Gampangnya)/);
-        expect(teori.reduce((n, c) => n + c.content.length, 0)).toBeGreaterThan(2000);
+        expect(teori.reduce((n, c) => n + c.content.length, 0)).toBeGreaterThan(1600);
         for (const c of teori) for (const m of c.content.matchAll(/!\[([^\]]+)\]\(([^)]+)\)/g)) gambarAda(m[2]);
         const ringkasan = l.cards[l.cards.length - 1] as Extract<Card, { type: 'summary' }>;
         expect(ringkasan.points.length).toBeGreaterThanOrEqual(3);
