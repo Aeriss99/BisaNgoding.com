@@ -97,9 +97,9 @@ describe.each(folders.map((f, i) => [f, modules[i]] as const))('Kelas UI/UX %s',
         expect(jenis[jenis.length - 1]).toBe('summary');
       });
 
-      it('teori jelas: dibuka dengan masalah nyata, cukup panjang, gambar ada', () => {
+      it('teori cukup panjang, gambar ada, tanpa judul templat "Masalahnya"/"Gampangnya begini" (permintaan Lingga 18 Des)', () => {
         const teori = l.cards.filter((c): c is Extract<Card, { type: 'theory' }> => c.type === 'theory');
-        expect(teori[0].content.startsWith('### Masalahnya')).toBe(true);
+        for (const c of teori) expect(c.content).not.toMatch(/###\s*(Masalahnya|Gampangnya)/);
         expect(teori.reduce((n, c) => n + c.content.length, 0)).toBeGreaterThan(2000);
         for (const c of teori) for (const m of c.content.matchAll(/!\[([^\]]+)\]\(([^)]+)\)/g)) gambarAda(m[2]);
         const ringkasan = l.cards[l.cards.length - 1] as Extract<Card, { type: 'summary' }>;
