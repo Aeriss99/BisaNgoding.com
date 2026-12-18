@@ -28,6 +28,11 @@ const LABEL_KARTU: Record<Card['type'], string> = {
   cek_github: 'PERIKSA DI GITHUB',
   skenario: 'SKENARIO KERJA',
   panduan_laptop: 'COBA DI LAPTOP',
+  pilih_desain: 'LATIHAN DESAIN',
+  cari_masalah: 'LATIHAN DESAIN',
+  susun_alur: 'LATIHAN DESAIN',
+  kelompokkan: 'LATIHAN DESAIN',
+  cek_kontras: 'LATIHAN DESAIN',
 };
 
 export function labelKartu(type: Card['type']): string {

@@ -42,6 +42,7 @@ import { HtmlCssPreviewCardComponent } from '../components/cards/HtmlCssPreviewC
 import { PratinjauTailwind } from '../lib/tailwindPreview';
 import { CekGitHubCardComponent } from '../components/cards/CekGitHubCard';
 import { PraktikTerminalCardComponent } from '../components/cards/PraktikTerminalCard';
+import { PilihDesainCardComponent, CariMasalahCardComponent, SusunAlurCardComponent, KelompokkanCardComponent, CekKontrasCardComponent } from '../components/cards/LatihanDesain';
 import { SkenarioCardComponent, PanduanLaptopCardComponent } from '../components/cards/SkenarioCard';
 import { PraktikGitHubCardComponent } from '../components/cards/PraktikGitHubCard';
 import { PraktikJavaCardComponent } from '../components/cards/PraktikJavaCard';
@@ -504,6 +505,21 @@ export default function LessonPage() {
       case 'panduan_laptop':
         return <PanduanLaptopCardComponent card={c} />;
 
+      case 'pilih_desain':
+        return <PilihDesainCardComponent card={c} onSuccess={handleChallengeSuccess} />;
+
+      case 'cari_masalah':
+        return <CariMasalahCardComponent card={c} onSuccess={handleChallengeSuccess} />;
+
+      case 'susun_alur':
+        return <SusunAlurCardComponent card={c} onSuccess={handleChallengeSuccess} />;
+
+      case 'kelompokkan':
+        return <KelompokkanCardComponent card={c} onSuccess={handleChallengeSuccess} />;
+
+      case 'cek_kontras':
+        return <CekKontrasCardComponent card={c} onSuccess={handleChallengeSuccess} />;
+
       case 'praktik_github':
         return (
           <PraktikGitHubCardComponent card={c} onSuccess={handleChallengeSuccess} />
@@ -675,6 +691,11 @@ export default function LessonPage() {
     card.type === 'praktik_excel' ||
     card.type === 'praktik_python' ||
     card.type === 'skenario' ||
+    card.type === 'pilih_desain' ||
+    card.type === 'cari_masalah' ||
+    card.type === 'susun_alur' ||
+    card.type === 'kelompokkan' ||
+    card.type === 'cek_kontras' ||
     card.type === 'cek_github';
 
   // Multiple choice shows its own 'next' button when correct, but code challenge / fill blank can use the footer one if passed

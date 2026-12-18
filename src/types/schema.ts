@@ -163,7 +163,69 @@ export type Card =
   | PraktikPythonCard
   | CekGitHubCard
   | SkenarioCard
-  | PanduanLaptopCard;
+  | PanduanLaptopCard
+  | PilihDesainCard
+  | CariMasalahCard
+  | SusunAlurCard
+  | KelompokkanCard
+  | CekKontrasCard;
+
+// ---------------------------------------------------------------- latihan desain (Kelas UI/UX, 18 Des)
+// Gambar ditulis relatif terhadap halaman, contoh "images/uiux/login-a.svg" (file di public/images/uiux/).
+
+/** Pilih desain yang lebih baik dari 2-3 gambar. Tepat satu pilihan bertanda `benar`. */
+export interface PilihDesainCard {
+  type: 'pilih_desain';
+  pertanyaan: string;
+  pilihan: { label: string; gambar: string; alt: string; benar?: boolean; penjelasan: string }[];
+}
+
+/** Daerah di gambar, dalam persen lebar/tinggi gambar (0-100). */
+export interface DaerahGambar {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Temukan semua masalah di satu gambar dengan mengetuk daerahnya. */
+export interface CariMasalahCard {
+  type: 'cari_masalah';
+  pertanyaan: string;
+  gambar: string;
+  alt: string;
+  masalah: (DaerahGambar & { judul: string; penjelasan: string })[];
+  /** Tampil kalau pengguna mengetuk bagian yang tidak bermasalah. */
+  petunjuk: string;
+}
+
+/** Urutkan langkah-langkah. `langkah` ditulis dalam urutan yang benar; situs mengacaknya saat tampil. */
+export interface SusunAlurCard {
+  type: 'susun_alur';
+  pertanyaan: string;
+  langkah: string[];
+  penjelasan: string;
+}
+
+/** Masukkan setiap catatan ke kelompok yang tepat. */
+export interface KelompokkanCard {
+  type: 'kelompokkan';
+  pertanyaan: string;
+  kelompok: string[];
+  /** `kelompok` = indeks kelompok yang benar. */
+  item: { teks: string; kelompok: number }[];
+  penjelasan: string;
+}
+
+/** Pilih semua pasangan warna teks dan latar yang cukup mudah dibaca (rasio kontras WCAG). */
+export interface CekKontrasCard {
+  type: 'cek_kontras';
+  pertanyaan: string;
+  pilihan: { teks: string; warnaTeks: string; warnaLatar: string }[];
+  /** Rasio minimal yang dianggap lolos. Bawaan 4.5 (teks biasa, WCAG AA). */
+  minimal?: number;
+  penjelasan: string;
+}
 
 /** Satu pilihan di kartu skenario. Tepat satu pilihan per langkah bertanda `terbaik`. */
 export interface PilihanSkenario {
