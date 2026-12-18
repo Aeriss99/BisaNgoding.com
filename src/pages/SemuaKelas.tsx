@@ -14,6 +14,7 @@ export const BIDANG: { judul: string; sub: string; warna: string; kelas: string[
   { judul: 'Web frontend', sub: 'Tampilan website', warna: 'var(--color-landing-cyan)', kelas: ['html-css', 'tailwind', 'react'] },
   { judul: 'Backend dan database', sub: 'Server, API, dan data', warna: 'var(--color-primary)', kelas: ['mysql', 'spring-boot', 'nodejs', 'microservices'] },
   { judul: 'DevOps dan cloud', sub: 'Server, otomatisasi, cloud', warna: 'var(--color-landing-purple)', kelas: ['devops'] },
+  { judul: 'Desain produk', sub: 'Merancang aplikasi yang mudah dipakai', warna: 'var(--color-landing-cyan)', kelas: ['uiux'] },
   { judul: 'Dunia kerja', sub: 'Cara kerja di perusahaan teknologi', warna: 'var(--color-landing-magenta)', kelas: ['kerja-se'] },
   { judul: 'Kerja kantor', sub: 'Siap tes kerja admin', warna: 'var(--color-landing-cyan)', kelas: ['excel'] },
 ];

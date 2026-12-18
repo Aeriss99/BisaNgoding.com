@@ -23,6 +23,7 @@ export const WARNA_KELAS: Record<string, string> = {
   php: 'var(--color-landing-cyan)',
   'kerja-se': 'var(--color-landing-magenta)',
   microservices: 'var(--color-primary)',
+  uiux: 'var(--color-landing-cyan)',
 };
 
 export function warnaKelas(id: string): string {

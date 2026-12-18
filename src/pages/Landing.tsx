@@ -30,6 +30,7 @@ export const STIKER_MAP: Record<string, StikerConfig> = {
   php: { label: 'PHP', warna: '#b197fc', bentuk: 'pil', rotasi: 6 },
   'kerja-se': { label: 'KERJA SE', warna: '#ffa94d', bentuk: 'kotak', rotasi: -6 },
   microservices: { label: 'MICROSERVICES', warna: '#63e6be', bentuk: 'pil', rotasi: 4 },
+  uiux: { label: 'UI/UX', warna: '#ffa8d5', bentuk: 'bulat', rotasi: -3 },
 };
 
 const PREFERRED_STIKER_ORDER = [
@@ -52,6 +53,7 @@ const PREFERRED_STIKER_ORDER = [
   'php',
   'kerja-se',
   'microservices',
+  'uiux',
 ];
 
 const FAQ_LIST = [
