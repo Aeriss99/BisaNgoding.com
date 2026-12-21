@@ -21,8 +21,9 @@ import phpModules from '../../content/php/modules.json';
 import kerjaSeModules from '../../content/kerja-se/modules.json';
 import microservicesModules from '../../content/microservices/modules.json';
 import uiuxModules from '../../content/uiux/modules.json';
+import aiModules from '../../content/ai/modules.json';
 
-export const modulesData = [...javaModules, ...jsModules, ...englishModules, ...gitModules, ...mysqlModules, ...linuxModules, ...htmlCssModules, ...restApiModules, ...springBootModules, ...devopsModules, ...tailwindModules, ...reactModules, ...excelModules, ...pythonModules, ...typescriptModules, ...nodejsModules, ...phpModules, ...kerjaSeModules, ...microservicesModules, ...uiuxModules] as Module[];
+export const modulesData = [...javaModules, ...jsModules, ...englishModules, ...gitModules, ...mysqlModules, ...linuxModules, ...htmlCssModules, ...restApiModules, ...springBootModules, ...devopsModules, ...tailwindModules, ...reactModules, ...excelModules, ...pythonModules, ...typescriptModules, ...nodejsModules, ...phpModules, ...kerjaSeModules, ...microservicesModules, ...uiuxModules, ...aiModules] as Module[];
 export const coursesData = coursesJson as Course[];
 
 /**

@@ -24,6 +24,7 @@ export const WARNA_KELAS: Record<string, string> = {
   'kerja-se': 'var(--color-landing-magenta)',
   microservices: 'var(--color-primary)',
   uiux: 'var(--color-landing-cyan)',
+  ai: 'var(--color-landing-purple)',
 };
 
 export function warnaKelas(id: string): string {

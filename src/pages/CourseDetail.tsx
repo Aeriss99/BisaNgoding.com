@@ -90,6 +90,8 @@ export default function CourseDetail() {
     jenisKelas = '5 menit sehari';
   } else if (course.language === 'karier' || course.language === 'microservices') {
     jenisKelas = 'Teori + skenario kerja';
+  } else if (course.language === 'ai') {
+    jenisKelas = 'Teori + latihan + coba di laptop';
   } else if (course.language === 'bash') {
     jenisKelas = 'Teori + latihan soal';
   }
