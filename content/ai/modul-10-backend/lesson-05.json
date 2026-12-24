@@ -1,0 +1,171 @@
+{
+  "id": "ai-backend-05",
+  "moduleId": "ai-backend",
+  "order": 5,
+  "title": "Aturan Akses Data",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Raka bangga aplikasinya sudah punya login. Seorang teman iseng membuka alat pengembang di browser, menyalin kunci yang ada di kode, lalu membaca tabel tugas langsung. Ia melihat tugas semua pengguna, termasuk catatan pribadi.\n\nLogin saja tidak cukup. Siapa pun bisa melihat kode frontend dan memanggil database dengan kunci yang ada di sana. Yang melindungi data adalah **aturan akses di database**: setiap permintaan diperiksa, \"apakah pengguna ini boleh membaca atau mengubah baris ini?\""
+    },
+    {
+      "type": "theory",
+      "content": "### Row Level Security (RLS)\n\nDi database seperti PostgreSQL (dipakai Supabase), aturan akses per baris disebut **Row Level Security**. Setelah RLS dinyalakan, **semua akses ditolak**, kecuali yang diizinkan oleh **policy**.\n\n```sql\nalter table tugas enable row level security;\n\ncreate policy \"baca tugas sendiri\" on tugas\n  for select using ( user_id = auth.uid() );\n\ncreate policy \"tambah tugas sendiri\" on tugas\n  for insert with check ( user_id = auth.uid() );\n```\n\n`auth.uid()` adalah id pengguna yang sedang login. Policy pertama berarti: **baris hanya bisa dibaca kalau user_id-nya sama dengan id pengguna yang meminta.**\n\n### Dua jenis kunci\n\n| Kunci | Boleh di frontend? | Sifat |\n|---|---|---|\n| **Kunci publik** (anon / publishable) | boleh | tunduk pada RLS |\n| **Kunci rahasia** (service_role / secret) | **tidak pernah** | melewati semua RLS, hanya untuk server |\n\nKunci publik aman di browser **hanya kalau RLS menyala dan policy-nya benar.**\n\nRLS ibarat petugas perpustakaan yang memeriksa kartu di setiap rak: walaupun semua orang boleh masuk gedung, setiap orang hanya bisa mengambil buku dari rak yang tertulis namanya."
+    },
+    {
+      "type": "theory",
+      "content": "### Memeriksa aturan akses dari AI\n\n1. **RLS menyala** di setiap tabel yang berisi data pengguna?\n2. Policy memakai **pemilik** (`user_id = auth.uid()`), bukan `true` yang berarti semua orang?\n3. Ada policy untuk **setiap kegiatan** yang dibutuhkan: select, insert, update, delete?\n4. **Kunci rahasia** tidak ada di kode frontend dan tidak pernah di-commit?\n5. **Uji dengan dua akun**: akun A tidak bisa membaca atau mengubah data akun B.\n\nLayanan seperti Supabase juga punya **penasihat keamanan** di dasbornya yang memperingatkan tabel tanpa RLS.\n\n### Kesalahan yang sering terjadi\n\n**1. RLS mati** karena \"nanti saja\".\n\n**2. Policy using (true)** yang membuka semua baris.\n\n**3. Kunci rahasia di frontend**, sering karena AI memakainya supaya \"error izin hilang\"."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Setelah RLS dinyalakan dan belum ada policy, akses ke tabel...",
+          "options": [
+            "Dibuka untuk semua orang",
+            "Ditolak semuanya",
+            "Hanya bisa dibaca saja",
+            "Tidak berubah sama sekali"
+          ],
+          "answer": 1,
+          "explanation": "RLS menolak semua akses kecuali yang diizinkan policy."
+        },
+        {
+          "question": "Arti dari auth.uid() di policy adalah...",
+          "options": [
+            "id pengguna yang sedang login",
+            "id baris terakhir di tabel",
+            "jumlah pengguna di aplikasi",
+            "nama tabel yang sedang dibaca"
+          ],
+          "answer": 0,
+          "explanation": "Dipakai untuk membandingkan dengan kolom pemilik."
+        },
+        {
+          "question": "Kunci yang tidak boleh pernah ada di kode frontend adalah...",
+          "options": [
+            "Kunci publik anon/publishable",
+            "URL proyek database",
+            "Nama tabel tugas",
+            "Kunci rahasia service_role"
+          ],
+          "answer": 3,
+          "explanation": "Kunci rahasia melewati semua RLS."
+        },
+        {
+          "question": "Policy for select using ( true ) berarti...",
+          "options": [
+            "Hanya pemilik yang bisa membaca barisnya",
+            "Tidak ada yang bisa membaca tabel",
+            "Hanya admin yang bisa membaca tabel",
+            "Semua orang bisa membaca semua baris"
+          ],
+          "answer": 3,
+          "explanation": "true selalu benar, jadi semua baris terbuka."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "AI mengganti kunci publik dengan kunci service_role supaya error izin hilang. Bagaimana menilainya?",
+      "options": [
+        "Aman karena error izinnya sudah tidak muncul lagi",
+        "Lebih baik karena kunci rahasia membuat aplikasi cepat",
+        "Berbahaya; perbaiki policy RLS-nya, bukan mengganti kunci",
+        "Tidak masalah selama aplikasinya belum terkenal"
+      ],
+      "answer": 2,
+      "explanation": "Error izin berarti policy kurang; kunci rahasia di frontend membuka seluruh database."
+    },
+    {
+      "type": "cari_masalah",
+      "pertanyaan": "Rancangan backend dari AI ini punya **3 masalah keamanan**. Temukan semuanya.",
+      "gambar": "images/ai/a10-akses-masalah.svg",
+      "alt": "Rancangan backend: tabel pengguna dengan kolom kata_sandi text disimpan apa adanya; policy baca tugas for select using true; policy ubah tugas milik sendiri; kode frontend membuat client dengan kunci service_role lalu membaca semua tugas",
+      "masalah": [
+        {
+          "x": 3.4,
+          "y": 27.1,
+          "w": 76.2,
+          "h": 6.7,
+          "judul": "Kata sandi disimpan apa adanya",
+          "penjelasan": "Kata sandi tidak boleh disimpan sendiri dalam bentuk teks. Pakai fitur auth yang menyimpannya sebagai hash."
+        },
+        {
+          "x": 3.4,
+          "y": 44.4,
+          "w": 52.8,
+          "h": 6.7,
+          "judul": "Policy membuka semua baris",
+          "penjelasan": "using ( true ) membuat semua orang bisa membaca tugas semua pengguna. Ganti dengan user_id = auth.uid()."
+        },
+        {
+          "x": 3.4,
+          "y": 73.3,
+          "w": 70.0,
+          "h": 6.7,
+          "judul": "Kunci rahasia di frontend",
+          "penjelasan": "Kunci service_role melewati semua RLS dan terkirim ke browser. Pakai kunci publik, simpan kunci rahasia hanya di server."
+        }
+      ],
+      "petunjuk": "Periksa cara menyimpan kata sandi, isi policy, dan kunci yang dipakai di kode browser."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Uji dua akun",
+      "peran": "Kamu sudah menyalakan RLS di tabel tugas.",
+      "situasi": "Kamu masuk sebagai **akun A**, lalu dari Console mencoba membaca tugas dengan filter **user_id milik akun B**.",
+      "langkah": [
+        {
+          "pertanyaan": "Hasil apa yang menandakan aturannya benar?",
+          "pilihan": [
+            {
+              "teks": "Hasilnya kosong atau ditolak, tidak ada tugas akun B yang tampil",
+              "akibat": "Policy hanya mengizinkan baris milik pengguna yang login.",
+              "terbaik": true
+            },
+            {
+              "teks": "Tugas akun B tampil lengkap",
+              "akibat": "Policy terlalu longgar; data bocor."
+            },
+            {
+              "teks": "Aplikasi tertutup sendiri",
+              "akibat": "Itu bukan tanda aturan akses bekerja."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Tugas akun B ternyata tampil. Apa yang kamu minta ke AI?",
+          "pilihan": [
+            {
+              "teks": "Tunjukkan semua policy tabel tugas, jelaskan, lalu ubah select agar hanya user_id = auth.uid()",
+              "akibat": "Penyebabnya terlihat dan diperbaiki di tempat yang tepat.",
+              "terbaik": true
+            },
+            {
+              "teks": "Sembunyikan tugas akun B di tampilan",
+              "akibat": "Data tetap bisa dibaca lewat Console."
+            },
+            {
+              "teks": "Matikan RLS supaya tidak membingungkan",
+              "akibat": "Semua data terbuka untuk siapa pun."
+            }
+          ]
+        }
+      ],
+      "penutup": "Aturan akses dibuktikan dengan mencoba membaca data akun lain; perbaiki di policy database, bukan di tampilan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "RLS menolak semua akses kecuali yang diizinkan policy.",
+        "Policy pemilik: user_id = auth.uid(); hindari using ( true ).",
+        "Kunci publik boleh di frontend kalau RLS benar; kunci rahasia hanya di server.",
+        "Uji dengan dua akun: akun A tidak boleh melihat atau mengubah data akun B."
+      ]
+    }
+  ]
+}

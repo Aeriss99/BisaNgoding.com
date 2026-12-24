@@ -1,0 +1,150 @@
+{
+  "id": "ai-rag-04",
+  "moduleId": "ai-rag",
+  "order": 4,
+  "title": "Menyimpan dan Mencari",
+  "estimatedMinutes": 13,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Raka sudah punya ratusan potongan catatan kuliah lengkap dengan embedding-nya, tersimpan di file JSON. Untuk setiap pertanyaan, kodenya membaca seluruh file dan membandingkan satu per satu. Dengan catatan miliknya saja masih cepat. Saat aplikasinya dipakai teman-teman dan potongannya menjadi puluhan ribu, setiap pertanyaan butuh belasan detik, dan semua catatan semua pengguna tercampur di satu file.\n\nPotongan dan embedding perlu disimpan di tempat yang bisa **mencari dengan cepat**, **memfilter**, dan **menjaga akses**: **database vektor**."
+    },
+    {
+      "type": "theory",
+      "content": "### Pilihan penyimpanan\n\n| Pilihan | Penjelasan |\n|---|---|\n| **PostgreSQL dengan pgvector** | ekstensi yang menambah kolom vektor dan pencarian kemiripan; tersedia di Supabase |\n| **Layanan database vektor khusus** | layanan terkelola yang khusus untuk pencarian vektor |\n| **Penyimpanan di memori** | untuk percobaan kecil saja |\n\nKalau aplikasimu sudah memakai PostgreSQL atau Supabase, **pgvector** sering menjadi pilihan paling sederhana: potongan, metadata, dan aturan akses berada di database yang sama.\n\nContoh tabel:\n\n```sql\ncreate table potongan (\n  id bigserial primary key,\n  user_id uuid references auth.users,\n  sumber text,\n  isi text,\n  embedding vector(1024)\n);\n```\n\nAngka 1024 adalah jumlah angka dalam embedding, harus sama dengan keluaran model embedding yang dipakai.\n\nDatabase vektor ibarat katalog perpustakaan yang tersusun menurut topik: petugas tidak perlu membuka setiap buku satu per satu, karena katalog langsung menunjuk rak yang paling dekat dengan topik yang dicari."
+    },
+    {
+      "type": "theory",
+      "content": "### Mencari\n\nUntuk setiap pertanyaan:\n\n1. Buat embedding pertanyaan.\n2. Cari **beberapa potongan paling mirip** (top-k, misalnya 3 sampai 5).\n3. **Filter** dengan metadata: hanya milik pengguna ini, hanya dokumen versi terbaru.\n4. (Opsional) Gabungkan dengan pencarian kata kunci, atau urutkan ulang hasilnya (*reranking*).\n\nUntuk data yang banyak, tambahkan **indeks vektor** supaya pencarian tetap cepat.\n\n### Menjaga akses\n\nCatatan pribadi pengguna A tidak boleh muncul di jawaban untuk pengguna B. Terapkan **RLS** di tabel potongan dengan policy pemilik, atau selalu filter dengan user_id **di server**. Ini sering terlupa saat membangun RAG.\n\n### Kesalahan yang sering terjadi\n\n**1. Membandingkan semua potongan satu per satu** di file.\n\n**2. Lupa memfilter berdasarkan pemilik**, sehingga catatan orang lain bocor ke jawaban.\n\n**3. Mengambil terlalu banyak potongan**, sehingga prompt panjang dan bahan yang tidak relevan ikut masuk."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Ekstensi PostgreSQL yang menambah pencarian kemiripan vektor adalah...",
+          "options": [
+            "pgcrypto",
+            "pgvector",
+            "PostGIS",
+            "pg_cron"
+          ],
+          "answer": 1,
+          "explanation": "Tersedia di Supabase."
+        },
+        {
+          "question": "Mengambil 3 sampai 5 potongan paling mirip disebut...",
+          "options": [
+            "Rollback",
+            "Top-k",
+            "Paginasi",
+            "Seeding"
+          ],
+          "answer": 1,
+          "explanation": "k adalah jumlah potongan yang diambil."
+        },
+        {
+          "question": "Angka pada kolom vector(1024) harus sama dengan...",
+          "options": [
+            "Jumlah angka dari model embedding",
+            "Jumlah baris di dalam tabel",
+            "Jumlah pengguna aplikasi",
+            "Jumlah halaman dokumen"
+          ],
+          "answer": 0,
+          "explanation": "Setiap model punya ukuran keluaran sendiri."
+        },
+        {
+          "question": "Supaya catatan pengguna A tidak muncul di jawaban pengguna B, perlu...",
+          "options": [
+            "Prompt sistem yang lebih panjang",
+            "Model embedding yang lebih mahal",
+            "Potongan yang lebih kecil ukurannya",
+            "RLS atau filter user_id di server"
+          ],
+          "answer": 3,
+          "explanation": "Akses tetap dijaga di database."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Mengambil 30 potongan untuk setiap pertanyaan, bukan 3 sampai 5, berisiko...",
+      "options": [
+        "Pencarian menjadi jauh lebih tepat untuk semua pertanyaan",
+        "Database menolak semua permintaan pencarian berikutnya",
+        "Embedding pertanyaan harus dibuat ulang tiga puluh kali",
+        "Prompt panjang dan bahan tidak relevan ikut masuk"
+      ],
+      "answer": 3,
+      "explanation": "Lebih banyak tidak selalu lebih baik."
+    },
+    {
+      "type": "susun_alur",
+      "pertanyaan": "Urutkan langkah mencari bahan untuk satu pertanyaan.",
+      "langkah": [
+        "Buat embedding untuk pertanyaan pengguna",
+        "Cari potongan paling mirip di database vektor",
+        "Filter hanya potongan milik pengguna dan versi terbaru",
+        "Ambil 3 sampai 5 potongan teratas",
+        "Masukkan potongan itu ke prompt beserta sumbernya"
+      ],
+      "penjelasan": "Pertanyaan diubah menjadi embedding, dicari yang mirip, disaring sesuai akses dan versi, diambil beberapa teratas, lalu dijadikan bahan prompt."
+    },
+    {
+      "type": "skenario",
+      "judul": "Skenario: Catatan teman ikut muncul",
+      "peran": "Fitur tanya jawab catatan kuliah sudah dipakai beberapa teman.",
+      "situasi": "Seorang teman melapor: jawaban AI menyebut catatan yang **bukan miliknya**.",
+      "langkah": [
+        {
+          "pertanyaan": "Apa penyebab yang paling mungkin?",
+          "pilihan": [
+            {
+              "teks": "Pencarian tidak memfilter potongan berdasarkan pemilik",
+              "akibat": "Potongan semua pengguna ikut dicari bersama.",
+              "terbaik": true
+            },
+            {
+              "teks": "Model chat sedang mengarang catatan",
+              "akibat": "Isinya persis catatan pengguna lain, bukan karangan."
+            },
+            {
+              "teks": "Embedding terlalu panjang",
+              "akibat": "Panjang embedding tidak menentukan pemilik."
+            }
+          ]
+        },
+        {
+          "pertanyaan": "Apa perbaikan yang paling kokoh?",
+          "pilihan": [
+            {
+              "teks": "RLS di tabel potongan dengan policy pemilik, ditambah filter user_id di fungsi pencarian",
+              "akibat": "Walau satu lapis terlupa, lapis lain tetap menjaga.",
+              "terbaik": true
+            },
+            {
+              "teks": "Tambah kalimat \"jangan sebut catatan orang lain\" di prompt sistem",
+              "akibat": "Model tetap menerima catatan orang lain sebagai bahan."
+            },
+            {
+              "teks": "Pisahkan setiap pengguna ke aplikasi berbeda",
+              "akibat": "Terlalu rumit untuk masalah yang bisa diselesaikan aturan akses."
+            }
+          ]
+        }
+      ],
+      "penutup": "RAG dengan data pribadi harus memfilter berdasarkan pemilik di database dan di server, bukan mengandalkan prompt."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Simpan potongan dan embedding di database vektor, misalnya PostgreSQL dengan pgvector.",
+        "Ukuran kolom vektor harus sama dengan keluaran model embedding.",
+        "Cari top-k potongan paling mirip, filter dengan metadata, dan tambahkan indeks untuk data besar.",
+        "Jaga akses dengan RLS atau filter pemilik di server; jangan mengambil terlalu banyak potongan."
+      ]
+    }
+  ]
+}
