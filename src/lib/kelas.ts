@@ -91,3 +91,10 @@ export function ringkasanKelas(courseId: string, progress: UserProgress): Ringka
 export function jalurKelas(courseId: string): { judul: string; keterangan: string }[] {
   return pemakaianKelas(courseId);
 }
+
+/** Judul grup modul di halaman kelas English, dilihat dari awalan id modul. */
+export function judulGrupEnglish(id: string): string | null {
+  const m = /^en-([a-z])\d+$/.exec(id);
+  if (!m) return null;
+  return ({ d: 'English Dasar', u: 'English untuk Dunia IT', m: 'English Menengah (B1)', l: 'English Lanjut (B2)', h: 'English Mahir (C1)' } as Record<string, string>)[m[1]] ?? null;
+}
