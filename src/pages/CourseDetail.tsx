@@ -3,7 +3,7 @@ import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Ikon } from '../components/ui/IkonDesain';
 import { useProgress } from '../context/ProgressContext';
 import { WARNA_KELAS } from './SemuaKelas';
-import { ringkasanKelas, jalurKelas, formatDurasi, lulusProyekAkhir } from '../lib/kelas';
+import { ringkasanKelas, jalurKelas, formatDurasi, lulusProyekAkhir, judulGrupEnglish } from '../lib/kelas';
 import type { StatusModul } from '../lib/kelas';
 
 export default function CourseDetail() {
@@ -139,10 +139,10 @@ export default function CourseDetail() {
                 const isExpanded = openModuleId === m.mod.id;
                 let subTitle = null;
                 if (course.language === 'english') {
-                  const isFirstEnD = m.mod.id.startsWith('en-d') && modul.findIndex(mx => mx.mod.id.startsWith('en-d')) === (m.nomor - 1);
-                  const isFirstEnU = m.mod.id.startsWith('en-u') && modul.findIndex(mx => mx.mod.id.startsWith('en-u')) === (m.nomor - 1);
-                  if (isFirstEnD) subTitle = <h3 className="m-0 mt-2 font-space text-[20px] font-bold">English Dasar</h3>;
-                  if (isFirstEnU) subTitle = <h3 className="m-0 mt-2 font-space text-[20px] font-bold">English untuk Dunia IT</h3>;
+                  const grup = judulGrupEnglish(m.mod.id);
+                  if (grup && modul.findIndex(mx => judulGrupEnglish(mx.mod.id) === grup) === (m.nomor - 1)) {
+                    subTitle = <h3 className="m-0 mt-2 font-space text-[20px] font-bold">{grup}</h3>;
+                  }
                 }
 
                 return (
@@ -251,10 +251,10 @@ export default function CourseDetail() {
             const isExpanded = openModuleId === m.mod.id;
             let subTitle = null;
             if (course.language === 'english') {
-              const isFirstEnD = m.mod.id.startsWith('en-d') && modul.findIndex(mx => mx.mod.id.startsWith('en-d')) === (m.nomor - 1);
-              const isFirstEnU = m.mod.id.startsWith('en-u') && modul.findIndex(mx => mx.mod.id.startsWith('en-u')) === (m.nomor - 1);
-              if (isFirstEnD) subTitle = <h3 className="m-0 mt-2 font-space text-[17px] font-bold">English Dasar</h3>;
-              if (isFirstEnU) subTitle = <h3 className="m-0 mt-2 font-space text-[17px] font-bold">English untuk Dunia IT</h3>;
+              const grup = judulGrupEnglish(m.mod.id);
+              if (grup && modul.findIndex(mx => judulGrupEnglish(mx.mod.id) === grup) === (m.nomor - 1)) {
+                subTitle = <h3 className="m-0 mt-2 font-space text-[17px] font-bold">{grup}</h3>;
+              }
             }
 
             return (
