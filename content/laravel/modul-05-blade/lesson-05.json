@@ -1,0 +1,143 @@
+{
+  "id": "lv-blade-05",
+  "moduleId": "lv-blade",
+  "order": 5,
+  "title": "Formulir di Blade",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Ani ingin pembeli bisa menulis ulasan buku lewat formulir. Saat mencoba, formulirnya langsung ditolak dengan **419 Page Expired**. Ia juga ingin tombol \"Hapus ulasan\", padahal HTML hanya mengenal `method=\"GET\"` dan `method=\"POST\"`.\n\nBlade punya tiga alat penting untuk formulir:\n\n- **`@csrf`**: menyisipkan token keamanan supaya POST diterima.\n- **`@method('DELETE')`**: memberi tahu Laravel bahwa formulir POST ini sebenarnya DELETE (atau PUT/PATCH).\n- **`old('nama')`**: mengisi kembali isian yang sudah diketik kalau formulir dikembalikan karena ada yang salah.\n\nIbarat kotak saran di toko yang hanya menerima kertas bercap toko (token CSRF): kertas tanpa cap dibuang, karena bisa saja diselipkan orang luar."
+    },
+    {
+      "type": "theory",
+      "content": "### View formulir\n\n`resources/views/reviews/create.blade.php`:\n\n```blade\n<x-layout>\n    @if (session('status'))\n        <p class=\"sukses\">{{ session('status') }}</p>\n    @endif\n\n    <form method=\"POST\" action=\"{{ route('reviews.store') }}\">\n        @csrf\n        <label>Nama <input name=\"nama\" value=\"{{ old('nama') }}\"></label>\n        <label>Ulasan <textarea name=\"isi\">{{ old('isi') }}</textarea></label>\n        <button type=\"submit\">Kirim ulasan</button>\n    </form>\n\n    <form method=\"POST\" action=\"{{ route('reviews.destroy', 7) }}\">\n        @csrf\n        @method('DELETE')\n        <button type=\"submit\">Hapus ulasan #7</button>\n    </form>\n</x-layout>\n```\n\n### Controller dan route\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse Illuminate\\Http\\Request;\n\nclass ReviewController extends Controller\n{\n    public function create()\n    {\n        return view('reviews.create');\n    }\n\n    public function store(Request $request)\n    {\n        $nama = $request->input('nama');\n\n        return redirect()->route('reviews.create')->with('status', \"Terima kasih, {$nama}! Ulasan kamu tersimpan.\");\n    }\n\n    public function destroy(int $id)\n    {\n        return redirect()->route('reviews.create')->with('status', \"Ulasan #{$id} dihapus.\");\n    }\n}\n```\n\n```php\n<?php\n\nuse App\\Http\\Controllers\\ReviewController;\nuse Illuminate\\Support\\Facades\\Route;\n\nRoute::view('/', 'home')->name('home');\nRoute::view('/buku', 'home')->name('books.index');\nRoute::get('/ulasan/tulis', [ReviewController::class, 'create'])->name('reviews.create');\nRoute::post('/ulasan', [ReviewController::class, 'store'])->name('reviews.store');\nRoute::delete('/ulasan/{id}', [ReviewController::class, 'destroy'])->name('reviews.destroy');\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### HTML yang dihasilkan\n\n```html\n<form method=\"POST\" action=\"http://localhost:8000/ulasan\">\n<input type=\"hidden\" name=\"_token\" value=\"Xb3kQ...token-acak...9fL2\" autocomplete=\"off\">\n<label>Nama <input name=\"nama\" value=\"\"></label>\n<label>Ulasan <textarea name=\"isi\"></textarea></label>\n<button type=\"submit\">Kirim ulasan</button>\n</form>\n<form method=\"POST\" action=\"http://localhost:8000/ulasan/7\">\n<input type=\"hidden\" name=\"_token\" value=\"Xb3kQ...token-acak...9fL2\" autocomplete=\"off\">\n<input type=\"hidden\" name=\"_method\" value=\"DELETE\">\n<button type=\"submit\">Hapus ulasan #7</button>\n</form>\n```\n\n- `@csrf` menjadi `<input type=\"hidden\" name=\"_token\" value=\"...\">`. Nilainya acak dan berbeda untuk setiap sesi; Laravel mencocokkannya saat formulir dikirim.\n- `@method('DELETE')` menjadi `<input type=\"hidden\" name=\"_method\" value=\"DELETE\">`. Laravel membacanya dan menjalankan route `Route::delete`.\n- `action=\"{{ route('reviews.store') }}\"` memakai nama route, bukan alamat yang ditulis manual.\n\n### Setelah dikirim\n\nController menyimpan (nanti ke database), lalu **redirect** dengan pesan flash. View menampilkan pesan itu dengan `session('status')`:\n\n```text\nTerima kasih, Rina! Ulasan kamu tersimpan.\n```\n\n`old('nama')` bernilai kosong saat formulir pertama dibuka. Fungsinya terasa di modul Form dan Validasi: kalau isian ditolak, Laravel mengembalikan pembeli ke formulir, dan `old()` mengisi ulang apa yang sudah diketik supaya tidak perlu mengetik dari awal.\n\nAset CSS dan JavaScript di proyek Laravel dimuat dengan `@vite(['resources/css/app.css', 'resources/js/app.js'])` di layout, setelah menjalankan `npm install` dan `npm run dev`. Untuk latihan di kelas ini, halaman tanpa CSS pun sudah cukup."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa @csrf**\n\nFormulir POST, PUT, PATCH, dan DELETE tanpa `@csrf` ditolak dengan 419 Page Expired.\n\n**2. Menulis method=\"DELETE\" di tag form**\n\nBrowser tidak mengenalnya dan mengirim GET. Tulis `method=\"POST\"` lalu `@method('DELETE')` di dalam formulir.\n\n**3. Tidak redirect setelah menyimpan**\n\nMenampilkan view langsung setelah POST membuat muat ulang mengirim ulasan dua kali. Redirect dengan pesan flash."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Formulir POST ditolak dengan 419 Page Expired. Yang kurang adalah...",
+          "options": [
+            "@method('POST') di dalam formulir",
+            "@csrf di dalam formulir",
+            "Atribut name di tombol kirim",
+            "Route bernama untuk halaman form"
+          ],
+          "answer": 1,
+          "explanation": "Token CSRF wajib untuk POST, PUT, PATCH, DELETE.",
+          "remedial": "- @csrf wajib di formulir POST, PUT, PATCH, DELETE (tanpa itu 419).\n- method=\"POST\" + @method('PUT' atau 'DELETE') karena browser hanya mengenal GET dan POST.\n- action memakai route(); old('nama') mengisi ulang isian; session('status') menampilkan pesan flash.\n- Redirect setelah menyimpan; aset CSS/JS dimuat dengan @vite."
+        },
+        {
+          "question": "Formulir untuk menghapus ulasan ditulis dengan...",
+          "options": [
+            "method=\"DELETE\" langsung di tag form",
+            "method=\"GET\" dan tautan hapus",
+            "method=\"POST\" dan @method('DELETE')",
+            "Tanpa method karena bawaannya DELETE"
+          ],
+          "answer": 2,
+          "explanation": "Browser hanya mengenal GET dan POST.",
+          "remedial": "- @csrf wajib di formulir POST, PUT, PATCH, DELETE (tanpa itu 419).\n- method=\"POST\" + @method('PUT' atau 'DELETE') karena browser hanya mengenal GET dan POST.\n- action memakai route(); old('nama') mengisi ulang isian; session('status') menampilkan pesan flash.\n- Redirect setelah menyimpan; aset CSS/JS dimuat dengan @vite."
+        },
+        {
+          "question": "Kegunaan old('nama') di value input adalah...",
+          "options": [
+            "Menampilkan nama pembeli yang paling lama terdaftar di toko",
+            "Menghapus isian lama setiap kali formulir dibuka kembali",
+            "Mengisi ulang isian yang sudah diketik saat formulir dikembalikan",
+            "Menyimpan nama yang diketik ke database secara otomatis"
+          ],
+          "answer": 2,
+          "explanation": "Pembeli tidak perlu mengetik dari awal.",
+          "remedial": "- @csrf wajib di formulir POST, PUT, PATCH, DELETE (tanpa itu 419).\n- method=\"POST\" + @method('PUT' atau 'DELETE') karena browser hanya mengenal GET dan POST.\n- action memakai route(); old('nama') mengisi ulang isian; session('status') menampilkan pesan flash.\n- Redirect setelah menyimpan; aset CSS/JS dimuat dengan @vite."
+        },
+        {
+          "question": "@csrf di HTML menjadi...",
+          "options": [
+            "Tag script yang mengenkripsi seluruh isi formulir",
+            "Input tersembunyi bernama _token berisi nilai acak",
+            "Atribut csrf=\"true\" yang ditambahkan di tag form",
+            "Komentar HTML yang tidak berpengaruh apa pun"
+          ],
+          "answer": 1,
+          "explanation": "Laravel mencocokkan token itu saat formulir dikirim.",
+          "remedial": "- @csrf wajib di formulir POST, PUT, PATCH, DELETE (tanpa itu 419).\n- method=\"POST\" + @method('PUT' atau 'DELETE') karena browser hanya mengenal GET dan POST.\n- action memakai route(); old('nama') mengisi ulang isian; session('status') menampilkan pesan flash.\n- Redirect setelah menyimpan; aset CSS/JS dimuat dengan @vite."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Pesan flash dari ->with('status', '...') ditampilkan di view dengan...",
+      "options": [
+        "{{ $status }} tanpa dikirim",
+        "{{ old('status') }}",
+        "{{ session('status') }}",
+        "{{ flash('status') }}"
+      ],
+      "answer": 2,
+      "explanation": "Pesan flash disimpan di sesi."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Formulir ulasan",
+      "pembuka": "Kirim formulir dengan CSRF dan @method.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan php artisan serve menyala",
+        "Layout komponen dari materi 3"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat ReviewController, view reviews/create.blade.php, dan route seperti di teori.",
+          "kode": "php artisan make:controller ReviewController"
+        },
+        {
+          "teks": "Buka /ulasan/tulis, isi nama, lalu kirim.",
+          "hasil": "Terima kasih, Rina! Ulasan kamu tersimpan."
+        },
+        {
+          "teks": "Tekan tombol Hapus ulasan #7.",
+          "hasil": "Ulasan #7 dihapus."
+        },
+        {
+          "teks": "Hapus @csrf dari formulir pertama, kirim lagi, dan lihat 419 Page Expired. Kembalikan @csrf.",
+          "hasil": "419 | Page Expired"
+        }
+      ],
+      "penutup": "@csrf untuk token keamanan, @method untuk PUT/PATCH/DELETE, old() untuk isian lama, session() untuk pesan flash."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi formulir ubah ulasan yang memakai metode PUT.",
+      "code": "<form method=\"POST\" action=\"{{ route('reviews.update', $review['id']) }}\">\n    ___\n    @method('___')\n    <textarea name=\"isi\">{{ old('isi', $review['isi']) }}</textarea>\n    <button type=\"submit\">Simpan</button>\n</form>",
+      "answers": [
+        "@csrf",
+        "PUT"
+      ],
+      "hasil": "Formulir dikirim sebagai PUT ke route reviews.update",
+      "kenapa": "@csrf menyisipkan token keamanan agar formulir diterima, dan @method PUT membuat Laravel memperlakukan POST ini sebagai PUT untuk route update."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "@csrf wajib di formulir POST, PUT, PATCH, DELETE (tanpa itu 419).",
+        "method=\"POST\" + @method('PUT' atau 'DELETE') karena browser hanya mengenal GET dan POST.",
+        "action memakai route(); old('nama') mengisi ulang isian; session('status') menampilkan pesan flash.",
+        "Redirect setelah menyimpan; aset CSS/JS dimuat dengan @vite."
+      ]
+    }
+  ]
+}
