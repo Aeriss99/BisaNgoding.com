@@ -1,0 +1,144 @@
+{
+  "id": "lv-fitur-05",
+  "moduleId": "lv-fitur",
+  "order": 5,
+  "title": "Perintah Artisan Sendiri dan Penjadwalan",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setiap pagi Ani membuka halaman admin dan memeriksa satu per satu buku yang stoknya hampir habis supaya sempat memesan ke penerbit. Pekerjaan berulang seperti ini cocok dikerjakan oleh komputer: dibuat sebagai **perintah Artisan** sendiri, lalu **dijadwalkan** berjalan otomatis setiap pagi.\n\n- **Perintah Artisan**: seperti `php artisan migrate`, tapi buatan sendiri, misalnya `php artisan toko:stok-menipis`.\n- **Scheduler**: daftar perintah dan jadwalnya, ditulis di `routes/console.php`.\n\nIbarat alarm dan daftar tugas piket: tugasnya ditulis jelas (perintah), dan alarm berbunyi pada jam yang ditentukan untuk menjalankannya (jadwal)."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat perintah\n\n```bash\nphp artisan make:command StokMenipis\n```\n\n```text\n   INFO  Console command [app/Console/Commands/StokMenipis.php] created successfully.\n```\n\n```php\n<?php\n\nnamespace App\\Console\\Commands;\n\nuse App\\Models\\Book;\nuse Illuminate\\Console\\Attributes\\Description;\nuse Illuminate\\Console\\Attributes\\Signature;\nuse Illuminate\\Console\\Command;\n\n#[Signature('toko:stok-menipis {--batas=3 : Stok paling banyak yang dianggap menipis}')]\n#[Description('Tampilkan buku yang stoknya menipis')]\nclass StokMenipis extends Command\n{\n    public function handle(): int\n    {\n        $batas = (int) $this->option('batas');\n\n        $books = Book::where('stock', '<=', $batas)->orderBy('stock')->get(['title', 'stock']);\n\n        if ($books->isEmpty()) {\n            $this->info('Semua stok aman.');\n\n            return self::SUCCESS;\n        }\n\n        $this->warn(\"{$books->count()} buku dengan stok {$batas} atau kurang:\");\n        $this->table(['Judul', 'Stok'], $books->toArray());\n\n        return self::SUCCESS;\n    }\n}\n```\n\n- `#[Signature(...)]`: nama perintah dan opsinya. `{--batas=3 : ...}` adalah opsi dengan nilai bawaan 3 dan keterangan.\n- `$this->option('batas')` membaca nilai opsi.\n- `info`, `warn`, dan `table` menampilkan teks berwarna dan tabel di terminal.\n\nPerintah baru langsung terdaftar:\n\n```bash\nphp artisan list toko\n```\n\n```text\nAvailable commands for the \"toko\" namespace:\n  toko:stok-menipis  Tampilkan buku yang stoknya menipis\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Menjalankan\n\n```bash\nphp artisan toko:stok-menipis\n```\n\n```text\n2 buku dengan stok 3 atau kurang:\n+--------------------------+------+\n| Judul                    | Stok |\n+--------------------------+------+\n| Bumi                     | 0    |\n| Sejarah Indonesia Modern | 2    |\n+--------------------------+------+\n```\n\n```bash\nphp artisan toko:stok-menipis --batas=0\n```\n\n```text\n1 buku dengan stok 0 atau kurang:\n+-------+------+\n| Judul | Stok |\n+-------+------+\n| Bumi  | 0    |\n+-------+------+\n```\n\n### Menjadwalkan\n\nDi `routes/console.php`:\n\n```php\n<?php\n\nuse Illuminate\\Support\\Facades\\Schedule;\n\nSchedule::command('toko:stok-menipis')->dailyAt('07:00');\n\nSchedule::command('queue:prune-failed --hours=168')->weekly();\n```\n\n```bash\nphp artisan schedule:list\n```\n\n```text\n  0 7 * * *  php artisan toko:stok-menipis ....... Next Due: ...\n  0 0 * * 0  php artisan queue:prune-failed --hours=168  Next Due: ...\n```\n\nSupaya jadwal berjalan, server cukup punya **satu** baris cron yang menjalankan scheduler setiap menit:\n\n```text\n* * * * * cd /path/ke/proyek && php artisan schedule:run >> /dev/null 2>&1\n```\n\nSetiap menit, `schedule:run` memeriksa perintah mana yang sudah waktunya dijalankan. Di laptop, `php artisan schedule:work` menjalankan scheduler tanpa cron.\n\n### Menguji\n\n```php\npublic function test_stok_menipis(): void\n{\n    $this->seed();\n\n    $this->artisan('toko:stok-menipis --batas=2')\n        ->expectsOutput('2 buku dengan stok 2 atau kurang:')\n        ->expectsTable(['Judul', 'Stok'], [['Bumi', 0], ['Sejarah Indonesia Modern', 2]])\n        ->assertSuccessful();\n\n    $this->artisan('toko:stok-menipis --batas=-1')\n        ->expectsOutput('Semua stok aman.');\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menulis banyak baris cron**\n\nSatu baris cron untuk `schedule:run` sudah cukup; jadwal lainnya diatur di `routes/console.php` dan ikut tersimpan di Git.\n\n**2. Zona waktu salah**\n\n`dailyAt('07:00')` mengikuti `APP_TIMEZONE` (bawaan `UTC`). Atur `APP_TIMEZONE=Asia/Jakarta` di `.env` atau pakai `->timezone('Asia/Jakarta')`.\n\n**3. Perintah lama dijalankan langsung**\n\nPerintah yang lama (misalnya mengirim ratusan email) sebaiknya memasukkan pekerjaan ke antrean, supaya scheduler tidak tertahan."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Nama dan opsi perintah Artisan buatan sendiri ditulis di...",
+          "options": [
+            "Atribut #[Signature(...)]",
+            "File .env dengan COMMAND=",
+            "routes/web.php dengan Route::command",
+            "Nama file migration perintah itu"
+          ],
+          "answer": 0,
+          "explanation": "Misalnya toko:stok-menipis {--batas=3}.",
+          "remedial": "- make:command; #[Signature] berisi nama dan opsi; handle() berisi pekerjaannya.\n- Baca opsi dengan $this->option(); tampilkan dengan info, warn, table.\n- Jadwal di routes/console.php: Schedule::command(...)->dailyAt('07:00'), weekly(), dan lainnya.\n- Server: satu cron * * * * * php artisan schedule:run; laptop: schedule:work; perhatikan APP_TIMEZONE."
+        },
+        {
+          "question": "$this->option('batas') membaca...",
+          "options": [
+            "Kolom batas di tabel books di database",
+            "Nilai opsi --batas yang diketik di terminal",
+            "Isi file batas.txt di folder storage",
+            "Parameter route batas dari routes/web.php"
+          ],
+          "answer": 1,
+          "explanation": "Kalau tidak diketik, memakai nilai bawaan.",
+          "remedial": "- make:command; #[Signature] berisi nama dan opsi; handle() berisi pekerjaannya.\n- Baca opsi dengan $this->option(); tampilkan dengan info, warn, table.\n- Jadwal di routes/console.php: Schedule::command(...)->dailyAt('07:00'), weekly(), dan lainnya.\n- Server: satu cron * * * * * php artisan schedule:run; laptop: schedule:work; perhatikan APP_TIMEZONE."
+        },
+        {
+          "question": "Jadwal perintah ditulis di...",
+          "options": [
+            "routes/schedule.php",
+            "routes/console.php",
+            "config/schedule.php",
+            "database/seeders"
+          ],
+          "answer": 1,
+          "explanation": "Ikut tersimpan di Git.",
+          "remedial": "- make:command; #[Signature] berisi nama dan opsi; handle() berisi pekerjaannya.\n- Baca opsi dengan $this->option(); tampilkan dengan info, warn, table.\n- Jadwal di routes/console.php: Schedule::command(...)->dailyAt('07:00'), weekly(), dan lainnya.\n- Server: satu cron * * * * * php artisan schedule:run; laptop: schedule:work; perhatikan APP_TIMEZONE."
+        },
+        {
+          "question": "Agar jadwal berjalan di server, cron cukup menjalankan...",
+          "options": [
+            "Setiap perintah dengan baris cron sendiri",
+            "php artisan schedule:run setiap menit",
+            "php artisan serve setiap jam",
+            "composer install setiap hari"
+          ],
+          "answer": 1,
+          "explanation": "Satu baris cron untuk semua jadwal.",
+          "remedial": "- make:command; #[Signature] berisi nama dan opsi; handle() berisi pekerjaannya.\n- Baca opsi dengan $this->option(); tampilkan dengan info, warn, table.\n- Jadwal di routes/console.php: Schedule::command(...)->dailyAt('07:00'), weekly(), dan lainnya.\n- Server: satu cron * * * * * php artisan schedule:run; laptop: schedule:work; perhatikan APP_TIMEZONE."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Schedule::command('toko:stok-menipis')->dailyAt('07:00') berjalan jam 14.00 WIB. Penyebabnya...",
+      "options": [
+        "Zona waktu aplikasi masih UTC",
+        "Cron dijalankan setiap jam sekali",
+        "Nama perintah salah ketik di jadwal",
+        "Opsi --batas tidak diisi saat dijadwalkan"
+      ],
+      "answer": 0,
+      "explanation": "07.00 UTC sama dengan 14.00 WIB."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Laporan stok otomatis",
+      "pembuka": "Buat perintah sendiri dan jadwalkan.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books (modul Database)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat perintah dan isi seperti di teori.",
+          "kode": "php artisan make:command StokMenipis"
+        },
+        {
+          "teks": "Jalankan dengan batas bawaan, lalu dengan --batas=0.",
+          "kode": "php artisan toko:stok-menipis\nphp artisan toko:stok-menipis --batas=0",
+          "hasil": "| Bumi | 0 |"
+        },
+        {
+          "teks": "Tambahkan jadwal di routes/console.php dan lihat daftarnya.",
+          "kode": "php artisan schedule:list",
+          "hasil": "0 7 * * *  php artisan toko:stok-menipis"
+        },
+        {
+          "teks": "Jalankan scheduler di laptop (Ctrl+C untuk berhenti).",
+          "kode": "php artisan schedule:work"
+        }
+      ],
+      "penutup": "make:command dengan #[Signature]; jadwalkan di routes/console.php; satu cron schedule:run setiap menit di server."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "jadwalkan laporan stok setiap hari jam 7 pagi.",
+      "code": "// routes/console.php\nSchedule::___('toko:stok-menipis')->___('07:00');",
+      "answers": [
+        "command",
+        "dailyAt"
+      ],
+      "hasil": "schedule:list menampilkan 0 7 * * *",
+      "kenapa": "command menjadwalkan perintah Artisan toko:stok-menipis, dan dailyAt menjalankannya setiap hari pada jam yang ditentukan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "make:command; #[Signature] berisi nama dan opsi; handle() berisi pekerjaannya.",
+        "Baca opsi dengan $this->option(); tampilkan dengan info, warn, table.",
+        "Jadwal di routes/console.php: Schedule::command(...)->dailyAt('07:00'), weekly(), dan lainnya.",
+        "Server: satu cron * * * * * php artisan schedule:run; laptop: schedule:work; perhatikan APP_TIMEZONE."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "id": "lv-fitur-02",
+  "moduleId": "lv-fitur",
+  "order": 2,
+  "title": "Disk, storage:link, dan URL File",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Sampul sudah tersimpan, tapi saat Ani memasang `<img>` di halaman buku, gambarnya tidak muncul. Penyebabnya: file berada di folder `storage/`, sedangkan browser hanya bisa membuka file di folder `public/`. Folder `storage/` sengaja tidak bisa dibuka dari luar karena juga berisi log, sesi, dan file pribadi.\n\nLaravel mengatur penyimpanan dengan **disk**: nama untuk satu tempat penyimpanan. Dua disk bawaan yang paling sering dipakai:\n\n- `local`: file pribadi (misalnya faktur), **tidak** bisa dibuka lewat browser.\n- `public`: file yang boleh dilihat siapa saja (misalnya sampul buku).\n\nIbarat gudang dan etalase: semua barang masuk gudang, tapi hanya barang di etalase yang bisa dilihat pengunjung. `storage:link` membuat \"jendela\" dari etalase ke salah satu rak gudang."
+    },
+    {
+      "type": "theory",
+      "content": "### Lokasi tiap disk\n\n```php\nuse Illuminate\\Support\\Facades\\Storage;\n\necho config('filesystems.disks.local.root') . PHP_EOL;\necho config('filesystems.disks.public.root') . PHP_EOL;\necho Storage::disk('public')->url('covers/laskar.jpg') . PHP_EOL;\n```\n\n```text\nstorage/app/private\nstorage/app/public\nhttp://localhost:8000/storage/covers/laskar.jpg\n```\n\n### Membuat tautan\n\n```bash\nphp artisan storage:link\n```\n\n```text\n   INFO  The [public/storage] link has been connected to [storage/app/public].\n```\n\nPerintah ini membuat **symlink** (pintasan) `public/storage` yang menunjuk ke `storage/app/public`:\n\n```text\nstorage -> storage/app/public\n```\n\nSekarang file `storage/app/public/covers/laskar.jpg` bisa dibuka di `/storage/covers/laskar.jpg`:\n\n```text\nHTTP/1.1 200 OK\nContent-Type: image/jpeg\n```\n\nJalankan `storage:link` sekali di setiap komputer dan server (symlink tidak ikut tersimpan di Git)."
+    },
+    {
+      "type": "theory",
+      "content": "### URL di model\n\nSupaya view tidak perlu tahu letak file, buat **accessor** di model `Book`:\n\n```php\nuse Illuminate\\Database\\Eloquent\\Casts\\Attribute;\nuse Illuminate\\Support\\Facades\\Storage;\n\nprotected function coverUrl(): Attribute\n{\n    return Attribute::get(fn () => $this->cover_path\n        ? Storage::disk('public')->url($this->cover_path)\n        : asset('images/sampul-kosong.png'));\n}\n```\n\nDi Blade:\n\n```blade\n<img src=\"{{ $book->cover_url }}\" alt=\"Sampul {{ $book->title }}\" width=\"120\">\n```\n\nBuku 1 (sudah punya sampul) dan buku 2 (belum punya):\n\n```text\nhttp://localhost:8000/storage/covers/laskar.jpg\nhttp://localhost:8000/images/sampul-kosong.png\n```\n\nAlamat diawali `APP_URL` dari `.env`. Pastikan nilainya sesuai alamat situs di server.\n\n### Disk lain\n\nDi produksi, file sering disimpan di layanan penyimpanan seperti Amazon S3 atau Cloudflare R2. Kodenya tetap sama: cukup ganti disk menjadi `s3` dan isi kuncinya di `.env`. Itulah keuntungan memakai `Storage` dan disk, bukan menulis file langsung dengan fungsi PHP biasa."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Gambar 404 setelah pindah server**\n\n`storage:link` belum dijalankan di server baru. Jalankan sekali setelah deploy.\n\n**2. Menyimpan file pribadi di disk public**\n\nFaktur atau KTP pembeli di disk `public` bisa dibuka siapa saja yang tahu alamatnya. Simpan di `local` dan kirim lewat route yang diperiksa izinnya (misalnya `Storage::download()`).\n\n**3. Menulis alamat secara manual**\n\n`'/storage/' . $path` mudah salah saat disk diganti. Pakai `Storage::disk(...)->url()`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kenapa file di storage/app/public tidak langsung bisa dibuka browser?",
+          "options": [
+            "File gambar harus diubah ke format PDF lebih dulu",
+            "Folder storage hanya boleh berisi file database",
+            "Browser hanya bisa membuka file di folder public/",
+            "Laravel menghapus isi folder storage setiap hari"
+          ],
+          "answer": 2,
+          "explanation": "storage:link membuat jalannya.",
+          "remedial": "- Disk local untuk file pribadi, public untuk file yang boleh dilihat siapa saja.\n- storage:link membuat symlink public/storage -> storage/app/public; jalankan sekali per server.\n- Storage::disk('public')->url($path) membuat alamat file; bungkus dengan accessor di model.\n- Ganti disk (misalnya s3) tanpa mengubah kode lain."
+        },
+        {
+          "question": "php artisan storage:link membuat...",
+          "options": [
+            "Symlink public/storage ke storage/app/public",
+            "Salinan semua file storage ke folder public",
+            "Tabel baru bernama storage di database",
+            "Disk baru bernama link di config/filesystems.php"
+          ],
+          "answer": 0,
+          "explanation": "Pintasan, bukan salinan.",
+          "remedial": "- Disk local untuk file pribadi, public untuk file yang boleh dilihat siapa saja.\n- storage:link membuat symlink public/storage -> storage/app/public; jalankan sekali per server.\n- Storage::disk('public')->url($path) membuat alamat file; bungkus dengan accessor di model.\n- Ganti disk (misalnya s3) tanpa mengubah kode lain."
+        },
+        {
+          "question": "File faktur pembeli sebaiknya disimpan di disk...",
+          "options": [
+            "public, supaya pembeli mudah membukanya kapan saja",
+            "local, lalu dikirim lewat route yang diperiksa izinnya",
+            "s3 tanpa pemeriksaan izin karena sudah ada di internet",
+            "Folder public/ langsung supaya alamatnya lebih pendek"
+          ],
+          "answer": 1,
+          "explanation": "File pribadi tidak boleh bisa dibuka siapa saja.",
+          "remedial": "- Disk local untuk file pribadi, public untuk file yang boleh dilihat siapa saja.\n- storage:link membuat symlink public/storage -> storage/app/public; jalankan sekali per server.\n- Storage::disk('public')->url($path) membuat alamat file; bungkus dengan accessor di model.\n- Ganti disk (misalnya s3) tanpa mengubah kode lain."
+        },
+        {
+          "question": "Storage::disk('public')->url('covers/laskar.jpg') menghasilkan...",
+          "options": [
+            "Isi file gambar laskar.jpg dalam bentuk teks base64 panjang",
+            "Path storage/app/public/covers/laskar.jpg di laptop admin",
+            "Alamat lengkap diawali APP_URL lalu /storage/covers/laskar.jpg",
+            "Error karena file laskar.jpg harus dibuka lebih dulu di tinker"
+          ],
+          "answer": 2,
+          "explanation": "Alamat untuk atribut src.",
+          "remedial": "- Disk local untuk file pribadi, public untuk file yang boleh dilihat siapa saja.\n- storage:link membuat symlink public/storage -> storage/app/public; jalankan sekali per server.\n- Storage::disk('public')->url($path) membuat alamat file; bungkus dengan accessor di model.\n- Ganti disk (misalnya s3) tanpa mengubah kode lain."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Gambar sampul muncul di laptop tapi 404 di server baru. Penyebab yang paling mungkin...",
+      "options": [
+        "storage:link belum dijalankan di server",
+        "Ukuran gambar sampul terlalu kecil",
+        "Database server memakai MySQL, bukan SQLite",
+        "Browser pembeli belum diperbarui ke versi baru"
+      ],
+      "answer": 0,
+      "explanation": "Symlink tidak ikut Git."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Tampilkan sampul",
+      "pembuka": "Hubungkan storage ke public dan tampilkan gambar.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books (modul Database)",
+        "Unggah sampul dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat tautan storage.",
+          "kode": "php artisan storage:link",
+          "hasil": "INFO  The [public/storage] link has been connected to [storage/app/public]."
+        },
+        {
+          "teks": "Tambahkan accessor coverUrl di model Book seperti di teori."
+        },
+        {
+          "teks": "Tampilkan gambar di halaman detail buku dengan $book->cover_url, lalu buka halamannya."
+        },
+        {
+          "teks": "Buka langsung alamat gambarnya di browser.",
+          "hasil": "http://127.0.0.1:8000/storage/covers/....jpg"
+        }
+      ],
+      "penutup": "Disk public untuk file umum, local untuk pribadi; storage:link sekali per server; buat URL dengan Storage::url atau accessor."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "buat alamat gambar sampul dari path di database.",
+      "code": "return Attribute::get(fn () => Storage::___('public')->___($this->cover_path));",
+      "answers": [
+        "disk",
+        "url"
+      ],
+      "hasil": "http://127.0.0.1:8000/storage/covers/....jpg",
+      "kenapa": "disk memilih tempat penyimpanan public, lalu url mengubah path di database menjadi alamat yang bisa dibuka browser."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Disk local untuk file pribadi, public untuk file yang boleh dilihat siapa saja.",
+        "storage:link membuat symlink public/storage -> storage/app/public; jalankan sekali per server.",
+        "Storage::disk('public')->url($path) membuat alamat file; bungkus dengan accessor di model.",
+        "Ganti disk (misalnya s3) tanpa mengubah kode lain."
+      ]
+    }
+  ]
+}
