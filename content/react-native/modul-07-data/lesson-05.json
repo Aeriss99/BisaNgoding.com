@@ -1,0 +1,142 @@
+{
+  "id": "rn-data-05",
+  "moduleId": "rn-data",
+  "order": 5,
+  "title": "TanStack Query: Data Tanpa Repot",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setiap layar Rina sekarang punya tiga state (`data`, `memuat`, `galat`), `useCallback`, `useEffect`, dan `try/catch`. Kodenya berulang di mana-mana. Ditambah masalah baru: saat pengguna pindah ke layar lain lalu kembali, data diambil ulang dari nol dan indikator putar tampil lagi, padahal datanya baru diambil lima detik lalu.\n\n**TanStack Query** (dulu bernama React Query) adalah pustaka yang paling banyak dipakai untuk mengurus data dari server. Ia menyimpan hasil (cache), mengurus memuat dan gagal, mengambil ulang saat perlu, dan mencoba ulang otomatis kalau gagal.\n\nIbarat kulkas di dapur: bahan yang baru dibeli disimpan dulu. Kalau dibutuhkan lagi sebentar kemudian, ambil dari kulkas; baru belanja lagi kalau bahannya sudah lama."
+    },
+    {
+      "type": "theory",
+      "content": "### Memasang dan menyiapkan\n\n```bash\nnpx expo install @tanstack/react-query\n```\n\nDi `src/app/_layout.tsx`, bungkus aplikasi dengan `QueryClientProvider` **sekali**:\n\n```tsx\nimport { QueryClient, QueryClientProvider } from '@tanstack/react-query';\nimport { Stack } from 'expo-router';\n\nconst queryClient = new QueryClient();\n\nexport default function RootLayout() {\n  return (\n    <QueryClientProvider client={queryClient}>\n      <Stack />\n    </QueryClientProvider>\n  );\n}\n```\n\n### Contoh useQuery\n\n```tsx\nimport { useQuery } from '@tanstack/react-query';\nimport { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';\nimport { ambilTodos } from '@/lib/api';\n\nfunction DaftarTodo() {\n  const { data, isPending, isError, error, refetch, isRefetching } = useQuery({\n    queryKey: ['todos'],\n    queryFn: () => ambilTodos(5),\n  });\n\n  if (isPending) return <ActivityIndicator size=\"large\" />;\n  if (isError)\n    return (\n      <View>\n        <Text>Gagal: {error.message}</Text>\n        <Pressable onPress={() => refetch()}>\n          <Text>Coba lagi</Text>\n        </Pressable>\n      </View>\n    );\n  return (\n    <FlatList\n      data={data}\n      keyExtractor={(t) => String(t.id)}\n      renderItem={({ item }) => <Text style={{ padding: 16 }}>{item.title}</Text>}\n      refreshing={isRefetching}\n      onRefresh={refetch}\n    />\n  );\n}\n\nconst queryClient = new QueryClient();\n\nexport default function Index() {\n  return (\n    <QueryClientProvider client={queryClient}>\n      <DaftarTodo />\n    </QueryClientProvider>\n  );\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n| Bagian | Artinya |\n|---|---|\n| `queryKey: ['todos']` | nama data di cache; layar lain dengan kunci yang sama memakai data yang sama |\n| `queryFn` | fungsi yang mengambil data (dari `api.ts`) |\n| `isPending` | belum ada data sama sekali (pertama kali memuat) |\n| `isError`, `error` | gagal, beserta pesannya |\n| `refetch()` | ambil ulang |\n| `isRefetching` | sedang mengambil ulang sementara data lama masih tampil |\n\nData dengan id sebagai bagian kunci: `queryKey: ['todo', id]`, `queryFn: () => ambilTodo(id)`.\n\nUntuk **mengirim** data (POST, PATCH, DELETE), TanStack Query punya `useMutation`. Setelah berhasil, panggil `queryClient.invalidateQueries({ queryKey: ['todos'] })` supaya daftar diambil ulang dengan data terbaru.\n\nSecara bawaan, permintaan yang gagal dicoba ulang 3 kali sebelum `isError` bernilai `true`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa QueryClientProvider**\n\n`useQuery` di luar provider memberi error `No QueryClient set, use QueryClientProvider to set one`. Pasang provider sekali di `_layout.tsx`.\n\n**2. queryKey sama untuk data berbeda**\n\n`['menu']` untuk daftar menu dan untuk detail menu id 5 membuat keduanya saling menimpa di cache. Bedakan: `['menu']` dan `['menu', 5]`.\n\n**3. Membuat QueryClient di dalam komponen**\n\n`const queryClient = new QueryClient()` di dalam fungsi komponen membuat cache baru setiap render, sehingga cache tidak pernah terpakai. Buat sekali di luar komponen."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Apa keuntungan utama TanStack Query dibanding useEffect + fetch manual?",
+          "options": [
+            "Mengurus cache, memuat, gagal, dan coba ulang otomatis",
+            "Membuat aplikasi bisa berjalan tanpa server sama sekali",
+            "Mengganti fetch sehingga tidak perlu internet lagi",
+            "Membuat semua data tersimpan permanen di HP"
+          ],
+          "answer": 0,
+          "explanation": "Pustaka ini mengurus data server beserta cache-nya.",
+          "remedial": "- TanStack Query mengurus data server: cache, memuat, gagal, ambil ulang, dan coba ulang.\n- Pasang QueryClientProvider sekali di _layout.tsx dengan QueryClient yang dibuat di luar komponen.\n- useQuery({ queryKey, queryFn }) memberi data, isPending, isError, error, refetch, isRefetching.\n- queryKey unik per data (['menu', id]); useMutation + invalidateQueries untuk mengirim data."
+        },
+        {
+          "question": "Error No QueryClient set muncul. Penyebabnya adalah...",
+          "options": [
+            "queryKey ditulis sebagai array berisi teks biasa",
+            "Aplikasi belum dibungkus QueryClientProvider",
+            "queryFn memanggil fungsi yang ada di file api.ts",
+            "FlatList memakai refreshing dan onRefresh sekaligus"
+          ],
+          "answer": 1,
+          "explanation": "useQuery butuh provider di atasnya.",
+          "remedial": "- TanStack Query mengurus data server: cache, memuat, gagal, ambil ulang, dan coba ulang.\n- Pasang QueryClientProvider sekali di _layout.tsx dengan QueryClient yang dibuat di luar komponen.\n- useQuery({ queryKey, queryFn }) memberi data, isPending, isError, error, refetch, isRefetching.\n- queryKey unik per data (['menu', id]); useMutation + invalidateQueries untuk mengirim data."
+        },
+        {
+          "question": "Detail menu id 5 sebaiknya memakai queryKey...",
+          "options": [
+            "['menu'] sama seperti daftar menu",
+            "['menu', 5]",
+            "['5']",
+            "'menu-semua'"
+          ],
+          "answer": 1,
+          "explanation": "Sertakan id supaya cache setiap menu terpisah.",
+          "remedial": "- TanStack Query mengurus data server: cache, memuat, gagal, ambil ulang, dan coba ulang.\n- Pasang QueryClientProvider sekali di _layout.tsx dengan QueryClient yang dibuat di luar komponen.\n- useQuery({ queryKey, queryFn }) memberi data, isPending, isError, error, refetch, isRefetching.\n- queryKey unik per data (['menu', id]); useMutation + invalidateQueries untuk mengirim data."
+        },
+        {
+          "question": "Setelah useMutation berhasil menambah todo, cara memperbarui daftar todo adalah...",
+          "options": [
+            "Membuat QueryClient baru di dalam komponen setiap kali berhasil",
+            "Menghapus QueryClientProvider dari layout lalu memasangnya lagi",
+            "queryClient.invalidateQueries({ queryKey: ['todos'] })",
+            "Memanggil useQuery di dalam onPress tombol Simpan setelah kirim"
+          ],
+          "answer": 2,
+          "explanation": "invalidateQueries menandai data lama sehingga diambil ulang.",
+          "remedial": "- TanStack Query mengurus data server: cache, memuat, gagal, ambil ulang, dan coba ulang.\n- Pasang QueryClientProvider sekali di _layout.tsx dengan QueryClient yang dibuat di luar komponen.\n- useQuery({ queryKey, queryFn }) memberi data, isPending, isError, error, refetch, isRefetching.\n- queryKey unik per data (['menu', id]); useMutation + invalidateQueries untuk mengirim data."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kenapa QueryClient dibuat di luar fungsi komponen?",
+      "options": [
+        "Supaya cache tidak dibuat ulang setiap render",
+        "Supaya fetch otomatis berjalan tanpa internet",
+        "Supaya queryKey tidak perlu ditulis di useQuery",
+        "Supaya TypeScript tidak memeriksa tipe data"
+      ],
+      "answer": 0,
+      "explanation": "Satu QueryClient untuk seluruh aplikasi."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: useQuery",
+      "pembuka": "Ganti pengambilan data manual dengan TanStack Query.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)",
+        "HP tersambung ke internet",
+        "File src/lib/api.ts dari materi 4"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang pustakanya di folder proyek.",
+          "kode": "npx expo install @tanstack/react-query"
+        },
+        {
+          "teks": "Bungkus Stack di src/app/_layout.tsx dengan QueryClientProvider seperti contoh."
+        },
+        {
+          "teks": "Ganti isi src/app/index.tsx dengan komponen DaftarTodo dari contoh (export default DaftarTodo).",
+          "hasil": "delectus aut autem ..."
+        },
+        {
+          "teks": "Buat layar kedua /tentang dengan Link dari beranda. Buka /tentang lalu kembali: daftar langsung tampil tanpa indikator putar karena diambil dari cache."
+        }
+      ],
+      "penutup": "TanStack Query menghapus kode berulang untuk memuat, gagal, dan cache. Pola yang dipakai di banyak aplikasi React Native profesional."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ambil detail pesanan berdasarkan id dengan useQuery.",
+      "code": "const { data, isPending } = useQuery({\n  queryKey: ['pesanan', ___],\n  ___: () => ambilPesanan(id),\n});",
+      "answers": [
+        "id",
+        "queryFn"
+      ],
+      "hasil": "Pesanan 7 dan pesanan 8 tersimpan terpisah di cache",
+      "kenapa": "id masuk ke queryKey supaya setiap pesanan punya cache sendiri, dan queryFn berisi fungsi yang mengambil datanya."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "TanStack Query mengurus data server: cache, memuat, gagal, ambil ulang, dan coba ulang.",
+        "Pasang QueryClientProvider sekali di _layout.tsx dengan QueryClient yang dibuat di luar komponen.",
+        "useQuery({ queryKey, queryFn }) memberi data, isPending, isError, error, refetch, isRefetching.",
+        "queryKey unik per data (['menu', id]); useMutation + invalidateQueries untuk mengirim data."
+      ]
+    }
+  ]
+}

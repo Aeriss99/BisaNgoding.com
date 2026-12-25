@@ -1,0 +1,141 @@
+{
+  "id": "rn-simpan-02",
+  "moduleId": "rn-simpan",
+  "order": 2,
+  "title": "Daftar yang Tidak Hilang",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Daftar belanja bahan kedai yang dibuat Rina di aplikasi (gula, susu, biji kopi) hilang setiap kali HP-nya kehabisan baterai. Ia butuh daftar yang otomatis tersimpan setiap ada perubahan, dan otomatis terbaca kembali saat aplikasi dibuka.\n\nPolanya terdiri dari dua efek:\n\n1. **Muat**: saat layar pertama kali tampil, baca daftar dari penyimpanan.\n2. **Simpan**: setiap kali daftar berubah, tulis ulang ke penyimpanan.\n\nIbarat buku catatan yang disalin otomatis ke laci setiap kali kamu menulis: kalau bukunya hilang, salinan di laci masih ada, dan besok pagi kamu menyalinnya kembali ke buku baru."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```tsx\nimport AsyncStorage from '@react-native-async-storage/async-storage';\nimport { useEffect, useState } from 'react';\nimport { Pressable, Text, TextInput, View } from 'react-native';\n\ntype Barang = { id: string; nama: string };\nconst KUNCI = 'daftar-belanja';\n\nexport default function Index() {\n  const [daftar, setDaftar] = useState<Barang[]>([]);\n  const [termuat, setTermuat] = useState(false);\n  const [teks, setTeks] = useState('');\n\n  useEffect(() => {\n    AsyncStorage.getItem(KUNCI)\n      .then((isi) => setDaftar(isi ? JSON.parse(isi) : []))\n      .finally(() => setTermuat(true));\n  }, []);\n\n  useEffect(() => {\n    if (termuat) AsyncStorage.setItem(KUNCI, JSON.stringify(daftar));\n  }, [daftar, termuat]);\n\n  const tambah = () => {\n    if (teks.trim() === '') return;\n    setDaftar((lama) => [...lama, { id: String(Date.now()), nama: teks.trim() }]);\n    setTeks('');\n  };\n\n  if (!termuat) return <Text>Memuat...</Text>;\n  return (\n    <View style={{ padding: 16, gap: 8 }}>\n      <TextInput placeholder=\"Barang\" value={teks} onChangeText={setTeks} onSubmitEditing={tambah} style={{ borderWidth: 1, padding: 10 }} />\n      <Pressable onPress={tambah}>\n        <Text>Tambah</Text>\n      </Pressable>\n      {daftar.map((b) => (\n        <Text key={b.id}>• {b.nama}</Text>\n      ))}\n    </View>\n  );\n}\n```\n\nTambahkan `Gula aren` dan `Susu`, tutup aplikasi, buka lagi: keduanya masih ada."
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa perlu state termuat?\n\nUrutan saat layar pertama kali tampil:\n\n```text\n1. render pertama: daftar = []\n2. efek simpan jalan  -> tanpa penjaga, [] menimpa data lama di penyimpanan!\n3. efek muat selesai  -> daftar lama terbaca, tapi sudah terlambat\n```\n\nPenjaga `if (termuat)` membuat efek simpan **menunggu** sampai data lama selesai dimuat. Tanpanya, daftar kosong awal menimpa data yang tersimpan, dan semua data hilang di setiap pembukaan.\n\n### Efek dengan dependensi\n\n`useEffect(() => {...}, [daftar, termuat])` dijalankan setiap kali `daftar` atau `termuat` berubah. Semua nilai dari luar yang dipakai di dalam efek ditulis di array dependensi.\n\nKalau daftarnya sudah besar dan sering berubah (misalnya setiap huruf yang diketik), menulis seluruh daftar setiap perubahan bisa berat. Untuk itu SQLite (materi 4) lebih tepat, karena bisa mengubah satu baris saja."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Data hilang setiap aplikasi dibuka**\n\nEfek simpan berjalan sebelum efek muat selesai, menimpa data dengan array kosong. Pakai penjaga `termuat`.\n\n**2. Lupa dependensi**\n\n`useEffect(() => { simpan(daftar) }, [])` hanya menyimpan sekali di awal. Tulis `[daftar]` supaya menyimpan setiap perubahan.\n\n**3. JSON.parse pada data rusak**\n\nKalau isi penyimpanan bukan JSON yang benar (misalnya karena versi lama aplikasi menyimpan format lain), `JSON.parse` melempar error. Bungkus dengan `try/catch` dan pakai nilai bawaan kalau gagal."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kenapa efek simpan perlu menunggu state termuat bernilai true?",
+          "options": [
+            "Supaya data tersimpan dua kali agar lebih aman dari kehilangan",
+            "Supaya AsyncStorage tetap bisa dipakai walaupun tanpa internet",
+            "Supaya FlatList bisa menampilkan data langsung dari server API",
+            "Supaya daftar kosong awal tidak menimpa data yang tersimpan"
+          ],
+          "answer": 3,
+          "explanation": "Tanpa penjaga, array kosong awal tersimpan sebelum data lama terbaca.",
+          "remedial": "- Pola penyimpanan otomatis: efek muat sekali di awal, efek simpan setiap data berubah.\n- Pakai penjaga termuat supaya data kosong awal tidak menimpa data tersimpan.\n- Tulis semua nilai yang dipakai di dalam efek di array dependensi.\n- Tangani JSON rusak dengan try/catch; untuk data besar pakai SQLite."
+        },
+        {
+          "question": "useEffect(() => { simpan(daftar); }, []) . Kapan daftar disimpan?",
+          "options": [
+            "Setiap kali isi daftar berubah karena ditambah",
+            "Setiap kali aplikasi ditutup oleh pengguna HP",
+            "Tidak pernah disimpan sama sekali ke penyimpanan",
+            "Hanya sekali saat layar pertama kali tampil"
+          ],
+          "answer": 3,
+          "explanation": "Array dependensi kosong membuat efek hanya berjalan sekali.",
+          "remedial": "- Pola penyimpanan otomatis: efek muat sekali di awal, efek simpan setiap data berubah.\n- Pakai penjaga termuat supaya data kosong awal tidak menimpa data tersimpan.\n- Tulis semua nilai yang dipakai di dalam efek di array dependensi.\n- Tangani JSON rusak dengan try/catch; untuk data besar pakai SQLite."
+        },
+        {
+          "question": "Dependensi yang benar untuk efek yang menyimpan daftar setelah termuat adalah...",
+          "options": [
+            "[] (kosong)",
+            "[daftar, termuat]",
+            "[setDaftar, AsyncStorage]",
+            "[KUNCI, JSON.stringify]"
+          ],
+          "answer": 1,
+          "explanation": "Semua nilai dari luar yang dipakai di dalam efek ditulis sebagai dependensi.",
+          "remedial": "- Pola penyimpanan otomatis: efek muat sekali di awal, efek simpan setiap data berubah.\n- Pakai penjaga termuat supaya data kosong awal tidak menimpa data tersimpan.\n- Tulis semua nilai yang dipakai di dalam efek di array dependensi.\n- Tangani JSON rusak dengan try/catch; untuk data besar pakai SQLite."
+        },
+        {
+          "question": "JSON.parse melempar error karena isi penyimpanan rusak. Penanganan yang tepat adalah...",
+          "options": [
+            "Bungkus dengan try/catch dan pakai nilai bawaan",
+            "Hapus aplikasi lalu pasang ulang dari Play Store",
+            "Abaikan saja karena error itu tidak berbahaya bagi data",
+            "Ganti JSON.parse dengan JSON.stringify di bagian baca"
+          ],
+          "answer": 0,
+          "explanation": "Data rusak ditangani dengan nilai bawaan supaya aplikasi tidak macet.",
+          "remedial": "- Pola penyimpanan otomatis: efek muat sekali di awal, efek simpan setiap data berubah.\n- Pakai penjaga termuat supaya data kosong awal tidak menimpa data tersimpan.\n- Tulis semua nilai yang dipakai di dalam efek di array dependensi.\n- Tangani JSON rusak dengan try/catch; untuk data besar pakai SQLite."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kapan SQLite lebih tepat daripada menyimpan seluruh daftar ke AsyncStorage?",
+      "options": [
+        "Saat data besar dan sering berubah sebagian kecilnya",
+        "Saat data hanya berupa satu pilihan ukuran kopi favorit",
+        "Saat data berupa token login yang harus tetap rahasia",
+        "Saat aplikasi tidak pernah ditutup oleh penggunanya sama sekali"
+      ],
+      "answer": 0,
+      "explanation": "SQLite bisa mengubah satu baris tanpa menulis ulang semuanya."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Daftar belanja",
+      "pembuka": "Buat daftar yang tersimpan otomatis.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)",
+        "AsyncStorage sudah terpasang (materi 1)"
+      ],
+      "langkah": [
+        {
+          "teks": "Ganti isi src/app/index.tsx dengan contoh di teori dan simpan. Tambahkan Gula aren dan Susu.",
+          "hasil": "• Gula aren\n• Susu"
+        },
+        {
+          "teks": "Tutup Expo Go sepenuhnya lalu buka lagi proyeknya.",
+          "hasil": "• Gula aren\n• Susu   <- masih ada"
+        },
+        {
+          "teks": "Hapus if (termuat) dari efek simpan, simpan file, lalu tekan r untuk memuat ulang. Daftarnya kosong karena tertimpa. Kembalikan penjaganya."
+        },
+        {
+          "teks": "Tambahkan tombol Hapus di setiap barang dengan pola filter dari modul State. Hapus satu barang, tutup, lalu buka lagi."
+        }
+      ],
+      "penutup": "Muat sekali saat tampil, simpan setiap berubah, dan jaga supaya data kosong awal tidak menimpa data lama."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "simpan daftar ke AsyncStorage setiap kali berubah, tapi hanya setelah data lama termuat.",
+      "code": "useEffect(() => {\n  if (___) AsyncStorage.setItem(KUNCI, JSON.stringify(daftar));\n}, [daftar, ___]);",
+      "answers": [
+        "termuat",
+        "termuat"
+      ],
+      "hasil": "Tambah barang -> tersimpan; buka ulang -> daftar lama tetap ada",
+      "kenapa": "Penjaga termuat mencegah daftar kosong awal menimpa data lama, dan termuat ikut ditulis di dependensi karena dipakai di dalam efek."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Pola penyimpanan otomatis: efek muat sekali di awal, efek simpan setiap data berubah.",
+        "Pakai penjaga termuat supaya data kosong awal tidak menimpa data tersimpan.",
+        "Tulis semua nilai yang dipakai di dalam efek di array dependensi.",
+        "Tangani JSON rusak dengan try/catch; untuk data besar pakai SQLite."
+      ]
+    }
+  ]
+}

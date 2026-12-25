@@ -1,0 +1,140 @@
+{
+  "id": "rn-simpan-04",
+  "moduleId": "rn-simpan",
+  "order": 4,
+  "title": "SQLite untuk Data Banyak",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Kasir kedai mencatat setiap transaksi di aplikasi. Dalam sebulan ada 6.000 transaksi. Menyimpannya sebagai satu teks JSON raksasa di AsyncStorage berarti setiap transaksi baru harus membaca dan menulis ulang seluruh 6.000 data. Aplikasi makin lambat, dan mencari \"semua transaksi Kopi Susu minggu ini\" harus memeriksa satu per satu.\n\n**SQLite** adalah database kecil yang hidup **di dalam HP**. Datanya tersusun dalam **tabel** berbaris dan berkolom, dan bisa dicari, diurutkan, dan diubah per baris dengan bahasa **SQL**, seperti di Kelas MySQL.\n\nIbarat lemari arsip dengan map berlabel: mencari satu dokumen cukup membuka map yang tepat, tidak perlu mengeluarkan seluruh isi lemari."
+    },
+    {
+      "type": "theory",
+      "content": "### Memasang\n\n```bash\nnpx expo install expo-sqlite\n```\n\n### Contoh\n\n```tsx\nimport { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';\nimport { useEffect, useState } from 'react';\nimport { Pressable, Text, View } from 'react-native';\n\ntype Transaksi = { id: number; menu: string; total: number };\n\nasync function siapkan(db: SQLiteDatabase) {\n  await db.execAsync(`\n    CREATE TABLE IF NOT EXISTS transaksi (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      menu TEXT NOT NULL,\n      total INTEGER NOT NULL\n    );\n  `);\n}\n\nfunction Riwayat() {\n  const db = useSQLiteContext();\n  const [daftar, setDaftar] = useState<Transaksi[]>([]);\n\n  const muat = async () => {\n    setDaftar(await db.getAllAsync<Transaksi>('SELECT * FROM transaksi ORDER BY id DESC LIMIT 20'));\n  };\n\n  useEffect(() => {\n    muat();\n  }, []);\n\n  const catat = async () => {\n    await db.runAsync('INSERT INTO transaksi (menu, total) VALUES (?, ?)', 'Kopi Susu', 18000);\n    await muat();\n  };\n\n  return (\n    <View style={{ padding: 16, gap: 8 }}>\n      <Pressable onPress={catat}>\n        <Text>Catat Kopi Susu</Text>\n      </Pressable>\n      {daftar.map((t) => (\n        <Text key={t.id}>\n          #{t.id} {t.menu} Rp{t.total.toLocaleString('id-ID')}\n        </Text>\n      ))}\n    </View>\n  );\n}\n\nexport default function Index() {\n  return (\n    <SQLiteProvider databaseName=\"kedai.db\" onInit={siapkan}>\n      <Riwayat />\n    </SQLiteProvider>\n  );\n}\n```\n\nSetelah menekan **Catat Kopi Susu** dua kali:\n\n```text\n#2 Kopi Susu Rp18.000\n#1 Kopi Susu Rp18.000\n```\n\nData tetap ada setelah aplikasi ditutup, karena tersimpan di file `kedai.db` di HP."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n| Bagian | Artinya |\n|---|---|\n| `SQLiteProvider databaseName=\"kedai.db\"` | membuka (atau membuat) file database dan menyediakannya untuk komponen di dalamnya |\n| `onInit={siapkan}` | dijalankan sekali sebelum isi tampil: tempat membuat tabel |\n| `useSQLiteContext()` | mengambil database di komponen mana pun di dalam provider |\n| `db.execAsync(sql)` | menjalankan perintah SQL tanpa hasil (membuat tabel) |\n| `db.runAsync(sql, ...nilai)` | `INSERT`, `UPDATE`, `DELETE` dengan nilai |\n| `db.getAllAsync<T>(sql)` | `SELECT` banyak baris, hasilnya array bertipe `T` |\n| `db.getFirstAsync<T>(sql)` | `SELECT` satu baris (atau `null`) |\n\n**Tanda tanya `?` di SQL** diisi oleh nilai sesudahnya secara berurutan. Jangan menyusun SQL dengan menyambung teks dari input pengguna (`'... VALUES (\"' + nama + '\")'`), karena itu membuka celah **SQL injection** dan rusak kalau nama mengandung tanda kutip.\n\nContoh SQL lain:\n\n```sql\nSELECT menu, SUM(total) AS jumlah FROM transaksi GROUP BY menu;\nUPDATE transaksi SET total = ? WHERE id = ?;\nDELETE FROM transaksi WHERE id = ?;\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menyambung input pengguna ke SQL**\n\n`runAsync(\"INSERT INTO transaksi (menu) VALUES ('\" + menu + \"')\")` gagal untuk menu `Kopi 'Spesial'` dan berbahaya. Pakai `?`.\n\n**2. Membuat tabel di setiap layar**\n\n`CREATE TABLE` ditaruh di `onInit` sekali saja, dengan `IF NOT EXISTS` supaya tidak error saat aplikasi dibuka berikutnya.\n\n**3. useSQLiteContext di luar provider**\n\nKomponen yang memanggil `useSQLiteContext` harus berada di dalam `SQLiteProvider`, biasanya dipasang di `src/app/_layout.tsx` supaya semua layar bisa memakainya."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kenapa SQLite lebih cocok daripada AsyncStorage untuk 6.000 transaksi?",
+          "options": [
+            "SQLite menyimpan data di server sehingga tidak memakai memori HP sama sekali",
+            "SQLite tidak membutuhkan perintah apa pun untuk menyimpan data transaksi",
+            "AsyncStorage tidak bisa dipakai di Android untuk menyimpan angka total",
+            "Data bisa dicari dan diubah per baris tanpa menulis ulang semuanya"
+          ],
+          "answer": 3,
+          "explanation": "SQLite bekerja per baris dan mendukung pencarian dengan SQL.",
+          "remedial": "- SQLite (expo-sqlite) adalah database dengan tabel dan SQL di dalam HP, cocok untuk data banyak.\n- SQLiteProvider membuka database; onInit membuat tabel; useSQLiteContext mengambil database di komponen.\n- execAsync untuk perintah tanpa hasil, runAsync untuk INSERT/UPDATE/DELETE, getAllAsync dan getFirstAsync untuk SELECT.\n- Selalu pakai parameter ? untuk nilai; jangan menyambung input pengguna ke SQL."
+        },
+        {
+          "question": "Di mana CREATE TABLE IF NOT EXISTS sebaiknya dijalankan?",
+          "options": [
+            "Di setiap kali tombol Catat ditekan oleh kasir kedai",
+            "Di renderItem untuk setiap baris daftar transaksi",
+            "Di file app.json bagian plugins milik expo-sqlite",
+            "Di onInit milik SQLiteProvider, sekali saat dibuka"
+          ],
+          "answer": 3,
+          "explanation": "onInit dijalankan sekali sebelum isi tampil.",
+          "remedial": "- SQLite (expo-sqlite) adalah database dengan tabel dan SQL di dalam HP, cocok untuk data banyak.\n- SQLiteProvider membuka database; onInit membuat tabel; useSQLiteContext mengambil database di komponen.\n- execAsync untuk perintah tanpa hasil, runAsync untuk INSERT/UPDATE/DELETE, getAllAsync dan getFirstAsync untuk SELECT.\n- Selalu pakai parameter ? untuk nilai; jangan menyambung input pengguna ke SQL."
+        },
+        {
+          "question": "db.runAsync('INSERT INTO transaksi (menu, total) VALUES (?, ?)', 'Teh', 8000) . Nilai kolom total adalah...",
+          "options": [
+            "'Teh'",
+            "Tanda tanya ?",
+            "NULL",
+            "8000"
+          ],
+          "answer": 3,
+          "explanation": "Tanda tanya diisi berurutan oleh nilai sesudahnya.",
+          "remedial": "- SQLite (expo-sqlite) adalah database dengan tabel dan SQL di dalam HP, cocok untuk data banyak.\n- SQLiteProvider membuka database; onInit membuat tabel; useSQLiteContext mengambil database di komponen.\n- execAsync untuk perintah tanpa hasil, runAsync untuk INSERT/UPDATE/DELETE, getAllAsync dan getFirstAsync untuk SELECT.\n- Selalu pakai parameter ? untuk nilai; jangan menyambung input pengguna ke SQL."
+        },
+        {
+          "question": "Kenapa nilai sebaiknya dikirim lewat tanda tanya, bukan disambung ke teks SQL?",
+          "options": [
+            "Supaya perintah SQL bisa berjalan tanpa database sama sekali",
+            "Karena SQLite tidak bisa membaca huruf kecil di dalam perintah",
+            "Supaya data otomatis ikut tersimpan di AsyncStorage juga",
+            "Mencegah SQL injection dan error karena tanda kutip"
+          ],
+          "answer": 3,
+          "explanation": "Parameter ? aman dari isi input pengguna.",
+          "remedial": "- SQLite (expo-sqlite) adalah database dengan tabel dan SQL di dalam HP, cocok untuk data banyak.\n- SQLiteProvider membuka database; onInit membuat tabel; useSQLiteContext mengambil database di komponen.\n- execAsync untuk perintah tanpa hasil, runAsync untuk INSERT/UPDATE/DELETE, getAllAsync dan getFirstAsync untuk SELECT.\n- Selalu pakai parameter ? untuk nilai; jangan menyambung input pengguna ke SQL."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Fungsi untuk mengambil banyak baris hasil SELECT adalah...",
+      "options": [
+        "db.execAsync",
+        "db.runAsync",
+        "db.getAllAsync",
+        "db.openDatabaseAsync"
+      ],
+      "answer": 2,
+      "explanation": "getAllAsync mengembalikan array baris."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Riwayat transaksi",
+      "pembuka": "Simpan data di database SQLite di HP.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang expo-sqlite di folder proyek.",
+          "kode": "npx expo install expo-sqlite"
+        },
+        {
+          "teks": "Ganti isi src/app/index.tsx dengan contoh di teori dan simpan. Tekan Catat Kopi Susu dua kali.",
+          "hasil": "#2 Kopi Susu Rp18.000\n#1 Kopi Susu Rp18.000"
+        },
+        {
+          "teks": "Tutup dan buka lagi Expo Go. Riwayat masih ada."
+        },
+        {
+          "teks": "Tambahkan tombol Hapus semua yang menjalankan db.runAsync('DELETE FROM transaksi') lalu muat()."
+        }
+      ],
+      "penutup": "SQLite adalah database sungguhan di dalam HP: tabel, SQL, dan parameter ? untuk nilai."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ubah total transaksi tertentu dengan parameter yang aman.",
+      "code": "await db.___('UPDATE transaksi SET total = ? WHERE id = ___', 20000, id);",
+      "answers": [
+        "runAsync",
+        "?"
+      ],
+      "hasil": "Transaksi dengan id itu sekarang Rp20.000",
+      "kenapa": "runAsync menjalankan UPDATE, dan setiap tanda tanya diisi berurutan oleh 20000 dan id sehingga aman dari SQL injection."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "SQLite (expo-sqlite) adalah database dengan tabel dan SQL di dalam HP, cocok untuk data banyak.",
+        "SQLiteProvider membuka database; onInit membuat tabel; useSQLiteContext mengambil database di komponen.",
+        "execAsync untuk perintah tanpa hasil, runAsync untuk INSERT/UPDATE/DELETE, getAllAsync dan getFirstAsync untuk SELECT.",
+        "Selalu pakai parameter ? untuk nilai; jangan menyambung input pengguna ke SQL."
+      ]
+    }
+  ]
+}
