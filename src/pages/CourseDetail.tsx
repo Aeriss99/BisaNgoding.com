@@ -82,7 +82,7 @@ export default function CourseDetail() {
   const paths = courseId ? jalurKelas(courseId) : [];
 
   let jenisKelas = 'Praktik di komputer sendiri';
-  if (course.id === 'spring-boot' || course.language === 'devops' || course.language === 'react-native') {
+  if (course.id === 'spring-boot' || course.language === 'devops' || course.language === 'react-native' || course.language === 'laravel') {
     jenisKelas = 'Teori + praktik di komputer sendiri';
   } else if (['java', 'javascript', 'typescript', 'python', 'nodejs', 'php'].includes(course.language) || course.id === 'tailwind' || course.id === 'react') {
     jenisKelas = 'Latihan jalan di browser';

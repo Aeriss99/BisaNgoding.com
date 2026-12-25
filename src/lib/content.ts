@@ -23,8 +23,9 @@ import microservicesModules from '../../content/microservices/modules.json';
 import uiuxModules from '../../content/uiux/modules.json';
 import aiModules from '../../content/ai/modules.json';
 import reactNativeModules from '../../content/react-native/modules.json';
+import laravelModules from '../../content/laravel/modules.json';
 
-export const modulesData = [...javaModules, ...jsModules, ...englishModules, ...gitModules, ...mysqlModules, ...linuxModules, ...htmlCssModules, ...restApiModules, ...springBootModules, ...devopsModules, ...tailwindModules, ...reactModules, ...excelModules, ...pythonModules, ...typescriptModules, ...nodejsModules, ...phpModules, ...kerjaSeModules, ...microservicesModules, ...uiuxModules, ...aiModules, ...reactNativeModules] as Module[];
+export const modulesData = [...javaModules, ...jsModules, ...englishModules, ...gitModules, ...mysqlModules, ...linuxModules, ...htmlCssModules, ...restApiModules, ...springBootModules, ...devopsModules, ...tailwindModules, ...reactModules, ...excelModules, ...pythonModules, ...typescriptModules, ...nodejsModules, ...phpModules, ...kerjaSeModules, ...microservicesModules, ...uiuxModules, ...aiModules, ...reactNativeModules, ...laravelModules] as Module[];
 export const coursesData = coursesJson as Course[];
 
 /**
