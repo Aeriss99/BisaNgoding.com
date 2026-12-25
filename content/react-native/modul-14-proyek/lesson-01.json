@@ -1,0 +1,143 @@
+{
+  "id": "rn-proyek-01",
+  "moduleId": "rn-proyek",
+  "order": 1,
+  "title": "Merancang Aplikasi Todolist",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Saatnya menggabungkan semua yang sudah dipelajari menjadi **satu aplikasi utuh** yang bisa dipasang di HP: **Tugasku**, aplikasi daftar tugas untuk karyawan kedai Rina. Setiap karyawan bisa mencatat pekerjaan (beli biji kopi, bersihkan mesin), mencentang yang sudah selesai, menyaring, mengubah, dan menghapusnya. Datanya tetap ada walau aplikasi ditutup.\n\nSebelum menulis kode, rancang dulu **fitur**, **layar**, dan **data**. Rancangan yang jelas membuat kode lebih mudah ditulis dan diuji.\n\nIbarat membangun kedai: gambar denahnya dulu (dapur di mana, kasir di mana, pintu di mana), baru tukang mulai bekerja. Mengubah denah di kertas jauh lebih murah daripada membongkar tembok."
+    },
+    {
+      "type": "theory",
+      "content": "### Fitur\n\n1. Melihat daftar tugas dan jumlah tugas yang masih aktif.\n2. Menambah tugas baru (judul wajib, catatan opsional).\n3. Mencentang tugas selesai dan menghapus tugas.\n4. Menyaring: Semua, Aktif, Selesai; menghapus semua yang selesai sekaligus.\n5. Membuka detail tugas untuk mengubah atau menghapusnya.\n6. Data tetap tersimpan setelah aplikasi ditutup.\n\n### Layar dan rute\n\n| Layar | File | Alamat |\n|---|---|---|\n| Daftar tugas | `src/app/index.tsx` | `/` |\n| Tugas baru (modal) | `src/app/tambah.tsx` | `/tambah` |\n| Detail tugas | `src/app/tugas/[id].tsx` | `/tugas/abc123` |\n\n### Struktur folder\n\n```text\ntodolist-rn/\n├── app.json\n├── package.json\n└── src/\n    ├── app/\n    │   ├── _layout.tsx        Stack dan judul layar\n    │   ├── index.tsx          daftar tugas\n    │   ├── tambah.tsx         modal tugas baru\n    │   └── tugas/\n    │       └── [id].tsx       detail dan ubah tugas\n    ├── components/\n    │   ├── baris-tugas.tsx    satu baris tugas\n    │   └── pilih-filter.tsx   Semua / Aktif / Selesai\n    └── store/\n        ├── tugas.ts           store Zustand + persist\n        └── tugas.test.ts      test store\n```\n\n### Memilih alat state\n\nDaftar tugas dipakai di tiga layar dan sering berubah, lalu harus tersimpan. Sesuai tabel keputusan di modul State Global: **Zustand + persist ke AsyncStorage**. Isi kotak teks di formulir cukup `useState` lokal. Id tugas yang sedang dibuka ada di **parameter rute**."
+    },
+    {
+      "type": "theory",
+      "content": "### Store tugas\n\n`src/store/tugas.ts`:\n\n```ts\nimport AsyncStorage from '@react-native-async-storage/async-storage';\nimport { create } from 'zustand';\nimport { createJSONStorage, persist } from 'zustand/middleware';\n\nexport type Tugas = {\n  id: string;\n  judul: string;\n  catatan: string;\n  selesai: boolean;\n};\n\nexport type Filter = 'semua' | 'aktif' | 'selesai';\n\ntype IsiTugas = {\n  tugas: Tugas[];\n  filter: Filter;\n  tambah: (judul: string, catatan: string) => void;\n  ubah: (id: string, judul: string, catatan: string) => void;\n  centang: (id: string) => void;\n  hapus: (id: string) => void;\n  hapusSelesai: () => void;\n  aturFilter: (filter: Filter) => void;\n};\n\nconst buatId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);\n\nexport const useTugas = create<IsiTugas>()(\n  persist(\n    (set) => ({\n      tugas: [],\n      filter: 'semua',\n      tambah: (judul, catatan) =>\n        set((s) => ({ tugas: [{ id: buatId(), judul: judul.trim(), catatan: catatan.trim(), selesai: false }, ...s.tugas] })),\n      ubah: (id, judul, catatan) =>\n        set((s) => ({ tugas: s.tugas.map((t) => (t.id === id ? { ...t, judul: judul.trim(), catatan: catatan.trim() } : t)) })),\n      centang: (id) =>\n        set((s) => ({ tugas: s.tugas.map((t) => (t.id === id ? { ...t, selesai: !t.selesai } : t)) })),\n      hapus: (id) => set((s) => ({ tugas: s.tugas.filter((t) => t.id !== id) })),\n      hapusSelesai: () => set((s) => ({ tugas: s.tugas.filter((t) => !t.selesai) })),\n      aturFilter: (filter) => set({ filter }),\n    }),\n    {\n      name: 'todolist-rn',\n      storage: createJSONStorage(() => AsyncStorage),\n      partialize: (s) => ({ tugas: s.tugas }),\n    },\n  ),\n);\n\nexport const pilihTerlihat = (s: IsiTugas) =>\n  s.filter === 'aktif' ? s.tugas.filter((t) => !t.selesai) : s.filter === 'selesai' ? s.tugas.filter((t) => t.selesai) : s.tugas;\n\nexport const hitungAktif = (s: IsiTugas) => s.tugas.filter((t) => !t.selesai).length;\n```\n\n- Setiap `Tugas` punya `id` unik, `judul`, `catatan`, dan `selesai`.\n- `buatId` membuat id dari waktu sekarang ditambah huruf acak, cukup unik untuk satu HP.\n- Tugas baru ditaruh **paling atas** dan judulnya dirapikan dengan `trim()`.\n- `partialize` hanya menyimpan `tugas`. Pilihan `filter` selalu kembali ke Semua saat aplikasi dibuka.\n- `pilihTerlihat` dan `hitungAktif` adalah **selector**: data yang dihitung dari `tugas`, bukan disimpan terpisah.\n\nSemua perubahan memakai array baru (`map`, `filter`, `[...]`), tidak pernah mengubah array lama secara langsung."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Langsung menulis layar tanpa rancangan**\n\nDi tengah jalan baru sadar data harus dipakai tiga layar, lalu semuanya ditulis ulang. Tentukan layar, data, dan alat state di awal.\n\n**2. Menyimpan jumlah aktif di store**\n\nKalau `jumlahAktif` disimpan terpisah, mudah lupa diperbarui saat tugas dicentang atau dihapus. Hitung dengan selector.\n\n**3. Memakai urutan array sebagai id**\n\nKalau id adalah posisi (0, 1, 2), menghapus satu tugas membuat id tugas lain bergeser dan layar detail membuka tugas yang salah. Pakai id unik yang tidak berubah."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Alat state yang dipilih untuk daftar tugas adalah...",
+          "options": [
+            "useState di layar daftar saja tanpa disimpan",
+            "Context yang diisi dari server setiap detik",
+            "Zustand dengan persist ke AsyncStorage",
+            "SecureStore terenkripsi untuk setiap tugas"
+          ],
+          "answer": 2,
+          "explanation": "Dipakai banyak layar, sering berubah, dan harus tersimpan.",
+          "remedial": "- Rancang fitur, layar, rute, dan alat state sebelum menulis kode.\n- Tiga layar: daftar (/), tambah (/tambah, modal), detail (/tugas/[id]).\n- Store Zustand + persist (AsyncStorage) dengan aksi tambah, ubah, centang, hapus, hapusSelesai, aturFilter.\n- Id unik yang tetap; jumlah aktif dan daftar terlihat dihitung dengan selector."
+        },
+        {
+          "question": "Kenapa id tugas tidak memakai posisi di array?",
+          "options": [
+            "Karena array tidak boleh berisi objek di dalam Zustand",
+            "Posisi bergeser saat tugas dihapus sehingga id berubah",
+            "Karena FlatList hanya menerima id berupa huruf saja",
+            "Karena posisi array selalu dimulai dari angka satu"
+          ],
+          "answer": 1,
+          "explanation": "Id harus tetap untuk satu tugas selamanya.",
+          "remedial": "- Rancang fitur, layar, rute, dan alat state sebelum menulis kode.\n- Tiga layar: daftar (/), tambah (/tambah, modal), detail (/tugas/[id]).\n- Store Zustand + persist (AsyncStorage) dengan aksi tambah, ubah, centang, hapus, hapusSelesai, aturFilter.\n- Id unik yang tetap; jumlah aktif dan daftar terlihat dihitung dengan selector."
+        },
+        {
+          "question": "Gunanya partialize: (s) => ({ tugas: s.tugas }) di store ini adalah...",
+          "options": [
+            "Menyimpan semua state termasuk fungsi-fungsi aksinya",
+            "Membagi daftar tugas menjadi beberapa file terpisah",
+            "Menghapus tugas yang sudah selesai secara otomatis",
+            "Hanya menyimpan daftar tugas, bukan pilihan filter"
+          ],
+          "answer": 3,
+          "explanation": "Filter kembali ke Semua setiap aplikasi dibuka.",
+          "remedial": "- Rancang fitur, layar, rute, dan alat state sebelum menulis kode.\n- Tiga layar: daftar (/), tambah (/tambah, modal), detail (/tugas/[id]).\n- Store Zustand + persist (AsyncStorage) dengan aksi tambah, ubah, centang, hapus, hapusSelesai, aturFilter.\n- Id unik yang tetap; jumlah aktif dan daftar terlihat dihitung dengan selector."
+        },
+        {
+          "question": "Layar detail tugas memakai file...",
+          "options": [
+            "src/app/detail-tugas-id.tsx",
+            "src/app/tugas/[id].tsx",
+            "src/store/tugas/[id].ts",
+            "src/components/[id].tsx"
+          ],
+          "answer": 1,
+          "explanation": "Rute dinamis dengan parameter id.",
+          "remedial": "- Rancang fitur, layar, rute, dan alat state sebelum menulis kode.\n- Tiga layar: daftar (/), tambah (/tambah, modal), detail (/tugas/[id]).\n- Store Zustand + persist (AsyncStorage) dengan aksi tambah, ubah, centang, hapus, hapusSelesai, aturFilter.\n- Id unik yang tetap; jumlah aktif dan daftar terlihat dihitung dengan selector."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Jumlah tugas aktif sebaiknya...",
+      "options": [
+        "Dihitung dengan selector hitungAktif",
+        "Disimpan sebagai angka terpisah di store",
+        "Disimpan di AsyncStorage dengan kunci sendiri",
+        "Dihitung manual oleh pengguna di layar"
+      ],
+      "answer": 0,
+      "explanation": "Data turunan dihitung, bukan disimpan."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Proyek Tugasku",
+      "pembuka": "Buat proyek dan store tugas.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Node.js dan Expo Go seperti di modul pertama"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat proyek baru lalu masuk ke foldernya.",
+          "kode": "npx create-expo-app@latest todolist-rn\ncd todolist-rn",
+          "hasil": "✅ Your project is ready!"
+        },
+        {
+          "teks": "Kosongkan contoh bawaan. Jawab Y kalau ingin memindahkan contoh ke folder example.",
+          "kode": "npm run reset-project"
+        },
+        {
+          "teks": "Pasang paket yang dibutuhkan.",
+          "kode": "npx expo install @react-native-async-storage/async-storage\nnpm install zustand"
+        },
+        {
+          "teks": "Buat src/store/tugas.ts berisi store di teori. Jalankan Metro dan buka di Expo Go untuk memastikan belum ada error.",
+          "kode": "npx expo start"
+        }
+      ],
+      "penutup": "Rancang fitur, layar, dan data dulu. Store tugas memakai Zustand + persist dengan selector untuk data turunan."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi aksi centang supaya membalik status selesai satu tugas.",
+      "code": "centang: (id) =>\n  set((s) => ({\n    tugas: s.tugas.___((t) => (t.id === id ? { ...t, selesai: ___t.selesai } : t)),\n  })),",
+      "answers": [
+        "map",
+        "!"
+      ],
+      "hasil": "Beli biji kopi: selesai false -> true -> false",
+      "kenapa": "map membuat array baru dengan tugas yang id-nya cocok diganti salinan berisi selesai yang dibalik dengan operator tidak."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Rancang fitur, layar, rute, dan alat state sebelum menulis kode.",
+        "Tiga layar: daftar (/), tambah (/tambah, modal), detail (/tugas/[id]).",
+        "Store Zustand + persist (AsyncStorage) dengan aksi tambah, ubah, centang, hapus, hapusSelesai, aturFilter.",
+        "Id unik yang tetap; jumlah aktif dan daftar terlihat dihitung dengan selector."
+      ]
+    }
+  ]
+}
