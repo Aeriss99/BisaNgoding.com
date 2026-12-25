@@ -1,0 +1,142 @@
+{
+  "id": "lv-query-02",
+  "moduleId": "lv-query",
+  "order": 2,
+  "title": "Menyaring dengan where",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Pembeli ingin melihat buku karya Tere Liye saja, buku di bawah Rp90.000, atau buku yang terbit antara 2010 dan 2015. Admin ingin melihat buku yang stoknya habis supaya bisa dipesan ulang. Semua itu adalah **penyaringan** data.\n\nMengambil semua buku lalu menyaring di PHP membuat database mengirim ribuan baris yang tidak dipakai. Lebih hemat kalau database yang menyaring, sehingga hanya baris yang cocok yang dikirim. Query Builder melakukannya dengan method **`where`** dan kawan-kawannya, yang diterjemahkan menjadi `WHERE` di SQL.\n\nIbarat meminta petugas gudang \"ambilkan buku Tere Liye saja\", bukan meminta semua buku dikeluarkan lalu kamu memilah sendiri di depan pintu."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```php\nuse Illuminate\\Support\\Facades\\DB;\n\n$tampil = fn ($q) => $q->pluck('title')->implode(', ') . PHP_EOL;\n\necho '1. ' . $tampil(DB::table('books')->where('author', 'Tere Liye'));\necho '2. ' . $tampil(DB::table('books')->where('price', '<', 90000));\necho '3. ' . $tampil(DB::table('books')->where('stock', '>', 0)->where('price', '<=', 100000));\necho '4. ' . $tampil(DB::table('books')->where('stock', 0)->orWhere('price', '>', 120000));\necho '5. ' . $tampil(DB::table('books')->whereBetween('year', [2010, 2015]));\necho '6. ' . $tampil(DB::table('books')->whereIn('category_id', [2, 3]));\necho '7. ' . $tampil(DB::table('books')->whereNull('year'));\necho '8. ' . $tampil(DB::table('books')->where('title', 'like', '%an%'));\n```\n\nHasilnya:\n\n```text\n1. Bumi, Hujan\n2. Laskar Pelangi, Kancil yang Cerdik, Hujan\n3. Laskar Pelangi, Kancil yang Cerdik, Hujan\n4. Bumi, Sejarah Indonesia Modern\n5. Bumi, Pulang\n6. Sejarah Indonesia Modern, Kancil yang Cerdik\n7. Kancil yang Cerdik\n8. Laskar Pelangi, Pulang, Kancil yang Cerdik, Hujan\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n| Kode | Arti SQL |\n|---|---|\n| `where('author', 'Tere Liye')` | `author = 'Tere Liye'` (operator `=` bisa tidak ditulis) |\n| `where('price', '<', 90000)` | `price < 90000` |\n| `->where(...)->where(...)` | kedua syarat harus terpenuhi (`AND`) |\n| `->orWhere(...)` | salah satu cukup (`OR`) |\n| `whereBetween('year', [2010, 2015])` | antara dua nilai, termasuk ujungnya |\n| `whereIn('category_id', [2, 3])` | nilainya ada di daftar |\n| `whereNull('year')` / `whereNotNull` | kolom kosong / tidak kosong |\n| `where('title', 'like', '%an%')` | judul mengandung \"an\" |\n\nPada contoh 8, `%` berarti \"huruf apa saja, berapa pun banyaknya\". `%an%` cocok dengan judul yang mengandung \"an\" di bagian mana pun: Laskar Pel**an**gi, Pul**an**g, Kancil y**an**g Cerdik, dan Huj**an**. Di SQLite dan MySQL, `like` tidak membedakan huruf besar dan kecil untuk huruf biasa.\n\n### Grup syarat dengan closure\n\nSaat `where` dan `orWhere` dicampur, kelompokkan dengan closure supaya artinya jelas:\n\n```php\nDB::table('books')\n    ->where('stock', '>', 0)\n    ->where(function ($q) {\n        $q->where('author', 'Tere Liye')->orWhere('price', '<', 50000);\n    })\n    ->get();\n```\n\nArtinya: stok ada **dan** (penulisnya Tere Liye **atau** harganya di bawah 50.000). Tanpa closure, `OR` bisa meloloskan buku yang stoknya habis."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mencampur where dan orWhere tanpa grup**\n\n`where('stock', '>', 0)->where('author', 'Tere Liye')->orWhere('price', '<', 50000)` meloloskan buku murah walau stoknya 0. Pakai closure untuk mengelompokkan.\n\n**2. Membandingkan dengan null memakai where**\n\n`where('year', null)` tidak bekerja seperti yang diharapkan di semua database. Pakai `whereNull('year')`.\n\n**3. Menempelkan isian pengguna ke teks SQL**\n\n`whereRaw(\"title like '%$cari%'\")` membuka celah SQL injection. Pakai `where('title', 'like', \"%{$cari}%\")`; nilainya dikirim terpisah dengan aman."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "where('stock', '>', 0)->where('price', '<=', 100000) berarti...",
+          "options": [
+            "Stok lebih dari 0 atau harga paling banyak 100000",
+            "Stok lebih dari 0 dan harga paling banyak 100000",
+            "Hanya buku dengan stok tepat 100000",
+            "Semua buku tanpa disaring"
+          ],
+          "answer": 1,
+          "explanation": "Dua where berarti AND.",
+          "remedial": "- where('kolom', nilai) atau where('kolom', 'operator', nilai); beberapa where berarti AND.\n- orWhere untuk OR; kelompokkan dengan closure kalau mencampur AND dan OR.\n- whereBetween, whereIn, whereNull/whereNotNull, dan like dengan %.\n- Jangan menempelkan isian pengguna ke SQL mentah; Query Builder mengirim nilai dengan aman."
+        },
+        {
+          "question": "Menyaring buku yang tahun terbitnya kosong memakai...",
+          "options": [
+            "where('year', '')",
+            "where('year', 0)",
+            "whereNull('year')",
+            "whereEmpty('year')"
+          ],
+          "answer": 2,
+          "explanation": "NULL diperiksa dengan whereNull.",
+          "remedial": "- where('kolom', nilai) atau where('kolom', 'operator', nilai); beberapa where berarti AND.\n- orWhere untuk OR; kelompokkan dengan closure kalau mencampur AND dan OR.\n- whereBetween, whereIn, whereNull/whereNotNull, dan like dengan %.\n- Jangan menempelkan isian pengguna ke SQL mentah; Query Builder mengirim nilai dengan aman."
+        },
+        {
+          "question": "Buku dengan category_id 2 atau 3 disaring dengan...",
+          "options": [
+            "whereBetween('category_id', 2)",
+            "whereIn('category_id', [2, 3])",
+            "where('category_id', '2,3')",
+            "whereAll('category_id', [2, 3])"
+          ],
+          "answer": 1,
+          "explanation": "whereIn untuk daftar nilai.",
+          "remedial": "- where('kolom', nilai) atau where('kolom', 'operator', nilai); beberapa where berarti AND.\n- orWhere untuk OR; kelompokkan dengan closure kalau mencampur AND dan OR.\n- whereBetween, whereIn, whereNull/whereNotNull, dan like dengan %.\n- Jangan menempelkan isian pengguna ke SQL mentah; Query Builder mengirim nilai dengan aman."
+        },
+        {
+          "question": "Kenapa where('title', 'like', \"%{$cari}%\") lebih aman daripada whereRaw dengan teks tempelan?",
+          "options": [
+            "Pencarian otomatis diubah menjadi huruf kecil semua sebelum dikirim",
+            "Database menyimpan seluruh riwayat pencarian semua pembeli",
+            "Hasil pencarian dibatasi paling banyak sepuluh baris saja",
+            "Nilai pencarian dikirim terpisah sehingga tidak bisa menyisipkan SQL"
+          ],
+          "answer": 3,
+          "explanation": "Query Builder memakai binding untuk nilai.",
+          "remedial": "- where('kolom', nilai) atau where('kolom', 'operator', nilai); beberapa where berarti AND.\n- orWhere untuk OR; kelompokkan dengan closure kalau mencampur AND dan OR.\n- whereBetween, whereIn, whereNull/whereNotNull, dan like dengan %.\n- Jangan menempelkan isian pengguna ke SQL mentah; Query Builder mengirim nilai dengan aman."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "whereBetween('year', [2010, 2015]) pada data contoh menghasilkan...",
+      "options": [
+        "Laskar Pelangi dan Hujan",
+        "Semua buku Tere Liye",
+        "Bumi dan Pulang",
+        "Tidak ada buku"
+      ],
+      "answer": 2,
+      "explanation": "Bumi 2014 dan Pulang 2012 berada di antara 2010 dan 2015."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Saring katalog",
+      "pembuka": "Saring buku dengan berbagai syarat.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Database)"
+      ],
+      "langkah": [
+        {
+          "teks": "Di tinker, cari buku karya Tere Liye.",
+          "kode": "php artisan tinker\n> DB::table('books')->where('author', 'Tere Liye')->pluck('title')",
+          "hasil": "Bumi, Hujan"
+        },
+        {
+          "teks": "Cari buku yang judulnya mengandung kata 'an'.",
+          "kode": "> DB::table('books')->where('title', 'like', '%an%')->pluck('title')"
+        },
+        {
+          "teks": "Di SearchController@index (modul Controller), ganti array dengan query: where('title', 'like', \"%{$cari}%\") dan where('price', '<=', $maks)."
+        },
+        {
+          "teks": "Buka /cari?cari=bu&maks=100000 di browser.",
+          "hasil": "{\"cari\":\"bu\",\"jumlah\":1,\"judul\":[\"Bumi\"]}"
+        }
+      ],
+      "penutup": "where, orWhere, whereBetween, whereIn, whereNull, dan like menyaring di database; kelompokkan OR dengan closure."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "cari buku yang stoknya habis atau harganya di atas 120000.",
+      "code": "DB::table('books')\n    ->where('stock', 0)\n    ->___('price', '___', 120000)\n    ->pluck('title');",
+      "answers": [
+        "orWhere",
+        ">"
+      ],
+      "hasil": "Bumi, Sejarah Indonesia Modern",
+      "kenapa": "orWhere membuat salah satu syarat cukup, dan operator > memilih buku yang harganya lebih dari 120000."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "where('kolom', nilai) atau where('kolom', 'operator', nilai); beberapa where berarti AND.",
+        "orWhere untuk OR; kelompokkan dengan closure kalau mencampur AND dan OR.",
+        "whereBetween, whereIn, whereNull/whereNotNull, dan like dengan %.",
+        "Jangan menempelkan isian pengguna ke SQL mentah; Query Builder mengirim nilai dengan aman."
+      ]
+    }
+  ]
+}

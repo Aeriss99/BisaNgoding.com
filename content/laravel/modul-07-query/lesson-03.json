@@ -1,0 +1,140 @@
+{
+  "id": "lv-query-03",
+  "moduleId": "lv-query",
+  "order": 3,
+  "title": "Mengurutkan, Membatasi, dan Paginasi",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Katalog Ani sekarang berisi ratusan buku. Menampilkan semuanya dalam satu halaman membuat halaman lambat dan sulit dibaca. Pembeli juga ingin mengurutkan dari yang termurah, atau melihat buku terbaru lebih dulu.\n\nQuery Builder menyediakan **`orderBy`** untuk mengurutkan, **`limit`** untuk membatasi jumlah, dan **`paginate`** untuk membagi data menjadi beberapa halaman lengkap dengan tautan \"sebelumnya\" dan \"berikutnya\".\n\nIbarat katalog cetak toko buku: bukunya disusun berurutan, dan dibagi per halaman. Kamu membuka halaman 2, bukan menerima satu gulungan kertas berisi semua buku."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```php\nuse Illuminate\\Support\\Facades\\DB;\n\necho 'Termurah: ' . DB::table('books')->orderBy('price')->pluck('title')->first() . PHP_EOL;\necho '3 termahal: ' . DB::table('books')->orderByDesc('price')->limit(3)->pluck('title')->implode(', ') . PHP_EOL;\necho 'Urut penulis lalu judul: ' . DB::table('books')->orderBy('author')->orderBy('title')->pluck('title')->implode(', ') . PHP_EOL;\necho 'Lewati 2, ambil 2: ' . DB::table('books')->orderBy('id')->offset(2)->limit(2)->pluck('title')->implode(', ') . PHP_EOL;\n\n$halaman = DB::table('books')->orderBy('title')->paginate(4, ['id', 'title'], 'page', 2);\necho 'Halaman ' . $halaman->currentPage() . ' dari ' . $halaman->lastPage() . ', total ' . $halaman->total() . PHP_EOL;\necho json_encode($halaman->items()) . PHP_EOL;\n```\n\n```text\nTermurah: Kancil yang Cerdik\n3 termahal: Sejarah Indonesia Modern, Pulang, Bumi\nUrut penulis lalu judul: Laskar Pelangi, Pulang, Sejarah Indonesia Modern, Bumi, Hujan, Kancil yang Cerdik\nLewati 2, ambil 2: Pulang, Sejarah Indonesia Modern\nHalaman 2 dari 2, total 6\n[{\"id\":3,\"title\":\"Pulang\"},{\"id\":4,\"title\":\"Sejarah Indonesia Modern\"}]\n```\n\n| Method | Arti |\n|---|---|\n| `orderBy('price')` | urut naik (kecil ke besar, A ke Z) |\n| `orderByDesc('price')` | urut turun |\n| `->orderBy(a)->orderBy(b)` | urut berdasarkan a, kalau sama lalu b |\n| `latest()` / `oldest()` | urut `created_at` terbaru / terlama |\n| `limit(3)` atau `take(3)` | ambil paling banyak 3 |\n| `offset(2)` atau `skip(2)` | lewati 2 baris pertama |\n| `inRandomOrder()` | acak |"
+    },
+    {
+      "type": "theory",
+      "content": "### Paginasi di halaman\n\nController:\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse Illuminate\\Support\\Facades\\DB;\n\nclass BookController extends Controller\n{\n    public function index()\n    {\n        $books = DB::table('books')->orderBy('title')->paginate(4);\n\n        return view('books.index', ['books' => $books]);\n    }\n}\n```\n\nView `resources/views/books/index.blade.php`:\n\n```blade\n<ul>\n@foreach ($books as $book)\n    <li>{{ $book->title }}</li>\n@endforeach\n</ul>\n\n{{ $books->links() }}\n```\n\n- `paginate(4)` mengambil 4 buku untuk halaman yang diminta. Nomor halaman dibaca otomatis dari `?page=2` di alamat.\n- `$books->links()` menampilkan tautan nomor halaman. Tampilannya memakai Tailwind CSS; tanpa CSS pun tautannya tetap bisa dipakai.\n- Hasil `paginate` tetap bisa diulang dengan `@foreach`, dan punya method `currentPage()`, `lastPage()`, `total()`.\n\n`/buku` menampilkan Bumi, Hujan, Kancil yang Cerdik, Laskar Pelangi. `/buku?page=2` menampilkan Pulang dan Sejarah Indonesia Modern.\n\n`simplePaginate(4)` hanya menampilkan \"Sebelumnya\" dan \"Berikutnya\" tanpa menghitung total, lebih ringan untuk tabel sangat besar."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Paginasi tanpa orderBy**\n\nUrutan baris dari database tidak dijamin tetap. Tanpa `orderBy`, buku yang sama bisa muncul di dua halaman. Selalu urutkan.\n\n**2. Memakai get() lalu memotong di PHP**\n\n`get()->slice(0, 10)` tetap mengambil semua baris dari database. Batasi di query dengan `limit` atau `paginate`.\n\n**3. Mengurutkan dengan nama kolom dari pengguna tanpa diperiksa**\n\n`orderBy($request->query('urut'))` bisa diisi nama kolom sembarangan. Batasi ke daftar yang diizinkan, misalnya `in_array($urut, ['price', 'title'])`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Mengurutkan buku dari harga termahal memakai...",
+          "options": [
+            "orderBy('price', 'up')",
+            "orderByDesc('price')",
+            "latest('title')",
+            "limit('price', 'desc')"
+          ],
+          "answer": 1,
+          "explanation": "Desc berarti turun.",
+          "remedial": "- orderBy (naik), orderByDesc (turun), latest/oldest, inRandomOrder.\n- limit/take dan offset/skip membatasi baris di database.\n- paginate(n) membaca ?page= otomatis; tampilkan tautan dengan $books->links(); simplePaginate lebih ringan.\n- Selalu orderBy saat paginasi; batasi kolom urut dari pengguna ke daftar yang diizinkan."
+        },
+        {
+          "question": "paginate(4) membaca nomor halaman dari...",
+          "options": [
+            "Nama route halaman",
+            "File .env",
+            "?page= di alamat",
+            "Kolom page di tabel"
+          ],
+          "answer": 2,
+          "explanation": "Laravel membaca parameter page otomatis.",
+          "remedial": "- orderBy (naik), orderByDesc (turun), latest/oldest, inRandomOrder.\n- limit/take dan offset/skip membatasi baris di database.\n- paginate(n) membaca ?page= otomatis; tampilkan tautan dengan $books->links(); simplePaginate lebih ringan.\n- Selalu orderBy saat paginasi; batasi kolom urut dari pengguna ke daftar yang diizinkan."
+        },
+        {
+          "question": "Kenapa paginasi sebaiknya selalu memakai orderBy?",
+          "options": [
+            "Paginasi hanya bisa bekerja untuk kolom yang bertipe angka saja",
+            "Urutan database tidak dijamin tetap sehingga data bisa muncul di dua halaman",
+            "Tanpa orderBy, halaman pertama paginasi selalu tampil kosong",
+            "orderBy membuat tautan nomor halaman tampil dengan warna"
+          ],
+          "answer": 1,
+          "explanation": "Urutan yang tetap membuat halaman konsisten.",
+          "remedial": "- orderBy (naik), orderByDesc (turun), latest/oldest, inRandomOrder.\n- limit/take dan offset/skip membatasi baris di database.\n- paginate(n) membaca ?page= otomatis; tampilkan tautan dengan $books->links(); simplePaginate lebih ringan.\n- Selalu orderBy saat paginasi; batasi kolom urut dari pengguna ke daftar yang diizinkan."
+        },
+        {
+          "question": "offset(2)->limit(2) pada data urut id menghasilkan buku id...",
+          "options": [
+            "1 dan 2",
+            "3 dan 4",
+            "2 dan 3",
+            "5 dan 6"
+          ],
+          "answer": 1,
+          "explanation": "Lewati 2 baris pertama, lalu ambil 2.",
+          "remedial": "- orderBy (naik), orderByDesc (turun), latest/oldest, inRandomOrder.\n- limit/take dan offset/skip membatasi baris di database.\n- paginate(n) membaca ?page= otomatis; tampilkan tautan dengan $books->links(); simplePaginate lebih ringan.\n- Selalu orderBy saat paginasi; batasi kolom urut dari pengguna ke daftar yang diizinkan."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Menampilkan tautan nomor halaman di view memakai...",
+      "options": [
+        "{{ $books->pages() }}",
+        "@paginate($books)",
+        "{{ $books->links() }}",
+        "{{ links($books) }}"
+      ],
+      "answer": 2,
+      "explanation": "links() membuat tautan paginasi."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Katalog berhalaman",
+      "pembuka": "Urutkan dan bagi katalog per halaman.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Database)"
+      ],
+      "langkah": [
+        {
+          "teks": "Di tinker, ambil 3 buku termahal.",
+          "kode": "php artisan tinker\n> DB::table('books')->orderByDesc('price')->limit(3)->pluck('title')"
+        },
+        {
+          "teks": "Ubah BookController@index dan view seperti di teori."
+        },
+        {
+          "teks": "Buka /buku dan /buku?page=2.",
+          "hasil": "Bumi, Hujan, Kancil yang Cerdik, Laskar Pelangi\nPulang, Sejarah Indonesia Modern"
+        },
+        {
+          "teks": "Ganti paginate(4) menjadi simplePaginate(2) dan lihat perbedaan tautannya."
+        }
+      ],
+      "penutup": "orderBy, limit, offset, dan paginate mengatur urutan dan jumlah data; selalu urutkan saat paginasi."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ambil 5 buku terbaru berdasarkan tahun terbit.",
+      "code": "DB::table('books')->___('year')->___(5)->get();",
+      "answers": [
+        "orderByDesc",
+        "limit"
+      ],
+      "hasil": "Hujan, Bumi, Pulang, Sejarah Indonesia Modern, Laskar Pelangi",
+      "kenapa": "orderByDesc mengurutkan tahun dari yang terbesar, dan limit membatasi hasil menjadi lima buku."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "orderBy (naik), orderByDesc (turun), latest/oldest, inRandomOrder.",
+        "limit/take dan offset/skip membatasi baris di database.",
+        "paginate(n) membaca ?page= otomatis; tampilkan tautan dengan $books->links(); simplePaginate lebih ringan.",
+        "Selalu orderBy saat paginasi; batasi kolom urut dari pengguna ke daftar yang diizinkan."
+      ]
+    }
+  ]
+}
