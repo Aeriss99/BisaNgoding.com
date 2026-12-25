@@ -1,0 +1,143 @@
+{
+  "id": "lv-testing-04",
+  "moduleId": "lv-testing",
+  "order": 4,
+  "title": "Menguji JSON dan Layanan Luar",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Toko Ani punya katalog JSON untuk aplikasi HP, dan menghitung ongkos kirim dengan memanggil API layanan ekspedisi di internet. Dua hal ini sulit diuji secara manual:\n\n- JSON yang panjang sulit diperiksa dengan mata; satu kunci yang berganti nama bisa membuat aplikasi HP rusak.\n- Memanggil API ekspedisi sungguhan saat test membuat test lambat, bisa gagal karena internet, dan bahkan bisa dikenai biaya.\n\nLaravel menyediakan pemeriksaan JSON yang rinci, dan **fake** untuk menggantikan layanan luar dengan jawaban palsu yang kita tentukan sendiri.\n\nIbarat latihan simulasi penerbangan: pilot berlatih menghadapi badai dan mesin mati di simulator, tanpa harus menunggu badai sungguhan."
+    },
+    {
+      "type": "theory",
+      "content": "### Kode yang diuji\n\nLayanan ongkos kirim memakai HTTP client Laravel:\n\n```php\n<?php\n\nnamespace App\\Services;\n\nuse Illuminate\\Support\\Facades\\Http;\n\nclass Ongkir\n{\n    public function hitung(string $kota, int $gram): int\n    {\n        return Http::timeout(5)\n            ->get('https://api.ongkir.contoh/tarif', ['kota' => $kota, 'berat' => $gram])\n            ->throw()\n            ->json('tarif');\n    }\n}\n```\n\n`throw()` membuat error (misalnya 503) menjadi exception, bukan diam-diam mengembalikan `null`.\n\n### Test\n\n```php\npublic function test_katalog_json(): void\n{\n    Book::factory()->create(['title' => 'Laskar Pelangi', 'price' => 89000]);\n    Book::factory()->create(['title' => 'Bumi', 'price' => 95000]);\n\n    $this->getJson('/katalog.json')\n        ->assertOk()\n        ->assertJsonCount(2, 'data')\n        ->assertJsonPath('data.0', ['judul' => 'Bumi', 'harga' => 'Rp95.000'])\n        ->assertJson(fn (AssertableJson $json) => $json\n            ->where('total', 2)\n            ->has('data', 2, fn (AssertableJson $buku) => $buku\n                ->whereType('judul', 'string')\n                ->where('harga', fn (string $harga) => str_starts_with($harga, 'Rp'))\n            )\n        );\n}\n\npublic function test_ongkir_dari_layanan_luar(): void\n{\n    Http::fake([\n        'api.ongkir.contoh/*' => Http::response(['tarif' => 18000]),\n    ]);\n\n    $tarif = (new Ongkir)->hitung('Bandung', 1200);\n\n    $this->assertSame(18000, $tarif);\n    Http::assertSent(fn (Request $request) => $request['kota'] === 'Bandung' && $request['berat'] === 1200);\n}\n\npublic function test_layanan_ongkir_error(): void\n{\n    Http::fake(['api.ongkir.contoh/*' => Http::response(['pesan' => 'gangguan'], 503)]);\n\n    $this->expectException(RequestException::class);\n\n    (new Ongkir)->hitung('Bandung', 1200);\n}\n```\n\n```text\n PASS  Tests\\Feature\\JsonDanHttpTest\n✓ katalog json\n✓ ongkir dari layanan luar\n✓ layanan ongkir error\nTests:    3 passed (21 assertions)\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Pemeriksaan JSON\n\n- `getJson`/`postJson` mengirim header `Accept: application/json`.\n- `assertJsonPath('data.0.judul', ...)` memeriksa satu nilai dengan notasi titik.\n- `assertJsonCount(2, 'data')` memeriksa jumlah isi.\n- `assertJson(fn (AssertableJson $json) => ...)` memeriksa bentuk lengkap: `where`, `has`, `whereType`, dan lainnya.\n\n### Fake yang tersedia\n\n| Fake | Menggantikan |\n|---|---|\n| `Http::fake()` | panggilan ke API luar |\n| `Mail::fake()` | pengiriman email |\n| `Queue::fake()` | antrean |\n| `Storage::fake()` | penyimpanan file |\n| `Notification::fake()`, `Event::fake()` | notifikasi dan event |\n\nSetelah fake, periksa dengan `assertSent`, `assertPushed`, `assertExists`, dan sejenisnya.\n\nUntuk memastikan tidak ada panggilan ke internet yang lolos tanpa sengaja, tambahkan `Http::preventStrayRequests();` (misalnya di `setUp()` atau `tests/TestCase.php`). Panggilan yang tidak di-fake akan langsung membuat test gagal."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Test memanggil API sungguhan**\n\nTest menjadi lambat dan gagal saat internet putus. Selalu `Http::fake()` untuk layanan luar.\n\n**2. Hanya menguji jawaban sukses**\n\nLayanan luar bisa error atau lambat. Uji juga jawaban 500/503 dan pastikan aplikasi menanganinya.\n\n**3. Memeriksa seluruh JSON dengan assertExactJson**\n\nTest menjadi rapuh: menambah satu kunci baru langsung membuat test gagal. Periksa kunci yang penting saja, kecuali bentuk lengkapnya memang harus tetap."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Http::fake() di test gunanya...",
+          "options": [
+            "Mengganti panggilan ke API luar dengan jawaban palsu",
+            "Mempercepat koneksi internet saat test berjalan",
+            "Mematikan semua route API milik aplikasi sendiri",
+            "Membuat API baru untuk dipakai aplikasi lain"
+          ],
+          "answer": 0,
+          "explanation": "Test cepat dan tidak bergantung internet.",
+          "remedial": "- getJson/postJson; assertJsonPath, assertJsonCount, assertJson dengan AssertableJson.\n- Http::fake([...]) memberi jawaban palsu untuk API luar; periksa dengan Http::assertSent.\n- Fake lain: Mail, Queue, Storage, Notification, Event.\n- Uji jawaban error juga; Http::preventStrayRequests() mencegah panggilan internet tanpa sengaja."
+        },
+        {
+          "question": "assertJsonPath('data.0.judul', 'Bumi') memeriksa...",
+          "options": [
+            "Ada tepat 0 buku berjudul Bumi di JSON",
+            "Seluruh isi JSON hanya berisi teks Bumi",
+            "Judul buku pertama di kunci data adalah Bumi",
+            "Database test berisi buku dengan judul Bumi"
+          ],
+          "answer": 2,
+          "explanation": "Notasi titik untuk menunjuk satu nilai.",
+          "remedial": "- getJson/postJson; assertJsonPath, assertJsonCount, assertJson dengan AssertableJson.\n- Http::fake([...]) memberi jawaban palsu untuk API luar; periksa dengan Http::assertSent.\n- Fake lain: Mail, Queue, Storage, Notification, Event.\n- Uji jawaban error juga; Http::preventStrayRequests() mencegah panggilan internet tanpa sengaja."
+        },
+        {
+          "question": "Http::preventStrayRequests() membuat...",
+          "options": [
+            "Semua panggilan HTTP ke internet tetap diizinkan seperti biasa",
+            "Panggilan HTTP yang tidak di-fake langsung menggagalkan test",
+            "Test berjalan lebih lama karena menunggu jawaban sungguhan",
+            "Semua route web aplikasi dimatikan selama test berjalan"
+          ],
+          "answer": 1,
+          "explanation": "Mencegah panggilan ke internet tanpa sengaja.",
+          "remedial": "- getJson/postJson; assertJsonPath, assertJsonCount, assertJson dengan AssertableJson.\n- Http::fake([...]) memberi jawaban palsu untuk API luar; periksa dengan Http::assertSent.\n- Fake lain: Mail, Queue, Storage, Notification, Event.\n- Uji jawaban error juga; Http::preventStrayRequests() mencegah panggilan internet tanpa sengaja."
+        },
+        {
+          "question": "Kenapa perlu menguji jawaban 503 dari layanan ongkir?",
+          "options": [
+            "Karena kode 503 berarti permintaan berhasil",
+            "Supaya layanan ongkir luar ikut diperbaiki",
+            "Agar jumlah test terlihat lebih banyak",
+            "Layanan luar bisa gangguan, aplikasi harus siap"
+          ],
+          "answer": 3,
+          "explanation": "Jalur gagal juga diuji.",
+          "remedial": "- getJson/postJson; assertJsonPath, assertJsonCount, assertJson dengan AssertableJson.\n- Http::fake([...]) memberi jawaban palsu untuk API luar; periksa dengan Http::assertSent.\n- Fake lain: Mail, Queue, Storage, Notification, Event.\n- Uji jawaban error juga; Http::preventStrayRequests() mencegah panggilan internet tanpa sengaja."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Test ongkir kadang lulus, kadang gagal, dan butuh 5 detik. Penyebab yang paling mungkin...",
+      "options": [
+        "Test memanggil API ekspedisi sungguhan",
+        "Factory membuat data acak setiap kali",
+        "RefreshDatabase terlalu lambat dijalankan",
+        "Nama method test terlalu panjang dibaca"
+      ],
+      "answer": 0,
+      "explanation": "Pakai Http::fake()."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Simulasi layanan luar",
+      "pembuka": "Uji JSON dan panggilan API luar tanpa internet.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "Route /katalog.json dan factory dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat App\\Services\\Ongkir seperti di teori."
+        },
+        {
+          "teks": "Buat test dan isi dengan tiga test di teori.",
+          "kode": "php artisan make:test JsonDanHttpTest"
+        },
+        {
+          "teks": "Matikan Wi-Fi, lalu jalankan.",
+          "kode": "php artisan test --filter=JsonDanHttpTest",
+          "hasil": "Tests:    3 passed"
+        },
+        {
+          "teks": "Hapus Http::fake di test kedua dan jalankan lagi (dengan Wi-Fi mati), lalu kembalikan.",
+          "hasil": "Illuminate\\Http\\Client\\ConnectionException"
+        }
+      ],
+      "penutup": "assertJsonPath/assertJsonCount/AssertableJson untuk JSON; Http::fake dan fake lain menggantikan layanan luar."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ganti API ongkir dengan jawaban palsu dan pastikan permintaannya terkirim.",
+      "code": "Http::___(['api.ongkir.contoh/*' => Http::response(['tarif' => 18000])]);\n\n(new Ongkir)->hitung('Bandung', 1200);\n\nHttp::___(fn (Request $request) => $request['kota'] === 'Bandung');",
+      "answers": [
+        "fake",
+        "assertSent"
+      ],
+      "hasil": "Tests: 1 passed tanpa internet",
+      "kenapa": "fake mengganti jawaban API ongkir dengan tarif 18000, lalu assertSent memastikan aplikasi benar-benar mengirim permintaan untuk kota Bandung."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "getJson/postJson; assertJsonPath, assertJsonCount, assertJson dengan AssertableJson.",
+        "Http::fake([...]) memberi jawaban palsu untuk API luar; periksa dengan Http::assertSent.",
+        "Fake lain: Mail, Queue, Storage, Notification, Event.",
+        "Uji jawaban error juga; Http::preventStrayRequests() mencegah panggilan internet tanpa sengaja."
+      ]
+    }
+  ]
+}

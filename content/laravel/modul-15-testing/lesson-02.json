@@ -1,0 +1,143 @@
+{
+  "id": "lv-testing-02",
+  "moduleId": "lv-testing",
+  "order": 2,
+  "title": "Factory: Data Contoh untuk Test",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setiap test butuh data: buku, kategori, pengguna. Menulis `Book::create([...])` lengkap dengan semua kolom di setiap test membuat test panjang dan sulit dibaca. Padahal sering kali yang penting hanya satu kolom, misalnya \"buku ini stoknya habis\".\n\n**Factory** adalah resep pembuat data contoh untuk satu model. Kolom yang tidak penting diisi otomatis dengan data acak yang masuk akal (nama orang, angka harga, tahun), dan test cukup menulis kolom yang penting saja.\n\nIbarat cetakan kue: cetakannya sama, adonannya bisa diberi rasa yang berbeda sesuai kebutuhan, tanpa membuat cetakan baru setiap kali."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat factory\n\n```bash\nphp artisan make:factory BookFactory --model=Book\n```\n\n```text\n   INFO  Factory [database/factories/BookFactory.php] created successfully.\n```\n\n```php\n<?php\n\nnamespace Database\\Factories;\n\nuse App\\Models\\Category;\nuse Illuminate\\Database\\Eloquent\\Factories\\Factory;\n\nclass BookFactory extends Factory\n{\n    public function definition(): array\n    {\n        return [\n            'category_id' => Category::factory(),\n            'title' => fake()->sentence(3),\n            'author' => fake()->name(),\n            'price' => fake()->numberBetween(20, 200) * 1000,\n            'stock' => fake()->numberBetween(1, 20),\n            'year' => fake()->numberBetween(1990, 2026),\n        ];\n    }\n\n    public function habis(): static\n    {\n        return $this->state(fn (array $attributes) => ['stock' => 0]);\n    }\n}\n```\n\n- `fake()` menghasilkan data acak: `name()`, `sentence()`, `numberBetween()`, dan banyak lagi. Dengan `APP_FAKER_LOCALE=id_ID` di `.env`, nama yang dibuat bergaya Indonesia.\n- `'category_id' => Category::factory()` membuat kategori baru sekalian kalau tidak ditentukan.\n- `habis()` adalah **state**: variasi data dengan nama yang jelas.\n\nModel `Book` (dan `Category`) memakai trait `HasFactory` supaya `Book::factory()` bisa dipanggil. Factory untuk `User` sudah ada sejak proyek dibuat."
+    },
+    {
+      "type": "theory",
+      "content": "### Mencoba di tinker\n\n```php\nuse App\\Models\\Book;\n\n$book = Book::factory()->create();\necho $book->title, ' | ', $book->author, ' | ', $book->price, ' | stok ', $book->stock, ' | kategori ', $book->category->name, PHP_EOL;\n\n$habis = Book::factory()->habis()->create();\necho 'Stok buku habis: ', $habis->stock, PHP_EOL;\n\nBook::factory()->count(3)->create();\necho 'Jumlah buku: ', Book::count(), PHP_EOL;\n```\n\n```text\nAut velit nobis. | Dariati Hakim | 167000 | stok 8 | kategori enim\nStok buku habis: 0\nJumlah buku: 5\n```\n\n(Isi acak berbeda setiap kali dijalankan.)\n\n### Dipakai di test\n\n```php\npublic function test_katalog_tidak_menampilkan_buku_habis(): void\n{\n    Book::factory()->create(['title' => 'Laskar Pelangi', 'price' => 89000]);\n    Book::factory()->habis()->create(['title' => 'Bumi']);\n\n    $this->get('/katalog.json')\n        ->assertOk()\n        ->assertJsonPath('total', 1)\n        ->assertJsonPath('data.0.judul', 'Laskar Pelangi');\n}\n\npublic function test_kategori_memiliki_banyak_buku(): void\n{\n    $novel = Category::factory()->has(Book::factory()->count(3))->create(['name' => 'Novel']);\n\n    $this->assertCount(3, $novel->books);\n}\n\npublic function test_buku_dalam_kategori_tertentu(): void\n{\n    $anak = Category::factory()->create(['name' => 'Anak']);\n\n    $book = Book::factory()->for($anak)->create();\n\n    $this->assertSame('Anak', $book->category->name);\n}\n```\n\n```text\n PASS  Tests\\Feature\\FactoryTest\n✓ katalog tidak menampilkan buku habis\n✓ kategori memiliki banyak buku\n✓ buku dalam kategori tertentu\nTests:    3 passed (5 assertions)\n```\n\n- `create(['title' => ...])` menimpa kolom tertentu; kolom lain tetap acak.\n- `count(3)` membuat banyak sekaligus; `make()` membuat tanpa menyimpan ke database.\n- `has(...)` membuat data anak (kategori punya 3 buku); `for(...)` menentukan induknya.\n\nFactory juga bisa dipakai di seeder: `Book::factory()->count(50)->create();` untuk mengisi database laptop dengan banyak data contoh."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Test bergantung pada data acak**\n\n`assertSee($book->title)` aman, tapi `assertSee('Bumi')` tanpa menentukan judulnya pasti gagal. Tentukan kolom yang diperiksa.\n\n**2. Lupa HasFactory**\n\n`Call to undefined method App\\Models\\Book::factory()` berarti trait `HasFactory` belum dipasang di model.\n\n**3. Factory membuat data tidak valid**\n\nHarga acak 0 atau stok minus bisa membuat test gagal secara acak. Batasi rentang di `definition()`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Factory gunanya...",
+          "options": [
+            "Membuat tabel baru di database lewat migration",
+            "Mengirim email konfirmasi ke setiap pembeli",
+            "Menjalankan worker antrean di belakang layar",
+            "Membuat data contoh untuk satu model dengan mudah"
+          ],
+          "answer": 3,
+          "explanation": "Kolom yang tidak penting diisi acak.",
+          "remedial": "- make:factory NamaFactory --model=Model; definition() mengisi kolom dengan fake().\n- Model memakai HasFactory; Model::factory()->create([...]) menimpa kolom tertentu.\n- State (misalnya habis()) untuk variasi; count(n), make(), has(), for() untuk banyak data dan relasi.\n- Di test, tentukan kolom yang diperiksa; jangan bergantung pada nilai acak."
+        },
+        {
+          "question": "Book::factory()->habis()->create() memakai...",
+          "options": [
+            "Method habis di BookController",
+            "Migration habis yang menghapus stok",
+            "Route bernama habis di web.php",
+            "State habis yang membuat stok 0"
+          ],
+          "answer": 3,
+          "explanation": "State adalah variasi data.",
+          "remedial": "- make:factory NamaFactory --model=Model; definition() mengisi kolom dengan fake().\n- Model memakai HasFactory; Model::factory()->create([...]) menimpa kolom tertentu.\n- State (misalnya habis()) untuk variasi; count(n), make(), has(), for() untuk banyak data dan relasi.\n- Di test, tentukan kolom yang diperiksa; jangan bergantung pada nilai acak."
+        },
+        {
+          "question": "Book::factory()->create(['title' => 'Bumi']) membuat buku...",
+          "options": [
+            "Dengan semua kolom kosong",
+            "Berjudul Bumi, kolom lain acak",
+            "Tanpa menyimpan ke database",
+            "Berjudul acak dan penulis Bumi"
+          ],
+          "answer": 1,
+          "explanation": "Kolom yang ditulis menimpa nilai acak.",
+          "remedial": "- make:factory NamaFactory --model=Model; definition() mengisi kolom dengan fake().\n- Model memakai HasFactory; Model::factory()->create([...]) menimpa kolom tertentu.\n- State (misalnya habis()) untuk variasi; count(n), make(), has(), for() untuk banyak data dan relasi.\n- Di test, tentukan kolom yang diperiksa; jangan bergantung pada nilai acak."
+        },
+        {
+          "question": "Agar Book::factory() bisa dipanggil, model Book memakai trait...",
+          "options": [
+            "Notifiable",
+            "HasApiTokens",
+            "SoftDeletes",
+            "HasFactory"
+          ],
+          "answer": 3,
+          "explanation": "Factory dicari dari nama model.",
+          "remedial": "- make:factory NamaFactory --model=Model; definition() mengisi kolom dengan fake().\n- Model memakai HasFactory; Model::factory()->create([...]) menimpa kolom tertentu.\n- State (misalnya habis()) untuk variasi; count(n), make(), has(), for() untuk banyak data dan relasi.\n- Di test, tentukan kolom yang diperiksa; jangan bergantung pada nilai acak."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Category::factory()->has(Book::factory()->count(3))->create() menghasilkan...",
+      "options": [
+        "Tiga kategori tanpa buku",
+        "Tiga buku tanpa kategori",
+        "Satu buku dengan tiga kategori",
+        "Satu kategori dengan tiga buku"
+      ],
+      "answer": 3,
+      "explanation": "has membuat data anak."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Cetakan data",
+      "pembuka": "Buat factory buku dan pakai di test.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "Test dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan HasFactory di model Book dan Category."
+        },
+        {
+          "teks": "Buat factory buku (dan kategori) seperti di teori.",
+          "kode": "php artisan make:factory BookFactory --model=Book\nphp artisan make:factory CategoryFactory --model=Category"
+        },
+        {
+          "teks": "Coba di tinker.",
+          "kode": "php artisan tinker\n> App\\Models\\Book::factory()->count(3)->create()"
+        },
+        {
+          "teks": "Tulis FactoryTest seperti di teori lalu jalankan.",
+          "kode": "php artisan test --filter=FactoryTest",
+          "hasil": "Tests:    3 passed"
+        }
+      ],
+      "penutup": "Factory dengan fake() untuk data acak, state untuk variasi, create/make/count, has/for untuk relasi."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "buat buku yang stoknya habis dengan judul tertentu.",
+      "code": "Book::___()->habis()->___(['title' => 'Bumi']);",
+      "answers": [
+        "factory",
+        "create"
+      ],
+      "hasil": "Buku Bumi dengan stok 0 tersimpan di database test",
+      "kenapa": "factory memakai BookFactory, state habis membuat stok 0, dan create menyimpan buku dengan judul Bumi sementara kolom lain diisi acak."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "make:factory NamaFactory --model=Model; definition() mengisi kolom dengan fake().",
+        "Model memakai HasFactory; Model::factory()->create([...]) menimpa kolom tertentu.",
+        "State (misalnya habis()) untuk variasi; count(n), make(), has(), for() untuk banyak data dan relasi.",
+        "Di test, tentukan kolom yang diperiksa; jangan bergantung pada nilai acak."
+      ]
+    }
+  ]
+}

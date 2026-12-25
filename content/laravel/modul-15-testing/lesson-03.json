@@ -1,0 +1,141 @@
+{
+  "id": "lv-testing-03",
+  "moduleId": "lv-testing",
+  "order": 3,
+  "title": "Menguji Halaman dan Formulir",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Fitur paling penting di toko Ani adalah katalog, pencarian, dan formulir tambah buku untuk admin. Kalau salah satu rusak, toko langsung rugi. Feature test bisa berperan sebagai pengunjung: membuka halaman, mencari, mengirim formulir, bahkan masuk sebagai pengguna tertentu, lalu memeriksa hasilnya.\n\nYang diperiksa biasanya:\n\n- **Respons**: kode status, isi halaman, redirect.\n- **Sesi**: pesan sukses atau error validasi.\n- **Database**: data benar-benar tersimpan (atau tidak).\n\nIbarat pembeli rahasia (*mystery shopper*) yang dikirim toko: ia berbelanja seperti pembeli biasa, lalu melaporkan apakah semua berjalan sesuai standar."
+    },
+    {
+      "type": "theory",
+      "content": "### Test untuk katalog dan formulir\n\n```php\npublic function test_daftar_buku_urut_judul(): void\n{\n    Book::factory()->create(['title' => 'Laskar Pelangi']);\n    Book::factory()->create(['title' => 'Bumi']);\n\n    $this->get('/buku')\n        ->assertOk()\n        ->assertSeeInOrder(['Bumi', 'Laskar Pelangi']);\n}\n\npublic function test_pencarian_judul(): void\n{\n    Book::factory()->create(['title' => 'Laskar Pelangi']);\n    Book::factory()->create(['title' => 'Bumi']);\n\n    $this->get('/buku?q=laskar')\n        ->assertSee('Laskar Pelangi')\n        ->assertDontSee('Bumi');\n}\n\npublic function test_tamu_tidak_bisa_menambah_buku(): void\n{\n    $this->post('/buku', ['title' => 'Pulang', 'author' => 'Leila S. Chudori', 'price' => 105000])\n        ->assertRedirect('/masuk');\n\n    $this->assertDatabaseCount('books', 0);\n}\n\npublic function test_pengguna_masuk_bisa_menambah_buku(): void\n{\n    $this->actingAs(User::factory()->create())\n        ->post('/buku', ['title' => 'Pulang', 'author' => 'Leila S. Chudori', 'price' => 105000])\n        ->assertRedirect('/buku')\n        ->assertSessionHas('status', 'Buku ditambahkan.');\n\n    $this->assertDatabaseHas('books', ['title' => 'Pulang', 'price' => 105000]);\n}\n\npublic function test_isian_salah_ditolak(): void\n{\n    $this->actingAs(User::factory()->create())\n        ->post('/buku', ['title' => '', 'price' => 500])\n        ->assertSessionHasErrors(['title', 'author', 'price']);\n\n    $this->assertDatabaseCount('books', 0);\n}\n```\n\n```text\n PASS  Tests\\Feature\\KelolaBukuTest\n✓ daftar buku urut judul\n✓ pencarian judul\n✓ tamu tidak bisa menambah buku\n✓ pengguna masuk bisa menambah buku\n✓ isian salah ditolak\nTests:    5 passed (16 assertions)\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Pemeriksaan yang sering dipakai\n\n| Pemeriksaan | Untuk |\n|---|---|\n| `assertOk()`, `assertStatus(403)`, `assertNotFound()` | kode status |\n| `assertSee('teks')`, `assertDontSee()`, `assertSeeInOrder([...])` | isi halaman |\n| `assertRedirect('/alamat')` | dialihkan ke mana |\n| `assertSessionHas('kunci', 'nilai')` | pesan di sesi |\n| `assertSessionHasErrors(['kolom'])` | error validasi |\n| `assertDatabaseHas('tabel', [...])`, `assertDatabaseCount()` | isi database |\n\n### Masuk sebagai pengguna\n\n`actingAs($user)` menjalankan permintaan sebagai pengguna yang sudah masuk, tanpa melewati formulir login. Dipadukan dengan factory: `actingAs(User::factory()->create())`.\n\n### Menjalankan sebagian\n\n```bash\nphp artisan test --filter=KelolaBukuTest\nphp artisan test --filter=test_pencarian_judul\nphp artisan test --stop-on-failure\n```\n\n`--stop-on-failure` berhenti di test pertama yang gagal, berguna saat banyak test gagal karena satu penyebab."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Hanya memeriksa kode status**\n\n`assertOk()` lulus walau halaman menampilkan data yang salah. Periksa juga isi atau database.\n\n**2. Lupa menguji pengguna yang tidak berhak**\n\nTest \"admin bisa menambah\" tanpa test \"tamu tidak bisa menambah\" melewatkan celah keamanan.\n\n**3. assertSee untuk teks yang selalu ada**\n\n`assertSee('Buku')` lulus karena kata itu ada di judul situs. Pakai teks yang spesifik."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Menjalankan permintaan sebagai pengguna yang sudah masuk di test memakai...",
+          "options": [
+            "loginAs($user)",
+            "Auth::attempt()",
+            "withUser($user)",
+            "actingAs($user)"
+          ],
+          "answer": 3,
+          "explanation": "Tanpa melewati formulir login.",
+          "remedial": "- Feature test berperan sebagai pengunjung: get, post, put, delete ke route.\n- Periksa respons (assertOk, assertSee, assertRedirect), sesi (assertSessionHas, assertSessionHasErrors), dan database (assertDatabaseHas).\n- actingAs($user) untuk pengguna masuk; uji juga tamu dan isian salah.\n- php artisan test --filter=... dan --stop-on-failure untuk menjalankan sebagian."
+        },
+        {
+          "question": "Memeriksa bahwa buku benar-benar tersimpan memakai...",
+          "options": [
+            "assertSee('books') pada halaman",
+            "assertOk() setelah formulir dikirim",
+            "assertDatabaseHas('books', [...])",
+            "assertRedirect('/books') setelah simpan"
+          ],
+          "answer": 2,
+          "explanation": "Periksa database, bukan hanya halaman.",
+          "remedial": "- Feature test berperan sebagai pengunjung: get, post, put, delete ke route.\n- Periksa respons (assertOk, assertSee, assertRedirect), sesi (assertSessionHas, assertSessionHasErrors), dan database (assertDatabaseHas).\n- actingAs($user) untuk pengguna masuk; uji juga tamu dan isian salah.\n- php artisan test --filter=... dan --stop-on-failure untuk menjalankan sebagian."
+        },
+        {
+          "question": "assertSessionHasErrors(['title']) lulus kalau...",
+          "options": [
+            "Validasi kolom title gagal",
+            "Buku berhasil disimpan ke database",
+            "Halaman mengembalikan kode 200",
+            "Pengguna belum masuk ke aplikasi"
+          ],
+          "answer": 0,
+          "explanation": "Memeriksa error validasi di sesi.",
+          "remedial": "- Feature test berperan sebagai pengunjung: get, post, put, delete ke route.\n- Periksa respons (assertOk, assertSee, assertRedirect), sesi (assertSessionHas, assertSessionHasErrors), dan database (assertDatabaseHas).\n- actingAs($user) untuk pengguna masuk; uji juga tamu dan isian salah.\n- php artisan test --filter=... dan --stop-on-failure untuk menjalankan sebagian."
+        },
+        {
+          "question": "Tamu mengirim formulir tambah buku yang dilindungi auth. Test yang tepat memeriksa...",
+          "options": [
+            "Buku tersimpan dengan kolom pemilik yang dibiarkan kosong",
+            "Halaman 200 yang tetap menampilkan formulir tambah buku",
+            "Error 500 karena pengguna tamu tidak punya data",
+            "Dialihkan ke halaman masuk dan tabel books tetap kosong"
+          ],
+          "answer": 3,
+          "explanation": "Jalur yang ditolak juga diuji.",
+          "remedial": "- Feature test berperan sebagai pengunjung: get, post, put, delete ke route.\n- Periksa respons (assertOk, assertSee, assertRedirect), sesi (assertSessionHas, assertSessionHasErrors), dan database (assertDatabaseHas).\n- actingAs($user) untuk pengguna masuk; uji juga tamu dan isian salah.\n- php artisan test --filter=... dan --stop-on-failure untuk menjalankan sebagian."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "assertSeeInOrder(['Bumi', 'Laskar Pelangi']) memeriksa...",
+      "options": [
+        "Hanya teks Bumi yang muncul di halaman",
+        "Database test berisi tepat dua buku",
+        "Kedua teks muncul dengan urutan itu",
+        "Halaman dialihkan dua kali berturut-turut"
+      ],
+      "answer": 2,
+      "explanation": "Cocok untuk memeriksa urutan daftar."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Pembeli rahasia",
+      "pembuka": "Uji katalog dan formulir tambah buku.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "Factory dari materi 2",
+        "BookController dengan index dan store"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat test dan isi dengan lima test di teori.",
+          "kode": "php artisan make:test KelolaBukuTest"
+        },
+        {
+          "teks": "Jalankan.",
+          "kode": "php artisan test --filter=KelolaBukuTest",
+          "hasil": "Tests:    5 passed"
+        },
+        {
+          "teks": "Hapus ->middleware('auth') dari route POST /buku, jalankan lagi, lalu kembalikan.",
+          "hasil": "FAILED  Tests\\Feature\\KelolaBukuTest > tamu tidak bisa menambah buku"
+        }
+      ],
+      "penutup": "Feature test memeriksa respons, sesi, dan database; actingAs untuk pengguna masuk; uji juga jalur yang ditolak."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "periksa bahwa buku tersimpan setelah formulir dikirim oleh pengguna yang masuk.",
+      "code": "$this->___(User::factory()->create())\n    ->post('/buku', ['title' => 'Pulang', 'author' => 'Leila S. Chudori', 'price' => 105000]);\n\n$this->___('books', ['title' => 'Pulang']);",
+      "answers": [
+        "actingAs",
+        "assertDatabaseHas"
+      ],
+      "hasil": "Tests: 1 passed",
+      "kenapa": "actingAs mengirim permintaan sebagai pengguna yang sudah masuk, lalu assertDatabaseHas memastikan baris buku Pulang benar-benar ada di tabel books."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Feature test berperan sebagai pengunjung: get, post, put, delete ke route.",
+        "Periksa respons (assertOk, assertSee, assertRedirect), sesi (assertSessionHas, assertSessionHasErrors), dan database (assertDatabaseHas).",
+        "actingAs($user) untuk pengguna masuk; uji juga tamu dan isian salah.",
+        "php artisan test --filter=... dan --stop-on-failure untuk menjalankan sebagian."
+      ]
+    }
+  ]
+}

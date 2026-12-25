@@ -1,0 +1,142 @@
+{
+  "id": "lv-testing-01",
+  "moduleId": "lv-testing",
+  "order": 1,
+  "title": "Kenapa dan Bagaimana Menulis Test",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Minggu lalu Ani menambah fitur diskon. Fiturnya berjalan, tapi tanpa disadari format harga di halaman katalog berubah menjadi \"Rp89000\" tanpa titik, dan halaman checkout error untuk buku tanpa kategori. Pembeli yang pertama menemukannya. Memeriksa semua halaman secara manual setiap kali ada perubahan memakan waktu dan mudah terlewat.\n\n**Test otomatis** adalah kode yang memeriksa kode lain: siapkan keadaan, jalankan, lalu periksa hasilnya. Sekali ditulis, ratusan test bisa dijalankan dalam hitungan detik setiap kali ada perubahan.\n\nLaravel menyiapkan dua jenis:\n\n- **Unit test** (`tests/Unit`): memeriksa satu bagian kecil secara terpisah, misalnya fungsi format rupiah. Tidak memakai database atau aplikasi.\n- **Feature test** (`tests/Feature`): memeriksa alur lengkap seperti pengguna sungguhan: kirim permintaan ke route, lalu periksa halaman, database, atau JSON.\n\nIbarat daftar periksa pilot sebelum terbang: hal yang sama diperiksa dengan urutan yang sama setiap kali, sehingga tidak ada yang terlewat walau sudah ratusan kali terbang."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat test\n\n```bash\nphp artisan make:test BookPageTest\nphp artisan make:test RupiahTest --unit\n```\n\n```text\n   INFO  Test [tests/Feature/BookPageTest.php] created successfully.\n   INFO  Test [tests/Unit/RupiahTest.php] created successfully.\n```\n\n### Unit test\n\nFungsi kecil `App\\Support\\Rupiah::format()` diuji dengan beberapa contoh:\n\n```php\n<?php\n\nnamespace Tests\\Unit;\n\nuse App\\Support\\Rupiah;\nuse PHPUnit\\Framework\\TestCase;\n\nclass RupiahTest extends TestCase\n{\n    public function test_format_ribuan(): void\n    {\n        $this->assertSame('Rp89.000', Rupiah::format(89000));\n    }\n\n    public function test_format_jutaan(): void\n    {\n        $this->assertSame('Rp1.250.000', Rupiah::format(1250000));\n    }\n\n    public function test_nol(): void\n    {\n        $this->assertSame('Rp0', Rupiah::format(0));\n    }\n}\n```\n\n- Nama method diawali `test_`, atau diberi atribut `#[Test]`.\n- `assertSame(harapan, hasil)` memeriksa nilai dan tipenya sama persis.\n\n### Feature test\n\nPolanya **Siapkan - Jalankan - Periksa**:\n\n```php\npublic function test_halaman_katalog_bisa_dibuka(): void\n{\n    // Siapkan\n    Book::create(['title' => 'Laskar Pelangi', 'author' => 'Andrea Hirata', 'price' => 89000]);\n\n    // Jalankan\n    $response = $this->get('/buku');\n\n    // Periksa\n    $response->assertOk();\n    $response->assertSee('Laskar Pelangi - Rp89.000');\n}\n```\n\n`use RefreshDatabase;` di class test mengosongkan database untuk setiap test, sehingga test tidak saling memengaruhi."
+    },
+    {
+      "type": "theory",
+      "content": "### Menjalankan\n\n```bash\nphp artisan test\n```\n\n```text\n PASS  Tests\\Unit\\RupiahTest\n✓ format ribuan\n✓ format jutaan\n✓ nol\n PASS  Tests\\Feature\\BookPageTest\n✓ halaman katalog bisa dibuka\nTests:    4 passed (5 assertions)\nDuration: ...\n```\n\nKalau ada yang salah, test menunjukkan harapan dan hasil sebenarnya. Misalnya test mengharapkan `'Rp 89.000'` (dengan spasi):\n\n```bash\nphp artisan test --filter=test_format_ribuan\n```\n\n```text\n FAILED  Tests\\Unit\\RupiahTest > format ribuan\nFailed asserting that two strings are identical.\n-'Rp 89.000'\n+'Rp89.000'\n\nTests:    1 failed (1 assertions)\n```\n\n### Database saat test\n\n`phpunit.xml` mengatur lingkungan test: `DB_CONNECTION=sqlite` dan `DB_DATABASE=:memory:` (database di memori, cepat dan tidak mengganggu database asli), `MAIL_MAILER=array`, dan `QUEUE_CONNECTION=sync`. Data di laptopmu aman walau test menghapus isi tabel."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Test bergantung pada urutan**\n\nTest B lulus hanya kalau test A jalan lebih dulu. Setiap test harus menyiapkan datanya sendiri; `RefreshDatabase` membantu.\n\n**2. Hanya menguji jalur yang berhasil**\n\nBug sering ada di jalur gagal: isian kosong, tanpa izin, data tidak ada. Uji juga yang seharusnya ditolak.\n\n**3. Test yang tidak pernah gagal**\n\nTest tanpa `assert...` selalu lulus. Coba ubah harapannya sekali untuk memastikan test benar-benar memeriksa."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Unit test cocok untuk memeriksa...",
+          "options": [
+            "Alur lengkap dari route, controller, sampai database",
+            "Tampilan halaman di berbagai ukuran layar HP pengguna",
+            "Kecepatan server produksi saat ramai pengunjung",
+            "Satu fungsi kecil secara terpisah, seperti format rupiah"
+          ],
+          "answer": 3,
+          "explanation": "Feature test untuk alur lengkap.",
+          "remedial": "- Test otomatis memeriksa kode setiap kali ada perubahan, jauh lebih cepat dari cek manual.\n- make:test NamaTest (feature) dan --unit (unit); nama method diawali test_.\n- Pola siapkan - jalankan - periksa; RefreshDatabase mengosongkan database tiap test.\n- php artisan test (--filter=nama untuk sebagian); phpunit.xml memakai SQLite di memori."
+        },
+        {
+          "question": "Pola umum sebuah test adalah...",
+          "options": [
+            "Periksa, hapus, lalu ulangi",
+            "Jalankan, simpan, lalu kirim",
+            "Siapkan, jalankan, periksa",
+            "Deploy, tunggu, lalu cek"
+          ],
+          "answer": 2,
+          "explanation": "Arrange, Act, Assert.",
+          "remedial": "- Test otomatis memeriksa kode setiap kali ada perubahan, jauh lebih cepat dari cek manual.\n- make:test NamaTest (feature) dan --unit (unit); nama method diawali test_.\n- Pola siapkan - jalankan - periksa; RefreshDatabase mengosongkan database tiap test.\n- php artisan test (--filter=nama untuk sebagian); phpunit.xml memakai SQLite di memori."
+        },
+        {
+          "question": "RefreshDatabase di class test gunanya...",
+          "options": [
+            "Menghapus seluruh isi database produksi",
+            "Mempercepat semua query di server produksi",
+            "Mengosongkan database untuk setiap test",
+            "Mengisi data contoh otomatis dari seeder"
+          ],
+          "answer": 2,
+          "explanation": "Test tidak saling memengaruhi.",
+          "remedial": "- Test otomatis memeriksa kode setiap kali ada perubahan, jauh lebih cepat dari cek manual.\n- make:test NamaTest (feature) dan --unit (unit); nama method diawali test_.\n- Pola siapkan - jalankan - periksa; RefreshDatabase mengosongkan database tiap test.\n- php artisan test (--filter=nama untuk sebagian); phpunit.xml memakai SQLite di memori."
+        },
+        {
+          "question": "Saat php artisan test, database yang dipakai menurut phpunit.xml bawaan adalah...",
+          "options": [
+            "Database produksi",
+            "File database.sqlite di laptop",
+            "SQLite di memori",
+            "Database milik teman satu tim"
+          ],
+          "answer": 2,
+          "explanation": "DB_DATABASE=:memory:.",
+          "remedial": "- Test otomatis memeriksa kode setiap kali ada perubahan, jauh lebih cepat dari cek manual.\n- make:test NamaTest (feature) dan --unit (unit); nama method diawali test_.\n- Pola siapkan - jalankan - periksa; RefreshDatabase mengosongkan database tiap test.\n- php artisan test (--filter=nama untuk sebagian); phpunit.xml memakai SQLite di memori."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "assertSame('Rp89.000', Rupiah::format(89000)) gagal dengan pesan Failed asserting that two strings are identical. Artinya...",
+      "options": [
+        "Test sama sekali tidak bisa dijalankan",
+        "Hasil fungsi berbeda dari yang diharapkan",
+        "Database test belum dimigrasi lebih dulu",
+        "Nama method test salah karena tanpa test_"
+      ],
+      "answer": 1,
+      "explanation": "Lihat bagian Expected dan Actual."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Test pertama",
+      "pembuka": "Tulis unit test dan feature test.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat class App\\Support\\Rupiah seperti di teori."
+        },
+        {
+          "teks": "Buat dua test dan isi seperti di teori.",
+          "kode": "php artisan make:test RupiahTest --unit\nphp artisan make:test BookPageTest"
+        },
+        {
+          "teks": "Jalankan semua test.",
+          "kode": "php artisan test",
+          "hasil": "Tests:    4 passed"
+        },
+        {
+          "teks": "Ubah harapan menjadi 'Rp 89.000', jalankan lagi, lalu kembalikan.",
+          "kode": "php artisan test --filter=test_format_ribuan",
+          "hasil": "Failed asserting that two strings are identical."
+        }
+      ],
+      "penutup": "Unit test untuk bagian kecil, feature test untuk alur lengkap; pola siapkan-jalankan-periksa; php artisan test."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi unit test format rupiah.",
+      "code": "public function test_format_ribuan(): void\n{\n    $this->___('Rp89.000', Rupiah::format(89000));\n}",
+      "answers": [
+        "assertSame"
+      ],
+      "hasil": "Tests: 1 passed",
+      "kenapa": "assertSame membandingkan harapan Rp89.000 dengan hasil Rupiah::format(89000) dan gagal kalau nilai atau tipenya berbeda."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Test otomatis memeriksa kode setiap kali ada perubahan, jauh lebih cepat dari cek manual.",
+        "make:test NamaTest (feature) dan --unit (unit); nama method diawali test_.",
+        "Pola siapkan - jalankan - periksa; RefreshDatabase mengosongkan database tiap test.",
+        "php artisan test (--filter=nama untuk sebagian); phpunit.xml memakai SQLite di memori."
+      ]
+    }
+  ]
+}

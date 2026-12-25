@@ -1,0 +1,145 @@
+{
+  "id": "lv-testing-05",
+  "moduleId": "lv-testing",
+  "order": 5,
+  "title": "Pest dan Menjalankan Test Otomatis",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Tim Ani bertambah: ada programmer baru yang lebih suka gaya test yang ringkas. Selain itu, sudah dua kali ada perubahan yang masuk ke GitHub tanpa menjalankan test lebih dulu, dan bug-nya baru ketahuan di server.\n\nDua hal dibahas di materi ini:\n\n- **Pest**: cara menulis test yang lebih ringkas, dipilih banyak proyek Laravel baru (`laravel new` menawarkan Pest atau PHPUnit). Pest berjalan di atas PHPUnit, jadi semua `assert...` dan fitur Laravel tetap bisa dipakai.\n- **Continuous Integration (CI)**: test dijalankan otomatis oleh server (misalnya GitHub Actions) setiap kali ada push atau pull request.\n\nIbarat timbangan di pintu keluar pabrik: setiap barang yang keluar ditimbang otomatis, sehingga barang cacat tertahan sebelum sampai ke pembeli, tanpa bergantung pada ingatan petugas."
+    },
+    {
+      "type": "theory",
+      "content": "### Pest\n\nDipasang di proyek yang sudah ada dengan:\n\n```bash\ncomposer require pestphp/pest pestphp/pest-plugin-laravel --dev -W\n./vendor/bin/pest --init\n```\n\nUnit test format rupiah dalam gaya Pest:\n\n```php\n<?php\n\nuse App\\Support\\Rupiah;\n\nit('memformat ribuan', function () {\n    expect(Rupiah::format(89000))->toBe('Rp89.000');\n});\n\nit('memformat beberapa angka', function (int $angka, string $hasil) {\n    expect(Rupiah::format($angka))->toBe($hasil);\n})->with([\n    [0, 'Rp0'],\n    [1250000, 'Rp1.250.000'],\n]);\n```\n\n- `it('...')` dan `test('...')` menggantikan class dan method.\n- `expect(nilai)->toBe(...)` menggantikan `assertSame`.\n- `->with([...])` menjalankan test yang sama untuk beberapa data (*dataset*).\n\nFeature test tetap memakai `$this->get()`, `actingAs()`, dan pemeriksaan Laravel lainnya:\n\n```php\n<?php\n\nuse App\\Models\\Book;\nuse App\\Models\\User;\n\nuses(Illuminate\\Foundation\\Testing\\RefreshDatabase::class);\n\ntest('tamu tidak bisa menambah buku', function () {\n    $this->post('/buku', ['title' => 'Pulang'])->assertRedirect('/masuk');\n\n    expect(Book::count())->toBe(0);\n});\n\ntest('pengguna masuk bisa menambah buku', function () {\n    $this->actingAs(User::factory()->create())\n        ->post('/buku', ['title' => 'Pulang', 'author' => 'Leila S. Chudori', 'price' => 105000])\n        ->assertRedirect('/buku');\n\n    expect(Book::first()->title)->toBe('Pulang');\n});\n```\n\n```text\n PASS  Tests\\Unit\\RupiahTest\n✓ it memformat ribuan\n✓ it memformat beberapa angka with (0, 'Rp0')\n✓ it memformat beberapa angka with (1250000, 'Rp1.250.000')\n PASS  Tests\\Feature\\BukuTest\n✓ tamu tidak bisa menambah buku\n✓ pengguna masuk bisa menambah buku\nTests:    5 passed (9 assertions)\nDuration: ...\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Test otomatis di GitHub Actions\n\nSimpan sebagai `.github/workflows/test.yml` di repository:\n\n```yaml\nname: test\n\non: [push, pull_request]\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: shivammathur/setup-php@v2\n        with:\n          php-version: '8.3'\n      - run: composer install --no-interaction --prefer-dist\n      - run: cp .env.example .env && php artisan key:generate\n      - run: php artisan test\n```\n\nSetiap push dan pull request, GitHub menyiapkan server baru, memasang PHP dan paket, lalu menjalankan `php artisan test`. Hasilnya (centang hijau atau silang merah) tampil di pull request, sehingga perubahan yang merusak terlihat sebelum digabung.\n\n### Kebiasaan yang membantu\n\n- Tulis test untuk setiap bug yang ditemukan, sebelum memperbaikinya. Bug yang sama tidak akan kembali tanpa ketahuan.\n- `php artisan test --parallel` menjalankan test bersamaan (perlu paket `brianium/paratest`) untuk proyek besar.\n- `php artisan test --coverage` menunjukkan bagian kode yang belum pernah dijalankan test (perlu Xdebug atau PCOV)."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menganggap Pest dan PHPUnit tidak bisa dicampur**\n\nSatu proyek bisa berisi test gaya Pest dan class PHPUnit sekaligus; keduanya dijalankan `php artisan test`.\n\n**2. CI tanpa .env**\n\nTanpa `.env` dan `APP_KEY`, aplikasi tidak bisa jalan di server CI. Salin `.env.example` dan buat kunci seperti di contoh.\n\n**3. Mengabaikan test yang gagal di CI**\n\nKalau test merah dibiarkan, lama-lama semua orang mengabaikannya. Perbaiki atau hapus test yang tidak relevan, jangan dibiarkan merah."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Di Pest, expect(Rupiah::format(0))->toBe('Rp0') setara dengan...",
+          "options": [
+            "$this->assertTrue('Rp0' == Rupiah::class)",
+            "$this->assertNull(Rupiah::format('Rp0'))",
+            "$this->assertDatabaseHas('Rp0', ['format' => 0])",
+            "$this->assertSame('Rp0', Rupiah::format(0))"
+          ],
+          "answer": 3,
+          "explanation": "expect dan toBe untuk nilai yang sama persis.",
+          "remedial": "- Pest: it()/test() dan expect()->toBe(); berjalan di atas PHPUnit dan TestCase Laravel.\n- ->with([...]) menjalankan satu test untuk banyak data.\n- CI (misalnya GitHub Actions) menjalankan php artisan test otomatis di setiap push dan pull request.\n- Tulis test untuk setiap bug; --parallel dan --coverage untuk proyek besar."
+        },
+        {
+          "question": "->with([...]) pada test Pest gunanya...",
+          "options": [
+            "Memuat relasi model sebelum test dijalankan",
+            "Menjalankan test yang sama untuk beberapa data",
+            "Masuk sebagai pengguna tertentu di test",
+            "Memasang paket baru lewat composer"
+          ],
+          "answer": 1,
+          "explanation": "Disebut dataset.",
+          "remedial": "- Pest: it()/test() dan expect()->toBe(); berjalan di atas PHPUnit dan TestCase Laravel.\n- ->with([...]) menjalankan satu test untuk banyak data.\n- CI (misalnya GitHub Actions) menjalankan php artisan test otomatis di setiap push dan pull request.\n- Tulis test untuk setiap bug; --parallel dan --coverage untuk proyek besar."
+        },
+        {
+          "question": "Continuous Integration menjalankan test...",
+          "options": [
+            "Hanya saat programmer ingat menjalankannya",
+            "Otomatis setiap push atau pull request",
+            "Sekali setahun sebelum laporan tahunan",
+            "Setelah aplikasi dihapus dari server"
+          ],
+          "answer": 1,
+          "explanation": "Misalnya dengan GitHub Actions.",
+          "remedial": "- Pest: it()/test() dan expect()->toBe(); berjalan di atas PHPUnit dan TestCase Laravel.\n- ->with([...]) menjalankan satu test untuk banyak data.\n- CI (misalnya GitHub Actions) menjalankan php artisan test otomatis di setiap push dan pull request.\n- Tulis test untuk setiap bug; --parallel dan --coverage untuk proyek besar."
+        },
+        {
+          "question": "Saat menemukan bug, kebiasaan yang baik adalah...",
+          "options": [
+            "Langsung deploy perbaikan tanpa menjalankan test apa pun",
+            "Menghapus semua test lama supaya tidak ada yang merah",
+            "Menunggu pengguna melapor lagi sebelum memperbaikinya",
+            "Menulis test yang menunjukkan bug itu, lalu memperbaikinya"
+          ],
+          "answer": 3,
+          "explanation": "Bug yang sama tidak kembali diam-diam.",
+          "remedial": "- Pest: it()/test() dan expect()->toBe(); berjalan di atas PHPUnit dan TestCase Laravel.\n- ->with([...]) menjalankan satu test untuk banyak data.\n- CI (misalnya GitHub Actions) menjalankan php artisan test otomatis di setiap push dan pull request.\n- Tulis test untuk setiap bug; --parallel dan --coverage untuk proyek besar."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Pest bisa memakai $this->get() dan actingAs() karena...",
+      "options": [
+        "Pest adalah framework baru pengganti Laravel",
+        "Pest berjalan di atas PHPUnit dan TestCase Laravel",
+        "Pest hanya bisa dipakai untuk unit test",
+        "Pest membuat route khusus untuk setiap test"
+      ],
+      "answer": 1,
+      "explanation": "Fitur test Laravel tetap tersedia."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Test di mana-mana",
+      "pembuka": "Coba Pest dan siapkan CI.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "Test dari materi sebelumnya",
+        "Repository GitHub untuk proyek ini (opsional)"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang Pest.",
+          "kode": "composer require pestphp/pest pestphp/pest-plugin-laravel --dev -W\n./vendor/bin/pest --init"
+        },
+        {
+          "teks": "Tulis RupiahTest gaya Pest (simpan sebagai file baru, misalnya tests/Unit/RupiahPestTest.php) lalu jalankan semua test.",
+          "kode": "php artisan test",
+          "hasil": "Tests:    ... passed"
+        },
+        {
+          "teks": "Buat .github/workflows/test.yml seperti di teori, lalu push ke GitHub.",
+          "kode": "git add .github/workflows/test.yml\ngit commit -m \"Jalankan test di CI\"\ngit push"
+        },
+        {
+          "teks": "Buka tab Actions di repository dan lihat hasilnya.",
+          "hasil": "test: centang hijau"
+        }
+      ],
+      "penutup": "Pest untuk test ringkas di atas PHPUnit; GitHub Actions menjalankan php artisan test di setiap push dan pull request."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "tulis test Pest untuk format rupiah.",
+      "code": "it('memformat ribuan', function () {\n    ___(Rupiah::format(89000))->___('Rp89.000');\n});",
+      "answers": [
+        "expect",
+        "toBe"
+      ],
+      "hasil": "Tests: 1 passed",
+      "kenapa": "expect membungkus hasil Rupiah::format(89000), dan toBe memeriksa bahwa hasilnya sama persis dengan Rp89.000."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Pest: it()/test() dan expect()->toBe(); berjalan di atas PHPUnit dan TestCase Laravel.",
+        "->with([...]) menjalankan satu test untuk banyak data.",
+        "CI (misalnya GitHub Actions) menjalankan php artisan test otomatis di setiap push dan pull request.",
+        "Tulis test untuk setiap bug; --parallel dan --coverage untuk proyek besar."
+      ]
+    }
+  ]
+}
