@@ -15,7 +15,7 @@ const KELAS = path.join(ROOT, 'content/ai');
 const baca = <T,>(p: string): T => JSON.parse(fs.readFileSync(p, 'utf8')) as T;
 const modules = baca<Module[]>(path.join(KELAS, 'modules.json'));
 const folders = fs.readdirSync(KELAS).filter((f) => f.startsWith('modul-')).sort();
-const PRAKTIK = ['skenario', 'cari_masalah', 'susun_alur', 'kelompokkan', 'code_challenge'];
+const PRAKTIK = ['skenario', 'cari_masalah', 'susun_alur', 'kelompokkan', 'code_challenge', 'fill_blank'];
 
 function materi(folder: string): Lesson[] {
   return fs
@@ -86,13 +86,14 @@ describe.each(folders.map((f, i) => [f, modules[i]] as const))('Kelas AI %s', (f
     describe(l.id, () => {
       const jenis = l.cards.map((c) => c.type);
 
-      it('urutan kartu: teori, cek pemahaman, pilihan ganda, dua praktik, ringkasan', () => {
+      it('urutan kartu: teori, cek pemahaman, pilihan ganda, dua atau tiga praktik, ringkasan', () => {
         const teori = jenis.findIndex((t) => t !== 'theory');
         expect(teori).toBeGreaterThanOrEqual(3);
         expect(jenis[teori]).toBe('understanding_check');
         expect(jenis[teori + 1]).toBe('multiple_choice');
         const sisa = jenis.slice(teori + 2, -1).filter((t) => t !== 'panduan_laptop');
-        expect(sisa.length).toBe(2);
+        expect(sisa.length).toBeGreaterThanOrEqual(2);
+        expect(sisa.length).toBeLessThanOrEqual(3);
         for (const t of sisa) expect(PRAKTIK).toContain(t);
         expect(jenis[jenis.length - 1]).toBe('summary');
       });
@@ -133,6 +134,9 @@ describe.each(folders.map((f, i) => [f, modules[i]] as const))('Kelas AI %s', (f
             expect(c.langkah.length).toBeGreaterThanOrEqual(4);
           } else if (c.type === 'kelompokkan') {
             c.kelompok.forEach((_, g) => expect(c.item.some((x) => x.kelompok === g)).toBe(true));
+          } else if (c.type === 'fill_blank') {
+            expect(c.code.split('___').length - 1).toBe(c.answers.length);
+            for (const a of c.answers) expect(a.trim().length).toBeGreaterThan(0);
           } else if (c.type === 'code_challenge') {
             // Tantangan HTML hanya di modul berbahasa html; jawaban contoh lulus, kode awal belum lulus.
             expect(mod.language).toBe('html');
@@ -159,5 +163,30 @@ describe('Kelas AI: jawaban benar tidak bisa ditebak dari panjangnya', () => {
       }
     }
     expect(mencolok / semua).toBeLessThanOrEqual(0.1);
+  });
+});
+
+describe('Kelas AI: prompt utuh dan memakai Claude (permintaan Lingga 25 Des)', () => {
+  const semuaTeori = (folder: string, nomor: number) =>
+    materi(folder)[nomor - 1].cards.filter((c) => c.type === 'theory').map((c) => (c as { content: string }).content).join('\n');
+
+  it('Modul 2 materi 7 mengenalkan tanda-tanda prompt dengan preview', () => {
+    const t = semuaTeori('modul-02-prompt', 7);
+    for (const tanda of ['`## Judul`', '`- teks`', '`**teks**`']) expect(t).toContain(tanda);
+    expect(t).toMatch(/```+prompt\n## Tujuan/);
+  });
+
+  it('Modul 5 punya materi memakai Claude dengan benar (materi 7-12), Modul 6 punya templat prompt instruksi', () => {
+    expect(materi('modul-05-claude').length).toBeGreaterThanOrEqual(12);
+    expect(semuaTeori('modul-05-claude', 11)).toContain('git diff');
+    expect(semuaTeori('modul-06-prompt-kode', 7)).toMatch(/```+prompt\n## Tujuan/);
+  });
+
+  it('blok prompt tidak memakai ___ (di preview menjadi garis); isian kosong ditulis [dalam kurung siku]', () => {
+    for (const f of folders)
+      for (const l of materi(f))
+        for (const c of l.cards)
+          if (c.type === 'theory')
+            for (const m of c.content.matchAll(/(`{3,})prompt\n([\s\S]*?)\1/g)) expect(m[2], l.id).not.toMatch(/^\s*_{3,}\s*$/m);
   });
 });

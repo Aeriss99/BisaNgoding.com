@@ -49,6 +49,7 @@ import { PraktikJavaCardComponent } from '../components/cards/PraktikJavaCard';
 import { PraktikExcelCardComponent } from '../components/cards/PraktikExcelCard';
 import { keRumusInggris, perluDuaVersi } from '../lib/excel';
 import { PraktikPythonCardComponent } from '../components/cards/PraktikPythonCard';
+import { PratinjauPrompt } from '../components/cards/PratinjauPrompt';
 
 const Mermaid = lazy(() =>
   import('../components/ui/Mermaid').then((m) => ({ default: m.Mermaid }))
@@ -328,6 +329,9 @@ export default function LessonPage() {
                         </div>
                       </Suspense>
                     );
+                  }
+                  if (match && match[1] === 'prompt') {
+                    return <PratinjauPrompt teks={String(children).replace(/\n$/, '')} />;
                   }
                   if (match && isRun) {
                     const matchedLang = match[1];
