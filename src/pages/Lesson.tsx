@@ -303,7 +303,7 @@ export default function LessonPage() {
                   // Excel dan Java: kode di tabel tidak dipotong. Excel: tabelnya yang digeser, dua versi rumus bertumpuk.
                   <td
                     data-label={p['data-label']}
-                    className={`px-4 py-3 ${language === 'excel' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] [&_.rumus-dua]:flex-col [&_.rumus-dua]:items-start' : language === 'java' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] max-sm:block max-sm:py-1 max-sm:overflow-x-auto max-sm:before:block max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:font-extrabold max-sm:before:text-[var(--color-text-secondary)] max-sm:before:mb-0.5' : ''}`}
+                    className={`px-4 py-3 ${language === 'excel' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] [&_.rumus-dua]:flex-col [&_.rumus-dua]:items-start' : language === 'ai' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal]' : language === 'java' ? '[&_code]:whitespace-nowrap [&_code]:[overflow-wrap:normal] max-sm:block max-sm:py-1 max-sm:overflow-x-auto max-sm:before:block max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:font-extrabold max-sm:before:text-[var(--color-text-secondary)] max-sm:before:mb-0.5' : ''}`}
                   >
                     {children}
                   </td>

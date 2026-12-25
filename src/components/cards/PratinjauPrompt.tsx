@@ -50,7 +50,7 @@ export function PratinjauPrompt({ teks }: { teks: string }) {
         </div>
         <div
           data-testid="pratinjau-prompt-hasil"
-          className="px-4 py-3 text-[15px] leading-6 flex flex-col gap-2 [&_h1]:m-0 [&_h1]:font-space [&_h1]:font-bold [&_h1]:text-[22px] [&_h1]:leading-7 [&_h2]:m-0 [&_h2]:font-space [&_h2]:font-bold [&_h2]:text-[18px] [&_h2]:leading-6 [&_h3]:m-0 [&_h3]:font-bold [&_h3]:text-[16px] [&_p]:m-0 [&_ul]:m-0 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:m-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_strong]:font-bold [&_hr]:border-[var(--color-text-main)]"
+          className="px-4 py-3 text-[15px] leading-6 flex flex-col gap-2 [&_h1]:m-0 [&_h1]:font-space [&_h1]:font-bold [&_h1]:text-[22px] [&_h1]:leading-7 [&_h2]:m-0 [&_h2]:font-space [&_h2]:font-bold [&_h2]:text-[18px] [&_h2]:leading-6 [&_h3]:m-0 [&_h3]:font-bold [&_h3]:text-[16px] [&_p]:m-0 [&_ul]:m-0 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:m-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_strong]:font-bold [&_hr]:border-[var(--color-text-main)] [&_.contains-task-list]:list-none [&_.contains-task-list]:pl-1 [&_.task-list-item_input]:mr-1.5"
         >
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
