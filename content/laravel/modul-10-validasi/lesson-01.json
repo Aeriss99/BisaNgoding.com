@@ -1,0 +1,140 @@
+{
+  "id": "lv-validasi-01",
+  "moduleId": "lv-validasi",
+  "order": 1,
+  "title": "Formulir Tambah Data",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Sampai sekarang, buku baru di toko Ani ditambahkan lewat tinker atau seeder. Admin toko tidak bisa memakai terminal. Ia butuh halaman dengan formulir: isi judul, penulis, harga, stok, pilih kategori, lalu tekan Simpan.\n\nAlurnya menggabungkan semua yang sudah dipelajari:\n\n1. `GET /buku/create` menampilkan formulir (`create`).\n2. Formulir mengirim `POST /buku` (`store`).\n3. `store` menyimpan dengan Eloquent, lalu **redirect** ke daftar buku dengan pesan.\n\nIbarat formulir pendaftaran anggota di meja perpustakaan: petugas memberi kertas kosong (create), pengunjung mengisi dan menyerahkannya (store), lalu petugas mencatatnya dan berkata \"Terima kasih, sudah terdaftar\" (redirect + pesan)."
+    },
+    {
+      "type": "theory",
+      "content": "### Controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\Book;\nuse App\\Models\\Category;\nuse Illuminate\\Http\\Request;\n\nclass BookController extends Controller\n{\n    public function index()\n    {\n        return view('books.index', ['books' => Book::with('category')->latest('id')->get()]);\n    }\n\n    public function create()\n    {\n        return view('books.create', ['categories' => Category::orderBy('name')->get()]);\n    }\n\n    public function store(Request $request)\n    {\n        Book::create($request->only(['category_id', 'title', 'author', 'price', 'stock']));\n\n        return redirect()->route('books.index')->with('status', 'Buku berhasil ditambahkan.');\n    }\n}\n```\n\n### Route\n\n```php\nRoute::resource('buku', BookController::class)->only(['index', 'create', 'store'])->names('books');\n```\n\n`->names('books')` membuat nama route `books.index`, `books.create`, `books.store`, walau alamatnya `/buku`:\n\n```text\n  GET|HEAD   buku ......................... books.index › BookController@index\n  POST       buku ......................... books.store › BookController@store\n  GET|HEAD   buku/create ................ books.create › BookController@create\n\n                                                            Showing [3] routes\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### View formulir\n\n`resources/views/books/create.blade.php`:\n\n```blade\n<x-layout>\n    <h1>Tambah Buku</h1>\n\n    <form method=\"POST\" action=\"{{ route('books.store') }}\">\n        @csrf\n\n        <label>Judul <input name=\"title\" value=\"{{ old('title') }}\"></label>\n        <label>Penulis <input name=\"author\" value=\"{{ old('author') }}\"></label>\n        <label>Harga <input name=\"price\" type=\"number\" value=\"{{ old('price') }}\"></label>\n        <label>Stok <input name=\"stock\" type=\"number\" value=\"{{ old('stock', 0) }}\"></label>\n\n        <label>Kategori\n            <select name=\"category_id\">\n                @foreach ($categories as $category)\n                    <option value=\"{{ $category->id }}\" @selected(old('category_id') == $category->id)>\n                        {{ $category->name }}\n                    </option>\n                @endforeach\n            </select>\n        </label>\n\n        <button type=\"submit\">Simpan</button>\n    </form>\n</x-layout>\n```\n\n- `@csrf` wajib, dan `action` memakai `route('books.store')`.\n- `name` setiap input harus sama dengan nama kolom yang dibaca di controller (`title`, `author`, ...).\n- `old('stock', 0)` memberi nilai bawaan 0 saat formulir pertama dibuka.\n- `@selected(kondisi)` menulis atribut `selected` kalau kondisinya benar, supaya pilihan kategori tidak hilang saat formulir dikembalikan.\n\n### View daftar\n\n```blade\n<x-layout>\n    <h1>Daftar Buku</h1>\n    <a href=\"{{ route('books.create') }}\">+ Tambah buku</a>\n    <ul>\n        @foreach ($books as $book)\n            <li>{{ $book->title }} ({{ $book->category?->name }})</li>\n        @endforeach\n    </ul>\n</x-layout>\n```\n\nLayout menampilkan `session('status')`, sehingga setelah menyimpan muncul \"Buku berhasil ditambahkan.\" di atas daftar, dan buku terbaru tampil paling atas karena `latest('id')`.\n\nFormulir ini masih punya masalah besar: kalau judul dikosongkan atau harga diisi huruf, data rusak atau database menolak dengan error. Materi berikutnya menambahkan **validasi**."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. name input berbeda dengan kolom**\n\nInput `name=\"judul\"` tidak terbaca oleh `$request->only(['title', ...])`, sehingga judul kosong. Samakan nama input dengan kolom.\n\n**2. Kolom tidak ada di Fillable**\n\n`Book::create` mengabaikan kolom yang tidak ada di `#[Fillable]`. Periksa model kalau ada kolom yang tidak tersimpan.\n\n**3. Menampilkan view setelah store**\n\nMuat ulang halaman mengirim formulir lagi dan buku tercatat dua kali. Selalu redirect setelah menyimpan."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Urutan alur tambah buku yang benar adalah...",
+          "options": [
+            "store menampilkan formulir, lalu create menyimpan datanya",
+            "index menyimpan, create menghapus, lalu store menampilkan",
+            "create menampilkan formulir, store menyimpan, lalu redirect",
+            "Formulir langsung menulis ke database tanpa melewati controller"
+          ],
+          "answer": 2,
+          "explanation": "GET create, POST store, redirect.",
+          "remedial": "- Alur tambah data: GET create (formulir) -> POST store (simpan) -> redirect dengan pesan.\n- Formulir: @csrf, action route(...), name input = nama kolom, old(...) untuk isian lama.\n- @selected(...) mempertahankan pilihan select; layout menampilkan session(\"status\").\n- Tanpa validasi data bisa rusak; materi berikutnya menambahkan validasi."
+        },
+        {
+          "question": "Kegunaan @selected(old('category_id') == $category->id) adalah...",
+          "options": [
+            "Menghapus semua kategori yang tidak dipilih oleh admin",
+            "Membuat kategori baru dari isian formulir yang dikirim",
+            "Mengurutkan semua kategori berdasarkan abjad namanya",
+            "Mempertahankan kategori yang dipilih saat formulir dikembalikan"
+          ],
+          "answer": 3,
+          "explanation": "Atribut selected ditulis kalau kondisinya benar.",
+          "remedial": "- Alur tambah data: GET create (formulir) -> POST store (simpan) -> redirect dengan pesan.\n- Formulir: @csrf, action route(...), name input = nama kolom, old(...) untuk isian lama.\n- @selected(...) mempertahankan pilihan select; layout menampilkan session(\"status\").\n- Tanpa validasi data bisa rusak; materi berikutnya menambahkan validasi."
+        },
+        {
+          "question": "Input name=\"judul\" tidak tersimpan padahal controller membaca only(['title', ...]). Penyebabnya...",
+          "options": [
+            "Nama input tidak sama dengan nama kolom yang dibaca",
+            "Formulir lupa memakai method GET saat dikirim",
+            "Judul terlalu pendek untuk disimpan ke database",
+            "Database belum dinyalakan ulang setelah migrate"
+          ],
+          "answer": 0,
+          "explanation": "name input harus cocok.",
+          "remedial": "- Alur tambah data: GET create (formulir) -> POST store (simpan) -> redirect dengan pesan.\n- Formulir: @csrf, action route(...), name input = nama kolom, old(...) untuk isian lama.\n- @selected(...) mempertahankan pilihan select; layout menampilkan session(\"status\").\n- Tanpa validasi data bisa rusak; materi berikutnya menambahkan validasi."
+        },
+        {
+          "question": "->names('books') pada Route::resource('buku', ...) membuat...",
+          "options": [
+            "Alamat semua route berubah menjadi /books di browser",
+            "Tabel bernama books dibuat otomatis oleh Laravel",
+            "Semua route hanya bisa diakses oleh admin toko",
+            "Nama route books.index dan seterusnya walau alamatnya /buku"
+          ],
+          "answer": 3,
+          "explanation": "Nama dan alamat bisa berbeda.",
+          "remedial": "- Alur tambah data: GET create (formulir) -> POST store (simpan) -> redirect dengan pesan.\n- Formulir: @csrf, action route(...), name input = nama kolom, old(...) untuk isian lama.\n- @selected(...) mempertahankan pilihan select; layout menampilkan session(\"status\").\n- Tanpa validasi data bisa rusak; materi berikutnya menambahkan validasi."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kenapa formulir tambah buku tanpa validasi masih berbahaya?",
+      "options": [
+        "Formulir tanpa validasi sama sekali tidak bisa dikirim oleh browser",
+        "Data yang tersimpan otomatis terhapus sendiri setelah satu jam",
+        "Judul kosong atau harga berisi huruf bisa merusak data atau membuat error",
+        "Pembeli bisa melihat kata sandi database lewat formulir itu"
+      ],
+      "answer": 2,
+      "explanation": "Isian harus diperiksa sebelum disimpan."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Tambah buku",
+      "pembuka": "Buat formulir tambah buku dengan Eloquent.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan model Book dan Category (modul Relasi)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat layout komponen (dengan pesan session status), BookController, view create dan index, serta route seperti di teori."
+        },
+        {
+          "teks": "Buka /buku/create, isi data buku, lalu Simpan.",
+          "hasil": "Buku berhasil ditambahkan."
+        },
+        {
+          "teks": "Muat ulang halaman daftar. Pesan hilang dan buku tidak tercatat dua kali."
+        },
+        {
+          "teks": "Kosongkan judul lalu Simpan. Perhatikan error dari database (akan diperbaiki di materi berikutnya).",
+          "hasil": "NOT NULL constraint failed: books.title"
+        }
+      ],
+      "penutup": "Formulir create mengirim POST ke store; store menyimpan dengan Eloquent lalu redirect dengan pesan."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi method store yang menyimpan buku lalu kembali ke daftar.",
+      "code": "public function store(Request $request)\n{\n    Book::___($request->only(['category_id', 'title', 'author', 'price', 'stock']));\n\n    return redirect()->route('books.index')->___('status', 'Buku berhasil ditambahkan.');\n}",
+      "answers": [
+        "create",
+        "with"
+      ],
+      "hasil": "Buku tersimpan; daftar buku tampil dengan pesan Buku berhasil ditambahkan.",
+      "kenapa": "Book::create menyimpan kolom yang dikirim dan diizinkan Fillable, lalu with menitipkan pesan flash untuk halaman daftar setelah redirect."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Alur tambah data: GET create (formulir) -> POST store (simpan) -> redirect dengan pesan.",
+        "Formulir: @csrf, action route(...), name input = nama kolom, old(...) untuk isian lama.",
+        "@selected(...) mempertahankan pilihan select; layout menampilkan session(\"status\").",
+        "Tanpa validasi data bisa rusak; materi berikutnya menambahkan validasi."
+      ]
+    }
+  ]
+}

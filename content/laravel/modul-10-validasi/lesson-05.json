@@ -1,0 +1,141 @@
+{
+  "id": "lv-validasi-05",
+  "moduleId": "lv-validasi",
+  "order": 5,
+  "title": "Formulir Ubah dan Hapus",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Admin perlu mengubah harga buku yang naik dan menghapus buku yang tidak dijual lagi. Formulir ubah harus langsung berisi data buku yang sedang diubah, bukan kosong. Aturan \"judul tidak boleh kembar\" juga harus tetap berlaku, tapi tidak boleh menolak buku itu sendiri saat judulnya tidak diganti.\n\nIni melengkapi **CRUD**: `edit` menampilkan formulir berisi data lama, `update` (PUT) menyimpan perubahan, dan `destroy` (DELETE) menghapus.\n\nIbarat memperbaiki kartu katalog perpustakaan: petugas mengambil kartu lama, mencoret dan menulis yang berubah, lalu mengembalikannya ke laci. Kalau buku dikeluarkan dari koleksi, kartunya dicabut."
+    },
+    {
+      "type": "theory",
+      "content": "### Controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\Book;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Validation\\Rule;\n\nclass BookController extends Controller\n{\n    public function index()\n    {\n        return view('books.index', ['books' => Book::orderBy('title')->get()]);\n    }\n\n    public function edit(Book $book)\n    {\n        return view('books.edit', ['book' => $book]);\n    }\n\n    public function update(Request $request, Book $book)\n    {\n        $data = $request->validate([\n            'title' => ['required', 'max:150', Rule::unique('books')->ignore($book->id)],\n            'price' => ['required', 'integer', 'min:1000'],\n        ]);\n\n        $book->update($data);\n\n        return redirect()->route('books.index')->with('status', \"Buku {$book->title} diperbarui.\");\n    }\n\n    public function destroy(Book $book)\n    {\n        $book->delete();\n\n        return redirect()->route('books.index')->with('status', \"Buku {$book->title} dihapus.\");\n    }\n}\n```\n\n### Route\n\n```php\nRoute::resource('buku', BookController::class)->only(['index', 'edit', 'update', 'destroy'])->names('books')->parameters(['buku' => 'book']);\n```\n\n`->parameters(['buku' => 'book'])` membuat parameter route bernama `{book}`, cocok dengan `Book $book` untuk **route model binding**:\n\n```text\n  GET|HEAD        buku .................... books.index › BookController@index\n  PUT|PATCH       buku/{book} ........... books.update › BookController@update\n  DELETE          buku/{book} ......... books.destroy › BookController@destroy\n  GET|HEAD        buku/{book}/edit .......... books.edit › BookController@edit\n\n                                                            Showing [4] routes\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### View formulir ubah\n\n```blade\n<x-layout>\n    <h1>Ubah {{ $book->title }}</h1>\n\n    <form method=\"POST\" action=\"{{ route('books.update', $book) }}\">\n        @csrf\n        @method('PUT')\n\n        <label>Judul <input name=\"title\" value=\"{{ old('title', $book->title) }}\"></label>\n        @error('title') <p class=\"galat\">{{ $message }}</p> @enderror\n\n        <label>Harga <input name=\"price\" type=\"number\" value=\"{{ old('price', $book->price) }}\"></label>\n        @error('price') <p class=\"galat\">{{ $message }}</p> @enderror\n\n        <button type=\"submit\">Simpan perubahan</button>\n    </form>\n\n    <form method=\"POST\" action=\"{{ route('books.destroy', $book) }}\" onsubmit=\"return confirm('Hapus buku ini?')\">\n        @csrf\n        @method('DELETE')\n        <button type=\"submit\">Hapus buku</button>\n    </form>\n</x-layout>\n```\n\n- `old('title', $book->title)`: isian lama kalau formulir dikembalikan karena error, kalau tidak, data buku dari database.\n- `route('books.update', $book)` menerima objek model; Laravel memakai id-nya.\n- `@method('PUT')` dan `@method('DELETE')` karena browser hanya mengenal GET dan POST.\n- `onsubmit=\"return confirm(...)\"` meminta konfirmasi sebelum menghapus.\n\n### unique yang mengabaikan diri sendiri\n\n`unique:books,title` akan menolak judul \"Bumi\" saat mengubah buku Bumi itu sendiri, karena judulnya sudah ada (miliknya sendiri). `Rule::unique('books')->ignore($book->id)` berarti \"unik, kecuali baris dengan id ini\". Mengganti judul Bumi menjadi \"Pulang\" tetap ditolak karena dipakai buku lain.\n\nSetelah update dan destroy, redirect dengan pesan seperti \"Buku Kancil yang Cerdik dihapus.\" Dengan soft delete (modul Eloquent), buku masuk tempat sampah dan bisa dikembalikan."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Formulir ubah tanpa nilai lama**\n\n`value=\"{{ old('title') }}\"` saja membuat formulir kosong saat dibuka. Beri nilai bawaan: `old('title', $book->title)`.\n\n**2. unique tanpa ignore saat update**\n\nMenyimpan tanpa mengubah judul ditolak \"judul sudah dipakai\". Pakai `Rule::unique(...)->ignore($book->id)`.\n\n**3. Tombol hapus berupa tautan GET**\n\n`<a href=\"/buku/5/hapus\">` bisa terpicu tanpa sengaja (misalnya oleh perayap mesin pencari). Hapus selalu lewat formulir POST + `@method('DELETE')` dan `@csrf`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "old('title', $book->title) di formulir ubah berarti...",
+          "options": [
+            "Judul dari database selalu menimpa isian yang lama",
+            "Selalu kosong setiap kali formulir pertama dibuka",
+            "Judul buku sebelumnya yang ada di halaman daftar",
+            "Isian lama kalau ada, kalau tidak judul dari database"
+          ],
+          "answer": 3,
+          "explanation": "Argumen kedua adalah nilai bawaan.",
+          "remedial": "- CRUD lengkap: index, create/store, edit/update (PUT), destroy (DELETE).\n- Formulir ubah: old('kolom', $model->kolom), route('books.update', $book), @method('PUT').\n- Rule::unique('tabel')->ignore($model->id) supaya data sendiri tidak dianggap kembar.\n- Hapus lewat formulir POST + @method('DELETE') + @csrf, bukan tautan GET; redirect dengan pesan."
+        },
+        {
+          "question": "Rule::unique('books')->ignore($book->id) gunanya...",
+          "options": [
+            "Mengabaikan semua aturan validasi untuk kolom judul",
+            "Judul harus unik kecuali milik buku yang sedang diubah",
+            "Menghapus buku lain yang kebetulan judulnya sama",
+            "Membuat judul boleh kembar di semua buku yang ada"
+          ],
+          "answer": 1,
+          "explanation": "Baris sendiri dikecualikan.",
+          "remedial": "- CRUD lengkap: index, create/store, edit/update (PUT), destroy (DELETE).\n- Formulir ubah: old('kolom', $model->kolom), route('books.update', $book), @method('PUT').\n- Rule::unique('tabel')->ignore($model->id) supaya data sendiri tidak dianggap kembar.\n- Hapus lewat formulir POST + @method('DELETE') + @csrf, bukan tautan GET; redirect dengan pesan."
+        },
+        {
+          "question": "Formulir hapus buku yang benar memakai...",
+          "options": [
+            "Tautan GET biasa ke alamat /buku/5/hapus",
+            "method GET dengan @csrf dan @method('DELETE')",
+            "method POST dengan @csrf dan @method('DELETE')",
+            "JavaScript yang langsung menghapus baris di database"
+          ],
+          "answer": 2,
+          "explanation": "Aksi berbahaya tidak lewat GET.",
+          "remedial": "- CRUD lengkap: index, create/store, edit/update (PUT), destroy (DELETE).\n- Formulir ubah: old('kolom', $model->kolom), route('books.update', $book), @method('PUT').\n- Rule::unique('tabel')->ignore($model->id) supaya data sendiri tidak dianggap kembar.\n- Hapus lewat formulir POST + @method('DELETE') + @csrf, bukan tautan GET; redirect dengan pesan."
+        },
+        {
+          "question": "->parameters(['buku' => 'book']) pada Route::resource gunanya...",
+          "options": [
+            "Mengganti alamat semua route dari /buku menjadi /book",
+            "Membuat tabel baru bernama book di database toko",
+            "Mengganti nama controller menjadi BookController otomatis",
+            "Parameter route menjadi {book} agar cocok dengan Book $book"
+          ],
+          "answer": 3,
+          "explanation": "Route model binding mencocokkan nama parameter.",
+          "remedial": "- CRUD lengkap: index, create/store, edit/update (PUT), destroy (DELETE).\n- Formulir ubah: old('kolom', $model->kolom), route('books.update', $book), @method('PUT').\n- Rule::unique('tabel')->ignore($model->id) supaya data sendiri tidak dianggap kembar.\n- Hapus lewat formulir POST + @method('DELETE') + @csrf, bukan tautan GET; redirect dengan pesan."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "route('books.update', $book) menghasilkan alamat...",
+      "options": [
+        "/buku/update",
+        "/buku/{id buku itu}",
+        "/books/update/book",
+        "/buku?book=objek-buku"
+      ],
+      "answer": 1,
+      "explanation": "Laravel memakai id dari objek model."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Lengkapi CRUD",
+      "pembuka": "Buat formulir ubah dan tombol hapus.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan model Book dan Category (modul Relasi)",
+        "Formulir tambah dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan method edit, update, destroy dan view edit seperti di teori; ubah route resource dengan parameters."
+        },
+        {
+          "teks": "Buka /buku, klik Ubah pada Bumi. Formulir berisi data Bumi."
+        },
+        {
+          "teks": "Ganti harga lalu simpan tanpa mengubah judul. Tidak ada error judul kembar.",
+          "hasil": "Buku Bumi diperbarui."
+        },
+        {
+          "teks": "Ganti judul Bumi menjadi Pulang lalu simpan, kemudian coba hapus satu buku.",
+          "hasil": "The title has already been taken.\nBuku ... dihapus."
+        }
+      ],
+      "penutup": "edit menampilkan data lama dengan old(kolom, nilai), update memakai PUT dan unique()->ignore(), destroy memakai DELETE."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi formulir ubah supaya dikirim sebagai PUT dan berisi judul lama.",
+      "code": "<form method=\"POST\" action=\"{{ route('books.update', $book) }}\">\n    @csrf\n    @method('___')\n    <input name=\"title\" value=\"{{ old('title', ___) }}\">\n</form>",
+      "answers": [
+        "PUT",
+        "$book->title"
+      ],
+      "hasil": "Formulir berisi judul buku dan dikirim ke update",
+      "kenapa": "@method PUT membuat Laravel menjalankan route update, dan $book->title menjadi nilai bawaan old saat formulir pertama dibuka."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "CRUD lengkap: index, create/store, edit/update (PUT), destroy (DELETE).",
+        "Formulir ubah: old('kolom', $model->kolom), route('books.update', $book), @method('PUT').",
+        "Rule::unique('tabel')->ignore($model->id) supaya data sendiri tidak dianggap kembar.",
+        "Hapus lewat formulir POST + @method('DELETE') + @csrf, bukan tautan GET; redirect dengan pesan."
+      ]
+    }
+  ]
+}
