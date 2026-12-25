@@ -1,0 +1,141 @@
+{
+  "id": "rn-global-03",
+  "moduleId": "rn-global",
+  "order": 3,
+  "title": "Zustand: Keranjang Belanja",
+  "estimatedMinutes": 18,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Keranjang berubah setiap kali pelanggan mengetuk **Tambah**. Lencana di header harus ikut berubah, layar Keranjang menampilkan isinya, dan layar Bayar menghitung totalnya. Dengan Context, setiap ketukan membuat **semua** komponen pemakai keranjang dirender ulang.\n\n**Zustand** (bahasa Jerman untuk \"keadaan\") adalah pustaka state global yang kecil dan sangat populer di React dan React Native. Keunggulannya:\n\n- tanpa provider: cukup buat **store**, lalu pakai di mana saja;\n- setiap komponen memilih **bagian** yang ia butuhkan (*selector*), dan hanya dirender ulang kalau bagian itu berubah.\n\nIbarat papan menu digital di kedai: setiap layar kecil hanya menampilkan bagian yang ia perlukan, misalnya layar kasir hanya menampilkan total, dan hanya berganti tampilan kalau total itu berubah."
+    },
+    {
+      "type": "theory",
+      "content": "### Memasang\n\n```bash\nnpm install zustand\n```\n\nZustand murni JavaScript, jadi cukup `npm install` dan langsung bisa dipakai di Expo Go.\n\n### Membuat store\n\nSimpan di `src/store/keranjang.ts`:\n\n```ts\nimport { create } from 'zustand';\n\nexport type Barang = { id: string; nama: string; harga: number; jumlah: number };\n\ntype Keranjang = {\n  barang: Barang[];\n  tambah: (b: Omit<Barang, 'jumlah'>) => void;\n  kurangi: (id: string) => void;\n  kosongkan: () => void;\n};\n\nexport const useKeranjang = create<Keranjang>()((set) => ({\n  barang: [],\n  tambah: (b) =>\n    set((s) => {\n      const ada = s.barang.find((x) => x.id === b.id);\n      if (ada) {\n        return { barang: s.barang.map((x) => (x.id === b.id ? { ...x, jumlah: x.jumlah + 1 } : x)) };\n      }\n      return { barang: [...s.barang, { ...b, jumlah: 1 }] };\n    }),\n  kurangi: (id) =>\n    set((s) => ({\n      barang: s.barang.map((x) => (x.id === id ? { ...x, jumlah: x.jumlah - 1 } : x)).filter((x) => x.jumlah > 0),\n    })),\n  kosongkan: () => set({ barang: [] }),\n}));\n\nexport const totalBarang = (s: Keranjang) => s.barang.reduce((n, x) => n + x.jumlah, 0);\nexport const totalHarga = (s: Keranjang) => s.barang.reduce((n, x) => n + x.jumlah * x.harga, 0);\n```\n\n- `create<Keranjang>()((set) => ({ ... }))` membuat hook `useKeranjang`. Isinya **data** (`barang`) dan **aksi** yang mengubahnya (`tambah`, `kurangi`, `kosongkan`).\n- `set((s) => ({ ... }))` mengganti sebagian state berdasarkan state sekarang `s`. Seperti di `useState`, data **tidak diubah langsung**, tapi diganti dengan array atau objek baru.\n- `totalBarang` dan `totalHarga` adalah **selector**: fungsi yang mengambil atau menghitung bagian tertentu dari state."
+    },
+    {
+      "type": "theory",
+      "content": "### Memakai di komponen\n\n```tsx\nimport { Pressable, Text, View } from 'react-native';\n\nimport { totalBarang, totalHarga, useKeranjang } from '@/store/keranjang';\n\nfunction Lencana() {\n  const jumlah = useKeranjang(totalBarang);\n  return <Text>Keranjang ({jumlah})</Text>;\n}\n\nfunction TombolTambah({ id, nama, harga }: { id: string; nama: string; harga: number }) {\n  const tambah = useKeranjang((s) => s.tambah);\n  return (\n    <Pressable onPress={() => tambah({ id, nama, harga })}>\n      <Text>Tambah {nama}</Text>\n    </Pressable>\n  );\n}\n\nexport default function Menu() {\n  const total = useKeranjang(totalHarga);\n  const kosongkan = useKeranjang((s) => s.kosongkan);\n\n  return (\n    <View style={{ padding: 24, gap: 12 }}>\n      <Lencana />\n      <TombolTambah id=\"k1\" nama=\"Kopi Susu\" harga={18000} />\n      <TombolTambah id=\"t1\" nama=\"Teh Tarik\" harga={15000} />\n      <Text>Total: Rp{total.toLocaleString('id-ID')}</Text>\n      <Pressable onPress={kosongkan}><Text>Kosongkan</Text></Pressable>\n    </View>\n  );\n}\n```\n\nKetuk **Tambah Kopi Susu** dua kali dan **Tambah Teh Tarik** sekali:\n\n```text\nKeranjang (3)\nTotal: Rp51.000\n```\n\n- `useKeranjang(totalBarang)`: `Lencana` hanya dirender ulang kalau jumlah barang berubah.\n- `useKeranjang((s) => s.tambah)`: `TombolTambah` hanya mengambil aksinya. Aksi tidak pernah berubah, jadi tombol tidak ikut dirender ulang saat keranjang berubah.\n- Layar lain (misalnya `src/app/keranjang.tsx`) cukup memanggil `useKeranjang(...)` juga, tanpa provider dan tanpa props.\n\n### Memilih beberapa nilai sekaligus\n\nKalau selector mengembalikan objek baru, pakai `useShallow` supaya tidak render ulang terus-menerus:\n\n```ts\nimport { useShallow } from 'zustand/react/shallow';\n\nconst { barang, kurangi } = useKeranjang(useShallow((s) => ({ barang: s.barang, kurangi: s.kurangi })));\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengambil seluruh store**\n\n`const semua = useKeranjang()` membuat komponen dirender ulang setiap ada perubahan apa pun di store. Ambil hanya bagian yang dibutuhkan dengan selector.\n\n**2. Mengubah array langsung**\n\n`s.barang.push(b)` lalu `set({ barang: s.barang })` tidak memicu pembaruan, karena array-nya sama. Buat array baru: `[...s.barang, b]`.\n\n**3. Selector yang membuat objek baru tanpa useShallow**\n\n`useKeranjang((s) => ({ a: s.a, b: s.b }))` menghasilkan objek baru setiap kali, sehingga komponen terus dirender ulang. Bungkus dengan `useShallow` atau pisahkan menjadi dua selector."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Keunggulan Zustand dibanding Context untuk keranjang adalah...",
+          "options": [
+            "Zustand menyimpan data otomatis ke server kedai tanpa kode tambahan",
+            "Zustand hanya bisa dipakai di satu layar saja, jadi lebih aman",
+            "Zustand membuat semua komponen dirender ulang lebih sering dan cepat",
+            "Komponen hanya dirender ulang kalau bagian yang dipilihnya berubah"
+          ],
+          "answer": 3,
+          "explanation": "Selector membuat render ulang lebih hemat.",
+          "remedial": "- Zustand: create membuat hook store berisi data dan aksi.\n- set((s) => ({ ... })) mengganti state dengan data baru, bukan mengubah langsung.\n- Pakai selector supaya komponen hanya render ulang saat bagian yang dipilih berubah.\n- Tanpa provider; untuk beberapa nilai sekaligus pakai useShallow."
+        },
+        {
+          "question": "Fungsi yang mengambil atau menghitung bagian tertentu dari store disebut...",
+          "options": [
+            "Selector",
+            "Provider",
+            "Middleware",
+            "Reducer bawaan React"
+          ],
+          "answer": 0,
+          "explanation": "Selector seperti totalBarang dan totalHarga.",
+          "remedial": "- Zustand: create membuat hook store berisi data dan aksi.\n- set((s) => ({ ... })) mengganti state dengan data baru, bukan mengubah langsung.\n- Pakai selector supaya komponen hanya render ulang saat bagian yang dipilih berubah.\n- Tanpa provider; untuk beberapa nilai sekaligus pakai useShallow."
+        },
+        {
+          "question": "Kode s.barang.push(b) lalu set({ barang: s.barang }) tidak memperbarui layar karena...",
+          "options": [
+            "Zustand tidak mendukung array sama sekali",
+            "push hanya bekerja di dalam useState saja",
+            "Array-nya tetap sama; harus membuat array baru",
+            "set harus selalu dipanggil dua kali berturut-turut"
+          ],
+          "answer": 2,
+          "explanation": "Ganti dengan array baru seperti [...s.barang, b].",
+          "remedial": "- Zustand: create membuat hook store berisi data dan aksi.\n- set((s) => ({ ... })) mengganti state dengan data baru, bukan mengubah langsung.\n- Pakai selector supaya komponen hanya render ulang saat bagian yang dipilih berubah.\n- Tanpa provider; untuk beberapa nilai sekaligus pakai useShallow."
+        },
+        {
+          "question": "Kenapa TombolTambah memakai useKeranjang((s) => s.tambah)?",
+          "options": [
+            "Supaya keranjang otomatis dikosongkan setiap kali tombol diketuk",
+            "Supaya tombol tidak dirender ulang setiap isi keranjang berubah",
+            "Supaya tombol bisa membaca total harga seluruh isi keranjang",
+            "Karena aksi tidak bisa dipanggil sama sekali tanpa provider di layout"
+          ],
+          "answer": 1,
+          "explanation": "Aksi tidak berubah, jadi komponen yang hanya butuh aksi tidak ikut render ulang.",
+          "remedial": "- Zustand: create membuat hook store berisi data dan aksi.\n- set((s) => ({ ... })) mengganti state dengan data baru, bukan mengubah langsung.\n- Pakai selector supaya komponen hanya render ulang saat bagian yang dipilih berubah.\n- Tanpa provider; untuk beberapa nilai sekaligus pakai useShallow."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Memasang Zustand di proyek Expo cukup dengan...",
+      "options": [
+        "npx expo prebuild lalu build ulang aplikasi",
+        "npm install zustand",
+        "Mengunduh aplikasi Zustand dari Play Store",
+        "Menambahkan plugin zustand di app.json dulu"
+      ],
+      "answer": 1,
+      "explanation": "Zustand murni JavaScript, langsung jalan di Expo Go."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Keranjang global",
+      "pembuka": "Store keranjang yang dipakai di banyak layar.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang Zustand.",
+          "kode": "npm install zustand"
+        },
+        {
+          "teks": "Buat src/store/keranjang.ts berisi store di teori, lalu ganti src/app/index.tsx dengan layar Menu.",
+          "hasil": "Keranjang (0)\nTambah Kopi Susu\nTambah Teh Tarik\nTotal: Rp0"
+        },
+        {
+          "teks": "Ketuk Tambah Kopi Susu dua kali dan Tambah Teh Tarik sekali.",
+          "hasil": "Keranjang (3)\nTotal: Rp51.000"
+        },
+        {
+          "teks": "Buat src/app/keranjang.tsx yang menampilkan daftar barang dari useKeranjang((s) => s.barang), lalu buka dengan Link atau router.push. Isinya sama dengan yang ditambahkan di layar Menu."
+        }
+      ],
+      "penutup": "Zustand: satu store, dipakai di mana saja tanpa provider, dengan selector supaya hemat render ulang."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "tampilkan total harga di layar Bayar dari store keranjang.",
+      "code": "import { totalHarga, useKeranjang } from '@/store/keranjang';\n\nexport default function Bayar() {\n  const total = ___(___);\n  return <Text>Bayar: Rp{total.toLocaleString('id-ID')}</Text>;\n}",
+      "answers": [
+        "useKeranjang",
+        "totalHarga"
+      ],
+      "hasil": "Bayar: Rp51.000",
+      "kenapa": "useKeranjang dipanggil dengan selector totalHarga sehingga layar Bayar membaca total dari store yang sama tanpa provider dan hanya render ulang saat total berubah."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Zustand: create membuat hook store berisi data dan aksi.",
+        "set((s) => ({ ... })) mengganti state dengan data baru, bukan mengubah langsung.",
+        "Pakai selector supaya komponen hanya render ulang saat bagian yang dipilih berubah.",
+        "Tanpa provider; untuk beberapa nilai sekaligus pakai useShallow."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "id": "rn-global-04",
+  "moduleId": "rn-global",
+  "order": 4,
+  "title": "Menyimpan Store dengan persist",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Pelanggan menandai menu favoritnya dengan bintang. Besok saat membuka aplikasi lagi, semua bintangnya hilang, karena store Zustand hanya ada di memori selama aplikasi berjalan.\n\nDi modul Simpan Data, kita menyimpan ke AsyncStorage secara manual: baca saat mulai, tulis setiap kali berubah, dan jaga supaya data kosong tidak menimpa data tersimpan. Zustand punya **middleware** `persist` yang melakukan semua itu otomatis.\n\nIbarat buku catatan kasir yang otomatis difotokopi setiap kali ada tulisan baru: kalau bukunya hilang (aplikasi ditutup), salinannya tinggal disalin kembali saat kedai buka.\n\n*Middleware* adalah pembungkus yang menambah kemampuan ke store tanpa mengubah cara memakainya."
+    },
+    {
+      "type": "theory",
+      "content": "### Store yang tersimpan\n\nSimpan di `src/store/favorit.ts`:\n\n```ts\nimport AsyncStorage from '@react-native-async-storage/async-storage';\nimport { create } from 'zustand';\nimport { createJSONStorage, persist } from 'zustand/middleware';\n\ntype Favorit = {\n  menu: string[];\n  ganti: (nama: string) => void;\n};\n\nexport const useFavorit = create<Favorit>()(\n  persist(\n    (set) => ({\n      menu: [],\n      ganti: (nama) =>\n        set((s) => ({\n          menu: s.menu.includes(nama) ? s.menu.filter((x) => x !== nama) : [...s.menu, nama],\n        })),\n    }),\n    {\n      name: 'favorit-kedai',\n      storage: createJSONStorage(() => AsyncStorage),\n    },\n  ),\n);\n```\n\n- `persist(isiStore, opsi)` membungkus isi store seperti biasa.\n- `name: 'favorit-kedai'` adalah **kunci** di AsyncStorage.\n- `storage: createJSONStorage(() => AsyncStorage)` menyimpan state sebagai teks JSON di AsyncStorage (bawaan `persist` adalah `localStorage` milik browser, yang tidak ada di HP).\n\nSetiap kali `set` dipanggil, state disimpan. Saat aplikasi dibuka, state dibaca kembali (*rehydrate*). Fungsi (`ganti`) tidak disimpan, hanya data.\n\nIsi yang tersimpan di AsyncStorage kira-kira:\n\n```text\n{\"state\":{\"menu\":[\"Teh Tarik\"]},\"version\":0}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Memakai di layar\n\n```tsx\nimport { Pressable, Text, View } from 'react-native';\n\nimport { useFavorit } from '@/store/favorit';\n\nconst MENU = ['Kopi Susu', 'Teh Tarik', 'Roti Bakar'];\n\nexport default function DaftarFavorit() {\n  const favorit = useFavorit((s) => s.menu);\n  const ganti = useFavorit((s) => s.ganti);\n\n  return (\n    <View style={{ padding: 24, gap: 12 }}>\n      {MENU.map((nama) => (\n        <Pressable key={nama} onPress={() => ganti(nama)}>\n          <Text>{favorit.includes(nama) ? '★' : '☆'} {nama}</Text>\n        </Pressable>\n      ))}\n      <Text>Favorit: {favorit.length}</Text>\n    </View>\n  );\n}\n```\n\nTandai **Teh Tarik**, tutup aplikasi sepenuhnya, lalu buka lagi: bintangnya masih ada.\n\n### Opsi persist yang berguna\n\n| Opsi | Gunanya |\n|---|---|\n| `partialize: (s) => ({ menu: s.menu })` | simpan sebagian state saja |\n| `version: 1` dan `migrate` | ubah bentuk data lama saat struktur store berubah |\n| `onRehydrateStorage` | jalankan sesuatu setelah data dibaca kembali |\n\nMembaca dari AsyncStorage butuh waktu singkat. Kalau layar harus menunggu data tersimpan selesai dibaca, cek `useFavorit.persist.hasHydrated()`.\n\nJangan menyimpan token masuk atau data rahasia lewat `persist` ke AsyncStorage. Tempatnya tetap SecureStore."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa createJSONStorage dengan AsyncStorage**\n\nTanpa opsi `storage`, `persist` mencari `localStorage` yang tidak ada di HP, sehingga data tidak tersimpan dan muncul peringatan.\n\n**2. Mengubah bentuk state tanpa version**\n\nKalau dulu `menu` berisi teks dan sekarang objek, data lama yang dibaca kembali membuat aplikasi error. Naikkan `version` dan tulis `migrate`.\n\n**3. Menyimpan semua hal**\n\nStatus seperti \"sedang memuat\" tidak perlu disimpan. Pakai `partialize` untuk memilih data yang memang harus bertahan."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Middleware Zustand untuk menyimpan store otomatis adalah...",
+          "options": [
+            "persist",
+            "useShallow",
+            "createContext",
+            "devtools saja tanpa penyimpanan"
+          ],
+          "answer": 0,
+          "explanation": "persist menyimpan dan membaca kembali store.",
+          "remedial": "- persist menyimpan dan membaca kembali store Zustand otomatis.\n- Di HP wajib storage: createJSONStorage(() => AsyncStorage); name adalah kuncinya.\n- partialize untuk menyimpan sebagian, version dan migrate saat bentuk data berubah.\n- Data rahasia tetap di SecureStore, bukan lewat persist."
+        },
+        {
+          "question": "Opsi storage yang benar untuk HP adalah...",
+          "options": [
+            "createJSONStorage(() => AsyncStorage)",
+            "createJSONStorage(() => localStorage)",
+            "sessionStorage bawaan dari browser",
+            "document.cookie dengan nama store"
+          ],
+          "answer": 0,
+          "explanation": "localStorage tidak ada di HP.",
+          "remedial": "- persist menyimpan dan membaca kembali store Zustand otomatis.\n- Di HP wajib storage: createJSONStorage(() => AsyncStorage); name adalah kuncinya.\n- partialize untuk menyimpan sebagian, version dan migrate saat bentuk data berubah.\n- Data rahasia tetap di SecureStore, bukan lewat persist."
+        },
+        {
+          "question": "Opsi untuk menyimpan sebagian state saja adalah...",
+          "options": [
+            "name",
+            "version",
+            "storageKey",
+            "partialize"
+          ],
+          "answer": 3,
+          "explanation": "partialize memilih bagian yang disimpan.",
+          "remedial": "- persist menyimpan dan membaca kembali store Zustand otomatis.\n- Di HP wajib storage: createJSONStorage(() => AsyncStorage); name adalah kuncinya.\n- partialize untuk menyimpan sebagian, version dan migrate saat bentuk data berubah.\n- Data rahasia tetap di SecureStore, bukan lewat persist."
+        },
+        {
+          "question": "Data apa yang TIDAK boleh disimpan lewat persist ke AsyncStorage?",
+          "options": [
+            "Daftar menu favorit milik pelanggan",
+            "Pilihan tema terang atau tema gelap",
+            "Token masuk dan data rahasia lainnya",
+            "Ukuran huruf yang dipilih oleh pengguna"
+          ],
+          "answer": 2,
+          "explanation": "Data rahasia disimpan di SecureStore.",
+          "remedial": "- persist menyimpan dan membaca kembali store Zustand otomatis.\n- Di HP wajib storage: createJSONStorage(() => AsyncStorage); name adalah kuncinya.\n- partialize untuk menyimpan sebagian, version dan migrate saat bentuk data berubah.\n- Data rahasia tetap di SecureStore, bukan lewat persist."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Struktur store berubah dan data lama perlu disesuaikan. Opsi yang dipakai adalah...",
+      "options": [
+        "partialize saja",
+        "name dengan nama baru setiap hari",
+        "Menghapus aplikasi di semua HP pengguna",
+        "version dan migrate"
+      ],
+      "answer": 3,
+      "explanation": "version dan migrate mengubah data lama ke bentuk baru."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Favorit yang bertahan",
+      "pembuka": "Simpan store Zustand ke AsyncStorage.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)",
+        "AsyncStorage dan Zustand sudah terpasang (modul Simpan Data dan materi 3)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat src/store/favorit.ts berisi store di teori, lalu ganti src/app/index.tsx dengan layar favorit.",
+          "hasil": "☆ Kopi Susu\n☆ Teh Tarik\n☆ Roti Bakar\nFavorit: 0"
+        },
+        {
+          "teks": "Ketuk Teh Tarik.",
+          "hasil": "★ Teh Tarik\nFavorit: 1"
+        },
+        {
+          "teks": "Tutup aplikasi sepenuhnya (geser dari daftar aplikasi terbuka), lalu buka lagi dari Expo Go.",
+          "hasil": "★ Teh Tarik\nFavorit: 1"
+        },
+        {
+          "teks": "Tambahkan partialize: (s) => ({ menu: s.menu }) di opsi persist, dan pastikan semuanya tetap bekerja."
+        }
+      ],
+      "penutup": "persist + createJSONStorage(AsyncStorage) membuat store bertahan setelah aplikasi ditutup."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "simpan store tema ke AsyncStorage dengan kunci tema-kedai.",
+      "code": "export const useTema = create<Tema>()(\n  ___(\n    (set) => ({ gelap: false, ganti: () => set((s) => ({ gelap: !s.gelap })) }),\n    { name: 'tema-kedai', storage: ___(() => AsyncStorage) },\n  ),\n);",
+      "answers": [
+        "persist",
+        "createJSONStorage"
+      ],
+      "hasil": "Mode gelap dipilih -> tetap gelap setelah aplikasi dibuka lagi",
+      "kenapa": "persist membungkus isi store, dan createJSONStorage dengan AsyncStorage membuat state disimpan sebagai JSON di HP dengan kunci tema-kedai."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "persist menyimpan dan membaca kembali store Zustand otomatis.",
+        "Di HP wajib storage: createJSONStorage(() => AsyncStorage); name adalah kuncinya.",
+        "partialize untuk menyimpan sebagian, version dan migrate saat bentuk data berubah.",
+        "Data rahasia tetap di SecureStore, bukan lewat persist."
+      ]
+    }
+  ]
+}
