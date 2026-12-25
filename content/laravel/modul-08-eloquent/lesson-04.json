@@ -1,0 +1,142 @@
+{
+  "id": "lv-eloquent-04",
+  "moduleId": "lv-eloquent",
+  "order": 4,
+  "title": "Scope dan Route Model Binding",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Syarat \"buku yang stoknya masih ada\" dipakai Ani di katalog, beranda, dan hasil pencarian. Setiap kali ia menulis `where('stock', '>', 0)`. Suatu hari aturannya berubah (buku yang disembunyikan admin juga tidak boleh tampil), dan ia harus mencari semua tempat itu.\n\nLaravel punya dua alat untuk merapikan ini:\n\n- **Query scope**: syarat query yang diberi nama di model, misalnya `Book::available()`.\n- **Route model binding**: parameter route `{book}` langsung diubah menjadi objek `Book`, lengkap dengan 404 otomatis kalau tidak ada.\n\nIbarat tombol pintasan di mesin fotokopi: daripada mengatur ukuran kertas, warna, dan jumlah setiap kali, cukup tekan tombol \"Fotokopi KTP\" yang sudah menyimpan semua pengaturan itu."
+    },
+    {
+      "type": "theory",
+      "content": "### Query scope\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Attributes\\Scope;\nuse Illuminate\\Database\\Eloquent\\Builder;\nuse Illuminate\\Database\\Eloquent\\Model;\n\n#[Fillable(['category_id', 'title', 'author', 'price', 'stock', 'year'])]\nclass Book extends Model\n{\n    #[Scope]\n    protected function available(Builder $query): void\n    {\n        $query->where('stock', '>', 0);\n    }\n\n    #[Scope]\n    protected function cheaperThan(Builder $query, int $price): void\n    {\n        $query->where('price', '<', $price);\n    }\n}\n```\n\n- Method yang diberi atribut `#[Scope]` bisa dipanggil seperti method query: `Book::available()`.\n- Scope bisa menerima parameter: `cheaperThan(100000)`.\n- Scope bisa dirangkai dengan scope lain dan method query biasa.\n\n```php\nuse App\\Models\\Book;\n\necho 'Tersedia: ' . Book::available()->count() . PHP_EOL;\necho 'Tersedia dan di bawah 100 ribu: ' . Book::available()->cheaperThan(100000)->orderBy('title')->pluck('title')->implode(', ') . PHP_EOL;\n```\n\n```text\nTersedia: 5\nTersedia dan di bawah 100 ribu: Hujan, Kancil yang Cerdik, Laskar Pelangi\n```\n\nDi proyek lama, scope ditulis dengan awalan nama: `public function scopeAvailable($query)`. Cara memanggilnya sama."
+    },
+    {
+      "type": "theory",
+      "content": "### Route model binding\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\Book;\n\nclass BookController extends Controller\n{\n    public function index()\n    {\n        return Book::available()->orderBy('title')->pluck('title');\n    }\n\n    public function show(Book $book)\n    {\n        return \"{$book->title} karya {$book->author}\";\n    }\n}\n```\n\n```php\nRoute::get('/buku', [BookController::class, 'index']);\nRoute::get('/buku/{book}', [BookController::class, 'show']);\n```\n\n- Parameter route `{book}` dan parameter method `Book $book` **bernama sama**. Laravel melihat tipenya `Book`, mencari `Book` dengan id dari alamat, lalu memberikan objeknya.\n- Kalau tidak ada, langsung **404**.\n\nMembuka `/buku/3` lalu `/buku/99`:\n\n```text\nPulang karya Leila S. Chudori\n404\n```\n\n### Mencari dengan kolom lain\n\nAlamat yang memakai slug (`/buku/laskar-pelangi`) bisa ditulis `Route::get('/buku/{book:slug}', ...)`. Laravel mencari `Book` berdasarkan kolom `slug`, bukan `id`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Nama parameter route dan method berbeda**\n\nRoute `{id}` dengan method `show(Book $book)` tidak terhubung; `$book` menjadi objek kosong. Samakan: `{book}` dan `$book`.\n\n**2. Menyalin syarat where di banyak tempat**\n\nSaat aturan berubah, ada tempat yang terlewat. Jadikan scope.\n\n**3. Lupa #[Scope] atau awalan scope**\n\nMethod `available()` biasa tidak bisa dipanggil statis sebagai query. Beri `#[Scope]` (atau nama `scopeAvailable`)."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Query scope berguna untuk...",
+          "options": [
+            "Mengubah nama tabel yang dipakai model",
+            "Memberi nama pada syarat query yang dipakai berulang",
+            "Menyembunyikan beberapa kolom dari JSON",
+            "Menjalankan migration otomatis setiap hari"
+          ],
+          "answer": 1,
+          "explanation": "Seperti tombol pintasan.",
+          "remedial": "- #[Scope] (atau scopeNama) membuat syarat query bernama: Book::available().\n- Scope bisa menerima parameter dan dirangkai.\n- Route model binding: {book} + Book $book -> objek Book, 404 otomatis.\n- {book:slug} untuk mencari dengan kolom lain."
+        },
+        {
+          "question": "Route {book} dan method show(Book $book) dibuka dengan /buku/99 yang tidak ada. Hasilnya...",
+          "options": [
+            "404 otomatis",
+            "Objek Book kosong",
+            "Error 500",
+            "Buku pertama di tabel"
+          ],
+          "answer": 0,
+          "explanation": "Route model binding menjawab 404 kalau tidak ditemukan.",
+          "remedial": "- #[Scope] (atau scopeNama) membuat syarat query bernama: Book::available().\n- Scope bisa menerima parameter dan dirangkai.\n- Route model binding: {book} + Book $book -> objek Book, 404 otomatis.\n- {book:slug} untuk mencari dengan kolom lain."
+        },
+        {
+          "question": "Agar route model binding bekerja, nama parameter route dan method harus...",
+          "options": [
+            "Sama, misalnya {book} dan $book",
+            "Berbeda supaya tidak tertukar",
+            "Ditulis dengan huruf besar semua",
+            "Diawali kata model di depannya"
+          ],
+          "answer": 0,
+          "explanation": "Laravel mencocokkan berdasarkan nama.",
+          "remedial": "- #[Scope] (atau scopeNama) membuat syarat query bernama: Book::available().\n- Scope bisa menerima parameter dan dirangkai.\n- Route model binding: {book} + Book $book -> objek Book, 404 otomatis.\n- {book:slug} untuk mencari dengan kolom lain."
+        },
+        {
+          "question": "Route /buku/{book:slug} mencari buku berdasarkan...",
+          "options": [
+            "Kolom id",
+            "Kolom slug",
+            "Kolom title",
+            "Urutan baris"
+          ],
+          "answer": 1,
+          "explanation": "Kolom pencarian bisa diganti.",
+          "remedial": "- #[Scope] (atau scopeNama) membuat syarat query bernama: Book::available().\n- Scope bisa menerima parameter dan dirangkai.\n- Route model binding: {book} + Book $book -> objek Book, 404 otomatis.\n- {book:slug} untuk mencari dengan kolom lain."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Book::available()->cheaperThan(100000) adalah contoh...",
+      "options": [
+        "Dua route yang digabung",
+        "Dua migration yang dijalankan",
+        "Dua scope yang dirangkai",
+        "Dua accessor yang dibaca"
+      ],
+      "answer": 2,
+      "explanation": "Scope bisa dirangkai seperti method query."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Pintasan query",
+      "pembuka": "Buat scope dan pakai route model binding.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Query Builder)",
+        "Model Book"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan scope available dan cheaperThan ke model Book seperti di teori."
+        },
+        {
+          "teks": "Di tinker, coba Book::available()->count().",
+          "kode": "php artisan tinker\n> Book::available()->count()",
+          "hasil": "= 5"
+        },
+        {
+          "teks": "Ubah BookController@show memakai Book $book dan route {book}."
+        },
+        {
+          "teks": "Buka /buku/3 dan /buku/99.",
+          "hasil": "Pulang karya Leila S. Chudori\n404 | Not Found"
+        }
+      ],
+      "penutup": "Scope memberi nama pada syarat query; route model binding mengubah {book} menjadi objek Book dengan 404 otomatis."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "buat scope byAuthor dan pakai route model binding di method edit.",
+      "code": "#[Scope]\nprotected function byAuthor(Builder $query, string $author): void\n{\n    $query->___('author', $author);\n}\n\npublic function edit(___ $book) { ... }",
+      "answers": [
+        "where",
+        "Book"
+      ],
+      "hasil": "Book::byAuthor('Tere Liye')->pluck('title') -> Bumi, Hujan",
+      "kenapa": "Scope memakai where untuk menyaring penulis, dan tipe Book di parameter edit membuat Laravel mengisi objek buku dari {book} di alamat."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "#[Scope] (atau scopeNama) membuat syarat query bernama: Book::available().",
+        "Scope bisa menerima parameter dan dirangkai.",
+        "Route model binding: {book} + Book $book -> objek Book, 404 otomatis.",
+        "{book:slug} untuk mencari dengan kolom lain."
+      ]
+    }
+  ]
+}

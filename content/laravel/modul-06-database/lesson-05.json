@@ -1,0 +1,143 @@
+{
+  "id": "lv-database-05",
+  "moduleId": "lv-database",
+  "order": 5,
+  "title": "Seeder dan Factory",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setiap kali Ani menjalankan `migrate:fresh` untuk mencoba sesuatu, tabelnya kosong lagi, dan ia harus memasukkan buku-buku contoh satu per satu. Teman satu timnya juga butuh data contoh yang sama untuk mencoba halaman katalog. Untuk menguji halaman dengan banyak buku, ia butuh puluhan data, bukan tiga.\n\nLaravel menyediakan dua alat:\n\n- **Seeder**: mengisi data awal yang **tetap** (misalnya daftar kategori, akun admin, buku contoh tertentu).\n- **Factory**: membuat data **palsu yang acak tapi masuk akal** sebanyak yang dibutuhkan, memakai pustaka Faker.\n\nIbarat manekin di toko baju: seeder adalah manekin yang dipajang tetap di etalase, factory adalah mesin yang bisa mencetak manekin sebanyak apa pun dengan wajah dan ukuran berbeda untuk mencoba baju."
+    },
+    {
+      "type": "theory",
+      "content": "### Seeder\n\n```bash\nphp artisan make:seeder BookSeeder\n```\n\n```text\n   INFO  Seeder [database/seeders/BookSeeder.php] created successfully.\n```\n\n`database/seeders/BookSeeder.php`:\n\n```php\n<?php\n\nnamespace Database\\Seeders;\n\nuse Illuminate\\Database\\Seeder;\nuse Illuminate\\Support\\Facades\\DB;\n\nclass BookSeeder extends Seeder\n{\n    public function run(): void\n    {\n        DB::table('books')->insert([\n            ['title' => 'Laskar Pelangi', 'author' => 'Andrea Hirata', 'price' => 89000, 'stock' => 4],\n            ['title' => 'Bumi', 'author' => 'Tere Liye', 'price' => 95000, 'stock' => 0],\n            ['title' => 'Pulang', 'author' => 'Leila S. Chudori', 'price' => 105000, 'stock' => 7],\n        ]);\n    }\n}\n```\n\n### Factory\n\nFactory bekerja bersama **model** (dibahas lengkap di modul Eloquent). Model `Book` dan factory-nya bisa dibuat sekaligus dengan `php artisan make:model Book -f`. Isi `app/Models/Book.php`:\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Factories\\HasFactory;\nuse Illuminate\\Database\\Eloquent\\Model;\n\nclass Book extends Model\n{\n    use HasFactory;\n}\n```\n\n`database/factories/BookFactory.php`:\n\n```php\n<?php\n\nnamespace Database\\Factories;\n\nuse Illuminate\\Database\\Eloquent\\Factories\\Factory;\n\nclass BookFactory extends Factory\n{\n    public function definition(): array\n    {\n        return [\n            'title' => fake()->sentence(3),\n            'author' => fake()->name(),\n            'price' => fake()->numberBetween(5, 30) * 5000,\n            'stock' => fake()->numberBetween(0, 20),\n        ];\n    }\n}\n```\n\nContoh satu data hasil factory (acak setiap kali):\n\n```text\nArray\n(\n    [title] => Placeat dignissimos dolores aut.\n    [author] => Sienna Harvey PhD\n    [price] => 115000\n    [stock] => 13\n)\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Menjalankan semuanya\n\n`database/seeders/DatabaseSeeder.php` adalah seeder utama yang dipanggil `db:seed`:\n\n```php\n<?php\n\nnamespace Database\\Seeders;\n\nuse App\\Models\\Book;\nuse Illuminate\\Database\\Seeder;\n\nclass DatabaseSeeder extends Seeder\n{\n    public function run(): void\n    {\n        $this->call(BookSeeder::class);\n\n        Book::factory()->count(20)->create();\n    }\n}\n```\n\n```bash\nphp artisan migrate:fresh --seed\n```\n\n```text\n  Dropping all tables ............................................ 2.37ms DONE\n\n   INFO  Preparing database.\n\n  Creating migration table ....................................... 2.24ms DONE\n\n   INFO  Running migrations.\n\n  0001_01_01_000000_create_users_table ........................... 3.98ms DONE\n  0001_01_01_000001_create_cache_table ........................... 2.53ms DONE\n  0001_01_01_000002_create_jobs_table ............................ 3.84ms DONE\n  2026_12_25_100000_create_books_table ........................... 0.68ms DONE\n\n\n   INFO  Seeding database.\n\n  Database\\Seeders\\BookSeeder ........................................ RUNNING\n  Database\\Seeders\\BookSeeder ...................................... 1 ms DONE\n```\n\nJumlah buku dan judul buku pertama:\n\n```text\n23\nLaskar Pelangi\n```\n\n3 buku dari seeder + 20 dari factory = 23 buku.\n\n| Perintah | Gunanya |\n|---|---|\n| `php artisan db:seed` | jalankan DatabaseSeeder |\n| `php artisan db:seed --class=BookSeeder` | jalankan satu seeder saja |\n| `php artisan migrate:fresh --seed` | kosongkan, buat tabel, lalu isi |\n\nFungsi Faker yang sering dipakai: `fake()->name()`, `sentence()`, `paragraph()`, `numberBetween(1, 10)`, `email()`, `unique()->safeEmail()`, `date()`. Set bahasa data palsu ke Indonesia dengan `APP_FAKER_LOCALE=id_ID` di `.env`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa memanggil seeder di DatabaseSeeder**\n\n`BookSeeder` tidak jalan dengan `db:seed` kalau tidak dipanggil lewat `$this->call(...)`. Atau jalankan langsung dengan `--class`.\n\n**2. Data factory melanggar aturan kolom**\n\nKolom `unique` diisi `fake()->word()` bisa kembar. Pakai `fake()->unique()->...`.\n\n**3. Menjalankan seeder data contoh di produksi**\n\nBuku palsu muncul di toko sungguhan. Seeder produksi hanya untuk data wajib seperti kategori awal."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Perbedaan seeder dan factory adalah...",
+          "options": [
+            "Seeder membuat tabel baru, sedangkan factory menghapus tabel yang sudah tidak dipakai",
+            "Seeder hanya bisa dipakai di MySQL, sedangkan factory hanya bisa dipakai di SQLite",
+            "Seeder mengisi data tetap, factory membuat data palsu acak sebanyak yang diminta",
+            "Seeder berjalan di browser pembeli, sedangkan factory berjalan di terminal server"
+          ],
+          "answer": 2,
+          "explanation": "Manekin etalase dan mesin pencetak manekin.",
+          "remedial": "- Seeder (make:seeder) mengisi data tetap; dipanggil dari DatabaseSeeder dengan $this->call.\n- Factory membuat data palsu acak dengan fake(); Model::factory()->count(n)->create().\n- db:seed, db:seed --class=..., migrate:fresh --seed.\n- Pakai fake()->unique() untuk kolom unik; jangan isi data palsu di produksi."
+        },
+        {
+          "question": "Perintah untuk mengosongkan database, membuat tabel, lalu mengisi data adalah...",
+          "options": [
+            "php artisan db:seed --fresh-only",
+            "php artisan make:seeder --run",
+            "php artisan migrate:fresh --seed",
+            "php artisan migrate:status --seed"
+          ],
+          "answer": 2,
+          "explanation": "fresh lalu seed.",
+          "remedial": "- Seeder (make:seeder) mengisi data tetap; dipanggil dari DatabaseSeeder dengan $this->call.\n- Factory membuat data palsu acak dengan fake(); Model::factory()->count(n)->create().\n- db:seed, db:seed --class=..., migrate:fresh --seed.\n- Pakai fake()->unique() untuk kolom unik; jangan isi data palsu di produksi."
+        },
+        {
+          "question": "BookSeeder tidak jalan saat php artisan db:seed. Penyebab yang paling mungkin adalah...",
+          "options": [
+            "Nama tabel books harus diganti menjadi book dulu",
+            "Seeder harus disimpan di folder app/Seeders",
+            "Perintah db:seed hanya bisa dijalankan satu kali seumur proyek",
+            "Belum dipanggil dengan $this->call di DatabaseSeeder"
+          ],
+          "answer": 3,
+          "explanation": "db:seed menjalankan DatabaseSeeder.",
+          "remedial": "- Seeder (make:seeder) mengisi data tetap; dipanggil dari DatabaseSeeder dengan $this->call.\n- Factory membuat data palsu acak dengan fake(); Model::factory()->count(n)->create().\n- db:seed, db:seed --class=..., migrate:fresh --seed.\n- Pakai fake()->unique() untuk kolom unik; jangan isi data palsu di produksi."
+        },
+        {
+          "question": "Book::factory()->count(20)->create() akan...",
+          "options": [
+            "Menghapus 20 buku yang paling terakhir",
+            "Membuat 20 tabel buku yang baru",
+            "Mencari 20 buku dengan judul yang sama",
+            "Membuat dan menyimpan 20 buku palsu"
+          ],
+          "answer": 3,
+          "explanation": "create menyimpan ke database.",
+          "remedial": "- Seeder (make:seeder) mengisi data tetap; dipanggil dari DatabaseSeeder dengan $this->call.\n- Factory membuat data palsu acak dengan fake(); Model::factory()->count(n)->create().\n- db:seed, db:seed --class=..., migrate:fresh --seed.\n- Pakai fake()->unique() untuk kolom unik; jangan isi data palsu di produksi."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kolom email unik diisi factory. Isian yang aman dari nilai kembar adalah...",
+      "options": [
+        "fake()->email() saja tanpa tambahan",
+        "fake()->unique()->safeEmail()",
+        "'admin@toko.id' untuk semua baris",
+        "fake()->name() lalu ditambah @toko.id"
+      ],
+      "answer": 1,
+      "explanation": "unique() memastikan Faker tidak mengulang nilai."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Data contoh",
+      "pembuka": "Isi database dengan seeder dan factory.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku",
+        "Tabel books dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat seeder dan model dengan factory.",
+          "kode": "php artisan make:seeder BookSeeder\nphp artisan make:model Book -f"
+        },
+        {
+          "teks": "Isi BookSeeder, BookFactory, model Book, dan DatabaseSeeder seperti di teori."
+        },
+        {
+          "teks": "Kosongkan dan isi ulang database.",
+          "kode": "php artisan migrate:fresh --seed"
+        },
+        {
+          "teks": "Hitung bukunya di tinker.",
+          "kode": "php artisan tinker\n> DB::table('books')->count()",
+          "hasil": "= 23"
+        }
+      ],
+      "penutup": "Seeder untuk data tetap, factory untuk data palsu acak; migrate:fresh --seed menyiapkan database latihan."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "di DatabaseSeeder, panggil BookSeeder lalu buat 50 buku palsu.",
+      "code": "$this->___(BookSeeder::class);\n\nBook::factory()->___(50)->create();",
+      "answers": [
+        "call",
+        "count"
+      ],
+      "hasil": "3 + 50 = 53 buku",
+      "kenapa": "$this->call menjalankan BookSeeder untuk data tetap, dan count(50) membuat factory menghasilkan 50 buku palsu yang langsung disimpan dengan create."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Seeder (make:seeder) mengisi data tetap; dipanggil dari DatabaseSeeder dengan $this->call.",
+        "Factory membuat data palsu acak dengan fake(); Model::factory()->count(n)->create().",
+        "db:seed, db:seed --class=..., migrate:fresh --seed.",
+        "Pakai fake()->unique() untuk kolom unik; jangan isi data palsu di produksi."
+      ]
+    }
+  ]
+}

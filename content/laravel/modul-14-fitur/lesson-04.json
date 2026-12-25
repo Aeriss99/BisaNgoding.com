@@ -1,0 +1,143 @@
+{
+  "id": "lv-fitur-04",
+  "moduleId": "lv-fitur",
+  "order": 4,
+  "title": "Antrean (Queue)",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Saat ada promo, pembeli menunggu 3-4 detik setelah menekan \"Pesan\" karena server menunggu email selesai terkirim lewat SMTP. Beberapa pembeli mengira tombolnya tidak berfungsi dan menekan dua kali, sehingga tercatat dua pesanan.\n\nPekerjaan yang lambat dan tidak harus selesai sebelum halaman tampil (mengirim email, memproses gambar, membuat laporan) sebaiknya dimasukkan ke **antrean** (*queue*). Halaman langsung menjawab, lalu **worker** (proses terpisah) mengerjakan antrean satu per satu di belakang layar.\n\nIbarat restoran cepat saji: kasir mencatat pesanan dan memberi nomor, lalu kamu bisa duduk. Dapur mengerjakan pesanan sesuai urutan, tanpa membuat antrean kasir berhenti."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat job\n\n```bash\nphp artisan make:job KurangiStok\n```\n\n```text\n   INFO  Job [app/Jobs/KurangiStok.php] created successfully.\n```\n\n```php\n<?php\n\nnamespace App\\Jobs;\n\nuse App\\Models\\Book;\nuse Illuminate\\Contracts\\Queue\\ShouldQueue;\nuse Illuminate\\Foundation\\Queue\\Queueable;\n\nclass KurangiStok implements ShouldQueue\n{\n    use Queueable;\n\n    public int $tries = 3;\n\n    public function __construct(\n        public Book $book,\n        public int $jumlah,\n    ) {}\n\n    public function handle(): void\n    {\n        $this->book->decrement('stock', $this->jumlah);\n    }\n}\n```\n\n- `implements ShouldQueue` membuat job masuk antrean, bukan langsung dijalankan.\n- `$tries = 3`: kalau gagal (misalnya database sedang sibuk), dicoba sampai 3 kali.\n- Model yang dikirim ke job disimpan sebagai id saja, lalu diambil ulang dari database saat job dijalankan.\n\n### Memasukkan ke antrean\n\n```php\n$book = Book::find($data['book_id']);\n\nKurangiStok::dispatch($book, $data['jumlah']);\n\nMail::to($data['email'])->send(new PesananDiterima($data['nama'], $book, $data['jumlah']));\n```\n\nEmail juga bisa masuk antrean: cukup tambahkan `implements ShouldQueue` di class `PesananDiterima`. `Mail::to()->send()` lalu otomatis memasukkannya ke antrean."
+    },
+    {
+      "type": "theory",
+      "content": "### Antrean di database\n\nProyek baru memakai `QUEUE_CONNECTION=database`: antrean disimpan di tabel `jobs` (sudah dibuat oleh migration bawaan). Setelah satu pesanan:\n\n```text\nStok sekarang: 4\nAntrean: 2 pekerjaan\n```\n\nStok belum berkurang karena job baru masuk antrean. Jalankan worker:\n\n```bash\nphp artisan queue:work --stop-when-empty\n```\n\n```text\n  2026-12-25 10:15:02 App\\Jobs\\KurangiStok ........................... RUNNING\n  2026-12-25 10:15:02 App\\Jobs\\KurangiStok ....................... 7.17ms DONE\n  2026-12-25 10:15:02 App\\Mail\\PesananDiterima ....................... RUNNING\n  2026-12-25 10:15:02 App\\Mail\\PesananDiterima .................. 12.69ms DONE\n  2026-12-25 10:15:02 Worker STOPPED Queue empty\n```\n\n```text\nStok sekarang: 2\n```\n\n- `queue:work` terus berjalan menunggu job baru (tekan Ctrl+C untuk berhenti). `--stop-when-empty` berhenti setelah antrean kosong.\n- Job yang tetap gagal setelah `$tries` dicatat di tabel `failed_jobs`. Lihat dengan `php artisan queue:failed`, ulangi dengan `php artisan queue:retry all`.\n- Di server, worker dijaga agar selalu hidup oleh program seperti Supervisor (modul Deploy).\n\n### Menguji\n\n```php\npublic function test_pekerjaan_masuk_antrean(): void\n{\n    Queue::fake();\n    $this->seed();\n\n    $this->post('/pesan', ['nama' => 'Rina', 'email' => 'rina@contoh.id', 'book_id' => 1, 'jumlah' => 2]);\n\n    Queue::assertPushed(KurangiStok::class, fn (KurangiStok $job) => $job->jumlah === 2);\n}\n\npublic function test_stok_berkurang(): void\n{\n    $this->seed();\n\n    (new KurangiStok(Book::find(1), 2))->handle();\n\n    $this->assertSame(2, Book::find(1)->stock);\n}\n```\n\n`Queue::fake()` mencatat job tanpa menjalankannya. Isi `handle()` diuji terpisah dengan memanggilnya langsung."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengubah kode tapi worker masih memakai kode lama**\n\nWorker memuat kode sekali saat mulai. Setelah mengubah job, hentikan lalu jalankan lagi (`php artisan queue:restart` di server).\n\n**2. Lupa menjalankan worker**\n\nJob menumpuk di tabel `jobs` dan email tidak pernah terkirim. Pastikan `queue:work` berjalan.\n\n**3. Job bergantung pada data yang bisa berubah**\n\nJob dijalankan beberapa saat kemudian. Kalau bukunya sudah dihapus, job gagal. Periksa kembali data di `handle()` bila perlu."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Pekerjaan yang cocok dimasukkan ke antrean adalah...",
+          "options": [
+            "Menampilkan judul halaman toko",
+            "Memeriksa token CSRF di formulir",
+            "Membaca parameter id dari route",
+            "Mengirim email setelah pesanan"
+          ],
+          "answer": 3,
+          "explanation": "Lambat dan tidak harus selesai sebelum halaman tampil.",
+          "remedial": "- Antrean memindahkan pekerjaan lambat ke belakang layar supaya halaman cepat menjawab.\n- make:job; implements ShouldQueue; handle() berisi pekerjaannya; $tries untuk mencoba ulang.\n- NamaJob::dispatch(...) memasukkan ke antrean; Mailable dengan ShouldQueue juga ikut antrean.\n- php artisan queue:work menjalankan worker; gagal -> failed_jobs; uji dengan Queue::fake."
+        },
+        {
+          "question": "Job masuk antrean, bukan langsung dijalankan, karena class-nya...",
+          "options": [
+            "extends Controller",
+            "use HasFactory",
+            "implements Arrayable",
+            "implements ShouldQueue"
+          ],
+          "answer": 3,
+          "explanation": "Antarmuka penanda antrean.",
+          "remedial": "- Antrean memindahkan pekerjaan lambat ke belakang layar supaya halaman cepat menjawab.\n- make:job; implements ShouldQueue; handle() berisi pekerjaannya; $tries untuk mencoba ulang.\n- NamaJob::dispatch(...) memasukkan ke antrean; Mailable dengan ShouldQueue juga ikut antrean.\n- php artisan queue:work menjalankan worker; gagal -> failed_jobs; uji dengan Queue::fake."
+        },
+        {
+          "question": "Yang mengerjakan job di antrean adalah...",
+          "options": [
+            "Browser pembeli setelah halaman selesai dimuat",
+            "Database secara otomatis setiap ada baris baru masuk",
+            "File .env yang membaca isi tabel jobs setiap menit",
+            "Worker yang dijalankan dengan php artisan queue:work"
+          ],
+          "answer": 3,
+          "explanation": "Proses terpisah di belakang layar.",
+          "remedial": "- Antrean memindahkan pekerjaan lambat ke belakang layar supaya halaman cepat menjawab.\n- make:job; implements ShouldQueue; handle() berisi pekerjaannya; $tries untuk mencoba ulang.\n- NamaJob::dispatch(...) memasukkan ke antrean; Mailable dengan ShouldQueue juga ikut antrean.\n- php artisan queue:work menjalankan worker; gagal -> failed_jobs; uji dengan Queue::fake."
+        },
+        {
+          "question": "Job yang tetap gagal setelah semua percobaan dicatat di...",
+          "options": [
+            "Tabel users",
+            "File routes/web.php",
+            "Tabel sessions",
+            "Tabel failed_jobs"
+          ],
+          "answer": 3,
+          "explanation": "Lihat dengan queue:failed.",
+          "remedial": "- Antrean memindahkan pekerjaan lambat ke belakang layar supaya halaman cepat menjawab.\n- make:job; implements ShouldQueue; handle() berisi pekerjaannya; $tries untuk mencoba ulang.\n- NamaJob::dispatch(...) memasukkan ke antrean; Mailable dengan ShouldQueue juga ikut antrean.\n- php artisan queue:work menjalankan worker; gagal -> failed_jobs; uji dengan Queue::fake."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Pembeli memesan, tapi stok tidak pernah berkurang dan email tidak terkirim. Tabel jobs terus bertambah. Penyebabnya...",
+      "options": [
+        "Worker queue:work tidak berjalan",
+        "Job tidak memakai properti $tries",
+        "Alamat email pembeli salah ketik",
+        "Route pesanan salah nama di web.php"
+      ],
+      "answer": 0,
+      "explanation": "Job menunggu dikerjakan worker."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Pesanan tanpa menunggu",
+      "pembuka": "Pindahkan pekerjaan lambat ke antrean.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books (modul Database)",
+        "Email konfirmasi dari materi 3"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat job KurangiStok dan isi seperti di teori.",
+          "kode": "php artisan make:job KurangiStok"
+        },
+        {
+          "teks": "Tambahkan implements ShouldQueue di PesananDiterima dan KurangiStok::dispatch di OrderController."
+        },
+        {
+          "teks": "Kirim satu pesanan, lalu periksa stok dan jumlah job.",
+          "hasil": "Stok sekarang: 4\nAntrean: 2 pekerjaan"
+        },
+        {
+          "teks": "Jalankan worker sampai antrean kosong, lalu periksa stok lagi.",
+          "kode": "php artisan queue:work --stop-when-empty",
+          "hasil": "App\\Jobs\\KurangiStok ... DONE"
+        }
+      ],
+      "penutup": "Job ShouldQueue masuk antrean; dispatch() memasukkan; queue:work mengerjakan; uji dengan Queue::fake."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "masukkan pengurangan stok ke antrean.",
+      "code": "class KurangiStok implements ___\n{\n    // ...\n}\n\n// di controller\nKurangiStok::___($book, $data['jumlah']);",
+      "answers": [
+        "ShouldQueue",
+        "dispatch"
+      ],
+      "hasil": "Job tercatat di tabel jobs lalu dikerjakan worker",
+      "kenapa": "ShouldQueue menandai job agar masuk antrean, dan dispatch memasukkan job beserta datanya ke antrean untuk dikerjakan worker."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Antrean memindahkan pekerjaan lambat ke belakang layar supaya halaman cepat menjawab.",
+        "make:job; implements ShouldQueue; handle() berisi pekerjaannya; $tries untuk mencoba ulang.",
+        "NamaJob::dispatch(...) memasukkan ke antrean; Mailable dengan ShouldQueue juga ikut antrean.",
+        "php artisan queue:work menjalankan worker; gagal -> failed_jobs; uji dengan Queue::fake."
+      ]
+    }
+  ]
+}

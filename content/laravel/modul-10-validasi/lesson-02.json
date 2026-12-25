@@ -1,0 +1,141 @@
+{
+  "id": "lv-validasi-02",
+  "moduleId": "lv-validasi",
+  "order": 2,
+  "title": "Validasi Isian",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Admin mengosongkan judul, mengisi harga dengan kata \"mahal\", dan memilih kategori yang ternyata sudah dihapus. Formulir Ani langsung error atau menyimpan data yang tidak masuk akal. Yang dibutuhkan: periksa dulu semua isian, dan kalau ada yang salah, **kembalikan admin ke formulir** dengan pesan yang jelas di setiap kolom, tanpa menghapus isian yang sudah benar.\n\nLaravel melakukan semua itu dengan satu baris: `$request->validate([...])`. Kalau ada aturan yang tidak terpenuhi, Laravel otomatis redirect kembali ke formulir, membawa pesan error dan isian lama. Kode setelahnya tidak dijalankan.\n\nIbarat petugas loket yang memeriksa formulir sebelum dicap: kalau ada kolom kosong, formulir dikembalikan dengan tanda merah di kolom itu, bukan dirobek lalu disuruh mengisi ulang semuanya."
+    },
+    {
+      "type": "theory",
+      "content": "### Aturan validasi di store\n\n```php\npublic function store(Request $request)\n    {\n        $data = $request->validate([\n            'title' => ['required', 'string', 'max:150'],\n            'author' => ['required', 'string', 'max:100'],\n            'price' => ['required', 'integer', 'min:1000'],\n            'stock' => ['required', 'integer', 'min:0'],\n            'category_id' => ['required', 'exists:categories,id'],\n        ]);\n\n        Book::create($data);\n\n        return redirect()->route('books.index')->with('status', 'Buku berhasil ditambahkan.');\n    }\n```\n\n| Aturan | Arti |\n|---|---|\n| `required` | wajib diisi |\n| `string`, `integer`, `numeric`, `boolean` | tipe data |\n| `max:150`, `min:1000` | panjang teks maksimal / nilai angka minimal |\n| `between:1,5` | di antara dua nilai |\n| `email` | format email |\n| `in:baru,dikirim` | salah satu dari daftar |\n| `exists:categories,id` | nilainya ada di tabel `categories` kolom `id` |\n| `unique:books,title` | belum dipakai di tabel `books` kolom `title` |\n| `nullable` | boleh kosong (aturan lain diperiksa hanya kalau diisi) |\n| `confirmed` | harus sama dengan isian `..._confirmation` |\n\n`validate()` mengembalikan **hanya isian yang lolos dan punya aturan**, sehingga `Book::create($data)` aman dari isian tambahan."
+    },
+    {
+      "type": "theory",
+      "content": "### Menampilkan pesan error\n\n```blade\n<x-layout>\n    <h1>Tambah Buku</h1>\n\n    @if ($errors->any())\n        <div class=\"galat\">Ada {{ $errors->count() }} isian yang perlu diperbaiki.</div>\n    @endif\n\n    <form method=\"POST\" action=\"{{ route('books.store') }}\">\n        @csrf\n\n        <label>Judul <input name=\"title\" value=\"{{ old('title') }}\"></label>\n        @error('title')\n            <p class=\"galat\">{{ $message }}</p>\n        @enderror\n\n        <label>Harga <input name=\"price\" type=\"number\" value=\"{{ old('price') }}\"></label>\n        @error('price')\n            <p class=\"galat\">{{ $message }}</p>\n        @enderror\n\n        {{-- author, stock, category_id dengan pola yang sama --}}\n\n        <button type=\"submit\">Simpan</button>\n    </form>\n</x-layout>\n```\n\n- `$errors` selalu tersedia di view. `$errors->any()` dan `$errors->count()` untuk ringkasan.\n- `@error('title') ... @enderror` menampilkan isi kalau kolom `title` punya error; pesannya ada di `$message`.\n- `old('author')` mengisi kembali isian yang tadi diketik.\n\nMengirim judul kosong dan harga 500 menghasilkan bagian ini di halaman (bahasa bawaan Inggris):\n\n```html\n<div class=\"galat\">Ada 2 isian yang perlu diperbaiki.</div>\n<p class=\"galat\">The title field is required.</p>\n<p class=\"galat\">The price field must be at least 1000.</p>\n```\n\nDi materi berikutnya pesan ini diubah ke bahasa Indonesia.\n\nKategori 99 yang tidak ada ditolak `exists`, sehingga database tidak pernah menerima foreign key yang salah."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Validasi hanya di HTML**\n\nAtribut `required` di input bisa dilewati dengan mudah (misalnya lewat DevTools). Validasi di server **wajib**; validasi di browser hanya pelengkap kenyamanan.\n\n**2. Memakai $request->all() setelah validate**\n\nIsian tambahan yang tidak divalidasi ikut tersimpan. Pakai hasil `validate()`.\n\n**3. Lupa nullable untuk isian opsional**\n\nIsian opsional yang dikosongkan bisa gagal aturan seperti `integer`. Tambahkan `nullable` di depannya."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Saat validate() gagal pada formulir web, Laravel...",
+          "options": [
+            "Menyimpan data yang lolos saja",
+            "Kembali ke formulir dengan pesan error dan isian lama",
+            "Menampilkan halaman 500 tanpa keterangan",
+            "Menghapus semua isian lalu menampilkan formulir kosong"
+          ],
+          "answer": 1,
+          "explanation": "Redirect back otomatis dengan $errors dan old().",
+          "remedial": "- $request->validate([...]) memeriksa isian; gagal -> redirect back dengan $errors dan old().\n- Aturan umum: required, string, integer, min, max, email, in, exists, unique, nullable, confirmed.\n- Blade: $errors->any(), @error('kolom') {{ $message }} @enderror, old('kolom').\n- Simpan hasil validate(), bukan all(); validasi server wajib walau ada validasi browser."
+        },
+        {
+          "question": "Aturan agar category_id benar-benar ada di tabel categories adalah...",
+          "options": [
+            "unique:categories,id",
+            "in:categories",
+            "required|categories",
+            "exists:categories,id"
+          ],
+          "answer": 3,
+          "explanation": "exists memeriksa nilai ada di tabel.",
+          "remedial": "- $request->validate([...]) memeriksa isian; gagal -> redirect back dengan $errors dan old().\n- Aturan umum: required, string, integer, min, max, email, in, exists, unique, nullable, confirmed.\n- Blade: $errors->any(), @error('kolom') {{ $message }} @enderror, old('kolom').\n- Simpan hasil validate(), bukan all(); validasi server wajib walau ada validasi browser."
+        },
+        {
+          "question": "Pesan error untuk kolom title ditampilkan di Blade dengan...",
+          "options": [
+            "{{ $errors['title'] }} di bawah input",
+            "@if (error) {{ title }} @endif",
+            "@error('title') {{ $message }} @enderror",
+            "{{ old('title') }} dengan warna merah"
+          ],
+          "answer": 2,
+          "explanation": "$message berisi pesan untuk kolom itu.",
+          "remedial": "- $request->validate([...]) memeriksa isian; gagal -> redirect back dengan $errors dan old().\n- Aturan umum: required, string, integer, min, max, email, in, exists, unique, nullable, confirmed.\n- Blade: $errors->any(), @error('kolom') {{ $message }} @enderror, old('kolom').\n- Simpan hasil validate(), bukan all(); validasi server wajib walau ada validasi browser."
+        },
+        {
+          "question": "Kenapa validasi di server tetap wajib walau input HTML sudah memakai required?",
+          "options": [
+            "HTML tidak bisa memakai atribut required",
+            "Validasi browser mudah dilewati",
+            "Server lebih cepat dari browser",
+            "Browser tidak bisa menampilkan pesan"
+          ],
+          "answer": 1,
+          "explanation": "Jangan percaya data dari browser.",
+          "remedial": "- $request->validate([...]) memeriksa isian; gagal -> redirect back dengan $errors dan old().\n- Aturan umum: required, string, integer, min, max, email, in, exists, unique, nullable, confirmed.\n- Blade: $errors->any(), @error('kolom') {{ $message }} @enderror, old('kolom').\n- Simpan hasil validate(), bukan all(); validasi server wajib walau ada validasi browser."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kenapa Book::create($data) dengan $data hasil validate() lebih aman daripada $request->all()?",
+      "options": [
+        "Hanya isian yang punya aturan dan lolos yang dikembalikan",
+        "validate() mengenkripsi semua isian formulir terlebih dahulu",
+        "all() hanya bisa membaca query string di alamat saja",
+        "validate() otomatis menambahkan kolom ke daftar Fillable"
+      ],
+      "answer": 0,
+      "explanation": "Isian tambahan tidak ikut."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Periksa isian",
+      "pembuka": "Tambahkan validasi dan tampilkan pesan error.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan model Book dan Category (modul Relasi)",
+        "Formulir tambah buku dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Ganti store dengan versi validate() di teori."
+        },
+        {
+          "teks": "Tambahkan ringkasan $errors dan @error untuk setiap input di create.blade.php."
+        },
+        {
+          "teks": "Kosongkan judul, isi harga 500, lalu Simpan. Isian penulis tetap ada.",
+          "hasil": "The title field is required.\nThe price field must be at least 1000."
+        },
+        {
+          "teks": "Isi semua dengan benar dan Simpan.",
+          "hasil": "Buku berhasil ditambahkan."
+        }
+      ],
+      "penutup": "$request->validate([...]) memeriksa isian; gagal berarti kembali ke formulir dengan $errors dan old()."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "wajibkan penulis maksimal 100 huruf dan pastikan kategorinya ada.",
+      "code": "$request->validate([\n    'author' => ['___', 'string', 'max:100'],\n    'category_id' => ['required', '___:categories,id'],\n]);",
+      "answers": [
+        "required",
+        "exists"
+      ],
+      "hasil": "Penulis kosong atau kategori 99 -> kembali ke formulir dengan pesan",
+      "kenapa": "required menolak penulis yang kosong, dan exists memastikan id kategori benar-benar ada di tabel categories."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "$request->validate([...]) memeriksa isian; gagal -> redirect back dengan $errors dan old().",
+        "Aturan umum: required, string, integer, min, max, email, in, exists, unique, nullable, confirmed.",
+        "Blade: $errors->any(), @error('kolom') {{ $message }} @enderror, old('kolom').",
+        "Simpan hasil validate(), bukan all(); validasi server wajib walau ada validasi browser."
+      ]
+    }
+  ]
+}

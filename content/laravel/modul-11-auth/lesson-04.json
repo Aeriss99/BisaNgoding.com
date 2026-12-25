@@ -1,0 +1,141 @@
+{
+  "id": "lv-auth-04",
+  "moduleId": "lv-auth",
+  "order": 4,
+  "title": "Melindungi Halaman",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Halaman \"Akun Saya\" dan laporan admin masih bisa dibuka siapa saja yang tahu alamatnya, walau belum masuk. Sebaliknya, pengguna yang sudah masuk masih bisa membuka halaman daftar dan masuk, yang tidak ada gunanya.\n\nLaravel punya dua middleware bawaan:\n\n- **`auth`**: hanya untuk pengguna yang sudah masuk. Tamu dialihkan ke halaman masuk.\n- **`guest`**: hanya untuk tamu. Pengguna yang sudah masuk dialihkan ke halaman lain.\n\nIbarat area khusus karyawan di toko: pintunya dijaga, hanya yang memakai kartu karyawan yang boleh masuk. Sementara meja pendaftaran karyawan baru tidak perlu didatangi orang yang sudah jadi karyawan."
+    },
+    {
+      "type": "theory",
+      "content": "### Route dengan middleware\n\n```php\nRoute::view('/', 'welcome-toko')->name('beranda');\n\nRoute::middleware('guest')->group(function () {\n    Route::get('/daftar', [AuthController::class, 'showRegister'])->name('register');\n    Route::post('/daftar', [AuthController::class, 'register']);\n    Route::get('/masuk', [AuthController::class, 'showLogin'])->name('login');\n    Route::post('/masuk', [AuthController::class, 'login']);\n});\n\nRoute::middleware('auth')->group(function () {\n    Route::view('/akun', 'akun')->name('akun');\n    Route::view('/admin/laporan', 'akun')->name('laporan');\n    Route::post('/keluar', [AuthController::class, 'logout'])->name('logout');\n});\n```\n\n```text\n  GET|HEAD   / ....................................................... beranda\n             ⇂ web\n  GET|HEAD   admin/laporan ........................................... laporan\n             ⇂ web\n             ⇂ auth\n  GET|HEAD   akun ....................................................... akun\n             ⇂ web\n             ⇂ auth\n  GET|HEAD   daftar ................... register › AuthController@showRegister\n             ⇂ web\n             ⇂ guest\n  POST       daftar .................................. AuthController@register\n             ⇂ web\n             ⇂ guest\n  POST       keluar ........................... logout › AuthController@logout\n             ⇂ web\n             ⇂ auth\n  GET|HEAD   masuk .......................... login › AuthController@showLogin\n             ⇂ web\n             ⇂ guest\n  POST       masuk ...................................... AuthController@login\n             ⇂ web\n             ⇂ guest\n\n                                                            Showing [8] routes\n```\n\n- Grup `auth`: `/akun`, `/admin/laporan`, dan `/keluar`.\n- Grup `guest`: halaman daftar dan masuk.\n- Tamu yang membuka `/akun` dialihkan ke route bernama **`login`**. Karena itu route masuk harus diberi nama `login`."
+    },
+    {
+      "type": "theory",
+      "content": "### Alurnya\n\n1. Tamu membuka `/admin/laporan` → dialihkan ke `/masuk`. Laravel mengingat tujuan awalnya.\n2. Tamu masuk dengan benar → `redirect()->intended(...)` mengembalikannya ke `/admin/laporan`, bukan ke `/akun`.\n3. Pengguna yang sudah masuk membuka `/daftar` → dialihkan karena middleware `guest`.\n\nSemua alur ini diperiksa dengan test otomatis yang lulus (`assertRedirect('/masuk')`, lalu `assertRedirect('/admin/laporan')` setelah masuk).\n\n### Di controller\n\nMiddleware juga bisa dipasang di route resource:\n\n```php\nRoute::resource('buku', BookController::class)->except(['index', 'show'])->middleware('auth');\n```\n\nPengguna yang sedang masuk dibaca dengan `$request->user()`, misalnya untuk menyimpan siapa pembuat pesanan:\n\n```php\n$request->user()->orders()->create($data);\n```\n\n### View akun\n\n```blade\n<x-layout>\n    <h1>Akun Saya</h1>\n    <p>Nama: {{ auth()->user()->name }}</p>\n    <p>Email: {{ auth()->user()->email }}</p>\n</x-layout>\n```\n\n`auth()->user()` aman dipakai di halaman ini karena middleware `auth` menjamin pengguna sudah masuk."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Route masuk tidak bernama login**\n\nMiddleware `auth` mencari route bernama `login`. Tanpa nama itu, muncul error *Route [login] not defined*.\n\n**2. Memeriksa login dengan if di setiap controller**\n\n`if (! auth()->check()) return redirect('/masuk');` mudah lupa di satu tempat. Pasang middleware `auth` di route atau grup.\n\n**3. Menganggap auth berarti boleh segalanya**\n\nPengguna yang sudah masuk belum tentu boleh membuka laporan admin. Itu urusan **otorisasi**, di modul berikutnya."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Tamu membuka route bermiddleware auth. Yang terjadi adalah...",
+          "options": [
+            "Halaman tetap tampil tanpa data apa pun",
+            "Muncul error 500 tanpa keterangan",
+            "Akun baru dibuat otomatis untuk tamu",
+            "Dialihkan ke route bernama login"
+          ],
+          "answer": 3,
+          "explanation": "auth hanya untuk yang sudah masuk.",
+          "remedial": "- middleware('auth'): hanya pengguna yang sudah masuk; tamu dialihkan ke route bernama login.\n- middleware('guest'): hanya tamu (halaman daftar dan masuk).\n- intended() mengembalikan pengguna ke halaman tujuan awal setelah masuk.\n- $request->user() di controller; auth berarti sudah masuk, bukan berarti boleh segalanya."
+        },
+        {
+          "question": "Middleware untuk halaman yang hanya boleh dibuka tamu adalah...",
+          "options": [
+            "auth",
+            "verified",
+            "guest",
+            "throttle"
+          ],
+          "answer": 2,
+          "explanation": "Pengguna yang sudah masuk dialihkan.",
+          "remedial": "- middleware('auth'): hanya pengguna yang sudah masuk; tamu dialihkan ke route bernama login.\n- middleware('guest'): hanya tamu (halaman daftar dan masuk).\n- intended() mengembalikan pengguna ke halaman tujuan awal setelah masuk.\n- $request->user() di controller; auth berarti sudah masuk, bukan berarti boleh segalanya."
+        },
+        {
+          "question": "Error Route [login] not defined muncul karena...",
+          "options": [
+            "Middleware auth belum dipasang di grup route",
+            "Tabel users belum dibuat dengan migration",
+            "Pengguna belum punya kata sandi yang ter-hash",
+            "Route halaman masuk belum diberi nama login"
+          ],
+          "answer": 3,
+          "explanation": "Middleware auth mengalihkan ke route bernama login.",
+          "remedial": "- middleware('auth'): hanya pengguna yang sudah masuk; tamu dialihkan ke route bernama login.\n- middleware('guest'): hanya tamu (halaman daftar dan masuk).\n- intended() mengembalikan pengguna ke halaman tujuan awal setelah masuk.\n- $request->user() di controller; auth berarti sudah masuk, bukan berarti boleh segalanya."
+        },
+        {
+          "question": "Setelah masuk, pengguna kembali ke /admin/laporan yang tadi ia buka karena...",
+          "options": [
+            "Browser menyimpan riwayat semua halaman",
+            "Middleware guest mengalihkannya ke sana",
+            "Route admin selalu dibuka setelah masuk",
+            "redirect()->intended() mengingat tujuan awal"
+          ],
+          "answer": 3,
+          "explanation": "Laravel menyimpan tujuan saat mengalihkan ke login.",
+          "remedial": "- middleware('auth'): hanya pengguna yang sudah masuk; tamu dialihkan ke route bernama login.\n- middleware('guest'): hanya tamu (halaman daftar dan masuk).\n- intended() mengembalikan pengguna ke halaman tujuan awal setelah masuk.\n- $request->user() di controller; auth berarti sudah masuk, bukan berarti boleh segalanya."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Pengguna yang sudah masuk belum tentu boleh membuka laporan admin. Hal ini diurus oleh...",
+      "options": [
+        "Middleware guest di grup",
+        "Otorisasi (izin dan peran)",
+        "Hash kata sandi bcrypt",
+        "Token CSRF di formulir"
+      ],
+      "answer": 1,
+      "explanation": "Autentikasi menjawab siapa; otorisasi menjawab boleh apa."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Kunci halaman akun",
+      "pembuka": "Lindungi route dengan auth dan guest.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku (tabel users sudah ada dari migration bawaan)",
+        "Login dan logout dari materi 3"
+      ],
+      "langkah": [
+        {
+          "teks": "Kelompokkan route seperti di teori: daftar dan masuk di grup guest, akun dan keluar di grup auth."
+        },
+        {
+          "teks": "Keluar, lalu buka /akun.",
+          "hasil": "Dialihkan ke /masuk"
+        },
+        {
+          "teks": "Masuk. Laravel mengembalikanmu ke /akun.",
+          "hasil": "Akun Saya"
+        },
+        {
+          "teks": "Dalam keadaan masuk, buka /daftar. Kamu dialihkan karena middleware guest."
+        }
+      ],
+      "penutup": "middleware('auth') untuk yang sudah masuk, middleware('guest') untuk tamu; route masuk harus bernama login."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lindungi grup halaman akun dan beri nama route halaman masuk.",
+      "code": "Route::middleware('___')->group(function () {\n    Route::view('/akun', 'akun')->name('akun');\n});\n\nRoute::get('/masuk', [AuthController::class, 'showLogin'])->name('___');",
+      "answers": [
+        "auth",
+        "login"
+      ],
+      "hasil": "Tamu ke /akun -> dialihkan ke /masuk",
+      "kenapa": "Middleware auth hanya mengizinkan pengguna yang sudah masuk, dan route masuk bernama login menjadi tujuan pengalihan tamu."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "middleware('auth'): hanya pengguna yang sudah masuk; tamu dialihkan ke route bernama login.",
+        "middleware('guest'): hanya tamu (halaman daftar dan masuk).",
+        "intended() mengembalikan pengguna ke halaman tujuan awal setelah masuk.",
+        "$request->user() di controller; auth berarti sudah masuk, bukan berarti boleh segalanya."
+      ]
+    }
+  ]
+}

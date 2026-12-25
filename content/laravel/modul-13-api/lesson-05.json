@@ -1,0 +1,146 @@
+{
+  "id": "lv-api-05",
+  "moduleId": "lv-api",
+  "order": 5,
+  "title": "Token API dengan Sanctum",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Saat ini siapa pun yang tahu alamat API bisa menambah atau menghapus buku toko Ani lewat `curl`. Di web, pengguna masuk lewat formulir dan diingat lewat **sesi dan cookie**. Aplikasi HP tidak memakai cookie seperti browser; ia membawa **token**: teks rahasia panjang yang dikirim di setiap permintaan lewat header `Authorization: Bearer <token>`.\n\n**Laravel Sanctum** (sudah terpasang oleh `install:api`) membuat dan memeriksa token ini:\n\n1. Aplikasi mengirim email dan kata sandi ke `POST /api/token`.\n2. Laravel memeriksa, lalu memberi token.\n3. Aplikasi menyimpan token dengan aman dan mengirimnya di setiap permintaan.\n4. Route dengan middleware `auth:sanctum` hanya bisa dipakai dengan token yang valid.\n\nIbarat gelang tiket di festival: tiket diperiksa sekali di gerbang, lalu kamu diberi gelang. Setiap masuk ke panggung, petugas cukup melihat gelangmu, tanpa memeriksa tiket lagi."
+    },
+    {
+      "type": "theory",
+      "content": "### Menyiapkan model User\n\nTambahkan trait `HasApiTokens` di model `User`:\n\n```php\nuse Laravel\\Sanctum\\HasApiTokens;\n\nclass User extends Authenticatable\n{\n    use HasApiTokens, HasFactory, Notifiable;\n    // ...\n}\n```\n\n### Controller token\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers\\Api;\n\nuse App\\Http\\Controllers\\Controller;\nuse App\\Models\\User;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Hash;\nuse Illuminate\\Validation\\ValidationException;\n\nclass TokenController extends Controller\n{\n    public function store(Request $request)\n    {\n        $request->validate([\n            'email' => ['required', 'email'],\n            'password' => ['required'],\n            'device' => ['required', 'string', 'max:50'],\n        ]);\n\n        $user = User::where('email', $request->email)->first();\n\n        if (! $user || ! Hash::check($request->password, $user->password)) {\n            throw ValidationException::withMessages([\n                'email' => 'Email atau kata sandi salah.',\n            ]);\n        }\n\n        return ['token' => $user->createToken($request->device)->plainTextToken];\n    }\n\n    public function destroy(Request $request)\n    {\n        $request->user()->currentAccessToken()->delete();\n\n        return response()->noContent();\n    }\n}\n```\n\n- `createToken('hp-rina')` menyimpan token (yang sudah di-hash) di tabel `personal_access_tokens` dan mengembalikan teks aslinya **sekali saja** lewat `plainTextToken`.\n- `device` memberi nama token, supaya pengguna bisa melihat dan mencabut token per perangkat.\n- `currentAccessToken()->delete()` mencabut token yang sedang dipakai (keluar dari perangkat itu)."
+    },
+    {
+      "type": "theory",
+      "content": "### Route yang dilindungi\n\n```php\nRoute::post('/token', [TokenController::class, 'store'])->middleware('throttle:5,1');\n\nRoute::get('/books', [BookController::class, 'index']);\nRoute::get('/books/{book}', [BookController::class, 'show']);\n\nRoute::middleware('auth:sanctum')->group(function () {\n    Route::get('/me', fn (Request $request) => $request->user()->only('id', 'name', 'email'));\n    Route::apiResource('books', BookController::class)->except(['index', 'show']);\n    Route::delete('/token', [TokenController::class, 'destroy']);\n});\n```\n\nDaftar dan detail buku tetap terbuka; menambah, mengubah, dan menghapus butuh token. Route token diberi `throttle:5,1` supaya kata sandi tidak bisa ditebak terus-menerus.\n\n### Mencoba\n\nTanpa token:\n\n```text\n{\"message\":\"Unauthenticated.\"}\nstatus: 401\n```\n\nMeminta token:\n\n```bash\ncurl -X POST http://127.0.0.1:8000/api/token \\\n  -H 'Accept: application/json' -H 'Content-Type: application/json' \\\n  -d '{\"email\":\"rina@contoh.id\",\"password\":\"rahasia123\",\"device\":\"hp-rina\"}'\n```\n\n```json\n{\"token\":\"1|vkpf5mDN03kqP9kGMl6WsL8LPyaWD4hBhJPCCdAI9a5c1de7\"}\n```\n\nMemakai token (isi token berbeda setiap kali dibuat):\n\n```bash\ncurl http://127.0.0.1:8000/api/me -H 'Accept: application/json' \\\n  -H 'Authorization: Bearer 1|vkpf5mDN03kqP9kGMl6WsL8LPyaWD4hBhJPCCdAI9a5c1de7'\n```\n\n```json\n{\"id\":1,\"name\":\"Rina\",\"email\":\"rina@contoh.id\"}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Menguji route bertoken\n\n`Sanctum::actingAs($user)` menjalankan test sebagai pengguna bertoken tanpa perlu meminta token dulu:\n\n```php\npublic function test_tambah_buku_butuh_token(): void\n{\n    $this->postJson('/api/books', ['title' => 'X'])->assertUnauthorized();\n}\n\npublic function test_pengguna_bertoken_bisa_menambah_buku(): void\n{\n    Sanctum::actingAs(User::factory()->create());\n\n    $this->postJson('/api/books', ['title' => 'Negeri 5 Menara', 'author' => 'Ahmad Fuadi', 'price' => 79000])\n        ->assertCreated()\n        ->assertJsonPath('data.judul', 'Negeri 5 Menara');\n}\n```\n\n```text\n PASS  Tests\\Feature\\BookAmanTest\n✓ tambah buku butuh token                                              0.10s\n✓ pengguna bertoken bisa menambah buku                                 0.02s\n```\n\n### Kesalahan yang sering terjadi\n\n**1. Token ditulis di kode aplikasi atau dikirim lewat alamat**\n\nToken di `?token=...` tercatat di log server dan riwayat. Kirim lewat header `Authorization`, dan simpan di penyimpanan aman HP (misalnya SecureStore).\n\n**2. Lupa throttle di route token**\n\nTanpa batas, penyerang bisa mencoba ribuan kata sandi. Pasang `throttle`.\n\n**3. Tidak menyediakan cara keluar**\n\nToken yang hilang bersama HP tetap berlaku. Sediakan route untuk mencabut token, dan beri batas umur dengan `expiration` di `config/sanctum.php` kalau perlu."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Aplikasi HP mengirim token Sanctum lewat...",
+          "options": [
+            "Header Authorization: Bearer <token>",
+            "Parameter ?token= di alamat",
+            "Cookie sesi browser",
+            "Isi body setiap permintaan sebagai password"
+          ],
+          "answer": 0,
+          "explanation": "Header Authorization di setiap permintaan.",
+          "remedial": "- Aplikasi HP memakai token, dikirim lewat header Authorization: Bearer <token>.\n- User memakai HasApiTokens; createToken(nama)->plainTextToken memberi token sekali.\n- Route::middleware('auth:sanctum') melindungi route; tanpa token -> 401.\n- Cabut dengan currentAccessToken()->delete(); pasang throttle di route token; uji dengan Sanctum::actingAs."
+        },
+        {
+          "question": "plainTextToken dari createToken() bisa dilihat...",
+          "options": [
+            "Kapan saja dari database",
+            "Setiap kali pengguna masuk web",
+            "Sekali saja saat token dibuat",
+            "Di file .env"
+          ],
+          "answer": 2,
+          "explanation": "Database hanya menyimpan hash-nya.",
+          "remedial": "- Aplikasi HP memakai token, dikirim lewat header Authorization: Bearer <token>.\n- User memakai HasApiTokens; createToken(nama)->plainTextToken memberi token sekali.\n- Route::middleware('auth:sanctum') melindungi route; tanpa token -> 401.\n- Cabut dengan currentAccessToken()->delete(); pasang throttle di route token; uji dengan Sanctum::actingAs."
+        },
+        {
+          "question": "Permintaan tanpa token ke route dengan middleware auth:sanctum mendapat...",
+          "options": [
+            "403 dengan pesan This action is unauthorized.",
+            "401 dengan pesan Unauthenticated.",
+            "404 dengan pesan Not Found",
+            "200 dengan data buku yang kosong"
+          ],
+          "answer": 1,
+          "explanation": "401 berarti belum masuk.",
+          "remedial": "- Aplikasi HP memakai token, dikirim lewat header Authorization: Bearer <token>.\n- User memakai HasApiTokens; createToken(nama)->plainTextToken memberi token sekali.\n- Route::middleware('auth:sanctum') melindungi route; tanpa token -> 401.\n- Cabut dengan currentAccessToken()->delete(); pasang throttle di route token; uji dengan Sanctum::actingAs."
+        },
+        {
+          "question": "Mencabut token yang sedang dipakai memakai...",
+          "options": [
+            "$request->user()->tokens()->first()->refresh()",
+            "$request->user()->currentAccessToken()->delete()",
+            "Auth::guard('web')->logout() di controller API",
+            "session()->invalidate() lalu regenerateToken()"
+          ],
+          "answer": 1,
+          "explanation": "Keluar dari perangkat itu saja.",
+          "remedial": "- Aplikasi HP memakai token, dikirim lewat header Authorization: Bearer <token>.\n- User memakai HasApiTokens; createToken(nama)->plainTextToken memberi token sekali.\n- Route::middleware('auth:sanctum') melindungi route; tanpa token -> 401.\n- Cabut dengan currentAccessToken()->delete(); pasang throttle di route token; uji dengan Sanctum::actingAs."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Model User perlu ditambah trait berikut supaya bisa membuat token...",
+      "options": [
+        "HasApiTokens",
+        "HasFactory",
+        "HasTokenAuth",
+        "SoftDeletes"
+      ],
+      "answer": 0,
+      "explanation": "Trait dari Laravel Sanctum."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Kunci API dengan token",
+      "pembuka": "Lindungi API dengan Sanctum.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "curl (sudah ada di Windows 10+, macOS, dan Linux) atau aplikasi seperti Postman/Bruno",
+        "API buku dari materi 4",
+        "Satu akun pengguna di tabel users"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan HasApiTokens di model User dan buat TokenController seperti di teori.",
+          "kode": "php artisan make:controller Api/TokenController"
+        },
+        {
+          "teks": "Ubah routes/api.php seperti di teori, lalu coba menambah buku tanpa token.",
+          "hasil": "{\"message\":\"Unauthenticated.\"}\nstatus: 401"
+        },
+        {
+          "teks": "Minta token dengan email dan kata sandimu.",
+          "hasil": "{\"token\":\"1|...\"}"
+        },
+        {
+          "teks": "Pakai token untuk membuka /api/me (ganti TOKEN dengan token tadi).",
+          "kode": "curl http://127.0.0.1:8000/api/me -H 'Accept: application/json' -H 'Authorization: Bearer TOKEN'",
+          "hasil": "{\"id\":1,\"name\":\"...\",\"email\":\"...\"}"
+        }
+      ],
+      "penutup": "Sanctum: createToken untuk memberi token, auth:sanctum untuk melindungi route, header Bearer untuk mengirim token."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "beri token setelah kata sandi cocok, dan lindungi route tambah buku.",
+      "code": "return ['token' => $user->___($request->device)->plainTextToken];\n\n// routes/api.php\nRoute::middleware('auth:___')->group(function () {\n    Route::apiResource('books', BookController::class)->except(['index', 'show']);\n});",
+      "answers": [
+        "createToken",
+        "sanctum"
+      ],
+      "hasil": "Tanpa token -> 401; dengan token -> 201",
+      "kenapa": "createToken membuat token baru untuk perangkat itu, dan middleware auth:sanctum menolak permintaan tanpa token yang valid dengan 401."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Aplikasi HP memakai token, dikirim lewat header Authorization: Bearer <token>.",
+        "User memakai HasApiTokens; createToken(nama)->plainTextToken memberi token sekali.",
+        "Route::middleware('auth:sanctum') melindungi route; tanpa token -> 401.",
+        "Cabut dengan currentAccessToken()->delete(); pasang throttle di route token; uji dengan Sanctum::actingAs."
+      ]
+    }
+  ]
+}

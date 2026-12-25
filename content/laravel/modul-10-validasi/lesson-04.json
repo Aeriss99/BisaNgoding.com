@@ -1,0 +1,142 @@
+{
+  "id": "lv-validasi-04",
+  "moduleId": "lv-validasi",
+  "order": 4,
+  "title": "Form Request",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Aturan validasi buku di toko Ani makin panjang: wajib, panjang maksimal, harga minimal, kategori harus ada, judul tidak boleh kembar, lengkap dengan pesan dan nama atribut. Method `store` di controller menjadi 40 baris, dan aturan yang hampir sama harus disalin lagi ke `update`.\n\nLaravel menyediakan **Form Request**: class khusus berisi aturan validasi, pesan, nama atribut, dan pemeriksaan izin. Controller cukup menyebut class itu sebagai tipe parameter. Validasi dijalankan **sebelum** method controller dipanggil; kalau gagal, method tidak pernah dijalankan.\n\nIbarat satpam di pintu gedung: tamu diperiksa di pintu masuk. Pegawai di dalam (controller) hanya bertemu tamu yang sudah lolos pemeriksaan, sehingga mereka bisa fokus pada pekerjaannya."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat Form Request\n\n```bash\nphp artisan make:request StoreBookRequest\n```\n\n```text\n   INFO  Request [app/Http/Requests/StoreBookRequest.php] created successfully.\n```\n\n`app/Http/Requests/StoreBookRequest.php`:\n\n```php\n<?php\n\nnamespace App\\Http\\Requests;\n\nuse Illuminate\\Foundation\\Http\\FormRequest;\n\nclass StoreBookRequest extends FormRequest\n{\n    public function authorize(): bool\n    {\n        return true;\n    }\n\n    public function rules(): array\n    {\n        return [\n            'title' => ['required', 'string', 'max:150', 'unique:books,title'],\n            'author' => ['required', 'string', 'max:100'],\n            'price' => ['required', 'integer', 'min:1000'],\n            'stock' => ['required', 'integer', 'min:0'],\n            'category_id' => ['required', 'exists:categories,id'],\n        ];\n    }\n\n    public function messages(): array\n    {\n        return [\n            'title.unique' => 'Buku dengan judul ini sudah ada.',\n        ];\n    }\n\n    public function attributes(): array\n    {\n        return ['title' => 'Judul', 'price' => 'Harga'];\n    }\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Di controller\n\n```php\npublic function store(StoreBookRequest $request)\n    {\n        Book::create($request->validated());\n\n        return redirect()->route('books.index')->with('status', 'Buku berhasil ditambahkan.');\n    }\n```\n\nJangan lupa `use App\\Http\\Requests\\StoreBookRequest;` di atas controller.\n\n- Laravel melihat tipe `StoreBookRequest`, menjalankan `authorize()` lalu `rules()`. Kalau gagal, redirect kembali dengan error seperti biasa.\n- `$request->validated()` mengembalikan isian yang lolos aturan. Isian tambahan seperti `is_featured` tidak ikut.\n- `authorize()` mengembalikan `true` kalau pengguna boleh melakukan aksi ini; `false` menghasilkan **403 Forbidden**. Di modul Otorisasi, method ini dipakai untuk memeriksa hak akses.\n\nMencoba menambah buku berjudul \"Bumi\" yang sudah ada menghasilkan pesan: `Buku dengan judul ini sudah ada.`\n\n### Kapan memakai Form Request?\n\n| `$request->validate()` di controller | Form Request |\n|---|---|\n| aturan sedikit | aturan banyak, pesan khusus |\n| dipakai sekali | dipakai ulang atau perlu diuji terpisah |\n| cepat untuk mencoba | rapi untuk aplikasi sungguhan |\n\nKebiasaan umum: satu Form Request per aksi, misalnya `StoreBookRequest` dan `UpdateBookRequest`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. authorize() mengembalikan false**\n\nKerangka dari Artisan kadang berisi `return false;`. Akibatnya setiap formulir dijawab 403. Ubah menjadi `true` atau isi dengan pemeriksaan izin yang benar.\n\n**2. Tetap memakai $request->all()**\n\nForm Request sudah memvalidasi, tapi `all()` tetap mengambil semua isian. Pakai `validated()`.\n\n**3. Lupa mengganti tipe parameter**\n\nKalau method masih `store(Request $request)`, Form Request tidak pernah dijalankan dan data tidak tervalidasi."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kapan aturan di Form Request dijalankan?",
+          "options": [
+            "Setelah data tersimpan ke database",
+            "Hanya saat aplikasi pertama kali dibuat",
+            "Saat migration dijalankan",
+            "Sebelum method controller dipanggil"
+          ],
+          "answer": 3,
+          "explanation": "Seperti satpam di pintu masuk.",
+          "remedial": "- Form Request (make:request) berisi authorize(), rules(), messages(), attributes().\n- Tulis tipe Form Request di parameter method; validasi berjalan sebelum method dipanggil.\n- $request->validated() mengembalikan isian yang lolos; authorize() false menghasilkan 403.\n- Pakai Form Request untuk aturan panjang atau dipakai ulang; satu per aksi."
+        },
+        {
+          "question": "authorize() di Form Request mengembalikan false. Hasilnya...",
+          "options": [
+            "404 Not Found",
+            "403 Forbidden",
+            "422 dengan pesan validasi",
+            "200 tanpa menyimpan"
+          ],
+          "answer": 1,
+          "explanation": "authorize memeriksa izin.",
+          "remedial": "- Form Request (make:request) berisi authorize(), rules(), messages(), attributes().\n- Tulis tipe Form Request di parameter method; validasi berjalan sebelum method dipanggil.\n- $request->validated() mengembalikan isian yang lolos; authorize() false menghasilkan 403.\n- Pakai Form Request untuk aturan panjang atau dipakai ulang; satu per aksi."
+        },
+        {
+          "question": "Mengambil isian yang sudah lolos aturan Form Request memakai...",
+          "options": [
+            "$request->all()",
+            "$request->input()",
+            "$request->rules()->get()",
+            "$request->validated()"
+          ],
+          "answer": 3,
+          "explanation": "Isian tambahan tidak ikut.",
+          "remedial": "- Form Request (make:request) berisi authorize(), rules(), messages(), attributes().\n- Tulis tipe Form Request di parameter method; validasi berjalan sebelum method dipanggil.\n- $request->validated() mengembalikan isian yang lolos; authorize() false menghasilkan 403.\n- Pakai Form Request untuk aturan panjang atau dipakai ulang; satu per aksi."
+        },
+        {
+          "question": "Form Request tidak dijalankan sama sekali. Penyebab yang paling mungkin...",
+          "options": [
+            "Nama method rules() terlalu pendek untuk dibaca",
+            "Formulir memakai @csrf di dalamnya",
+            "Aturan validasi ditulis sebagai array",
+            "Parameter method masih bertipe Request biasa"
+          ],
+          "answer": 3,
+          "explanation": "Laravel memilih berdasarkan tipe parameter.",
+          "remedial": "- Form Request (make:request) berisi authorize(), rules(), messages(), attributes().\n- Tulis tipe Form Request di parameter method; validasi berjalan sebelum method dipanggil.\n- $request->validated() mengembalikan isian yang lolos; authorize() false menghasilkan 403.\n- Pakai Form Request untuk aturan panjang atau dipakai ulang; satu per aksi."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Perintah untuk membuat Form Request bernama StoreBookRequest adalah...",
+      "options": [
+        "php artisan make:request StoreBookRequest",
+        "php artisan make:validation StoreBookRequest",
+        "php artisan make:form StoreBookRequest",
+        "php artisan make:rule StoreBookRequest"
+      ],
+      "answer": 0,
+      "explanation": "File muncul di app/Http/Requests."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Satpam formulir",
+      "pembuka": "Pindahkan validasi ke Form Request.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan model Book dan Category (modul Relasi)",
+        "Formulir dengan validasi dari materi 2"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat Form Request.",
+          "kode": "php artisan make:request StoreBookRequest",
+          "hasil": "INFO  Request [app/Http/Requests/StoreBookRequest.php] created successfully."
+        },
+        {
+          "teks": "Isi authorize, rules, messages, dan attributes seperti di teori."
+        },
+        {
+          "teks": "Ubah store menjadi store(StoreBookRequest $request) dengan Book::create($request->validated())."
+        },
+        {
+          "teks": "Tambahkan buku berjudul Bumi.",
+          "hasil": "Buku dengan judul ini sudah ada."
+        }
+      ],
+      "penutup": "Form Request (make:request) menyimpan aturan, pesan, atribut, dan izin; controller memakai $request->validated()."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi controller yang memakai Form Request.",
+      "code": "public function store(___ $request)\n{\n    Book::create($request->___());\n}",
+      "answers": [
+        "StoreBookRequest",
+        "validated"
+      ],
+      "hasil": "Buku valid tersimpan; isian salah kembali ke formulir",
+      "kenapa": "Tipe StoreBookRequest membuat Laravel menjalankan aturannya sebelum method dipanggil, dan validated hanya mengembalikan isian yang lolos aturan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Form Request (make:request) berisi authorize(), rules(), messages(), attributes().",
+        "Tulis tipe Form Request di parameter method; validasi berjalan sebelum method dipanggil.",
+        "$request->validated() mengembalikan isian yang lolos; authorize() false menghasilkan 403.",
+        "Pakai Form Request untuk aturan panjang atau dipakai ulang; satu per aksi."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "id": "lv-proyek-05",
+  "moduleId": "lv-proyek",
+  "order": 5,
+  "title": "API Todolist dengan Token",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Rina ingin mencatat tugas dari HP saat di jalan. Tim aplikasi HP membutuhkan **API**: alamat yang menerima dan mengirim JSON, dengan token sebagai pengganti sesi dan cookie.\n\nYang menyenangkan: hampir semua aturan sudah ada dan tinggal dipakai ulang.\n\n- `TaskRequest` (validasi dan izin ubah) dipakai lagi di API.\n- `TaskPolicy` dan scope `status` dipakai lagi.\n- Accessor `terlambat` ikut terkirim di JSON.\n\nYang baru: token Sanctum, `TaskResource` untuk bentuk JSON, dan controller API.\n\nIbarat restoran yang membuka layanan pesan-antar: dapur, resep, dan aturan kebersihannya sama, hanya cara memesan dan kemasannya yang berbeda."
+    },
+    {
+      "type": "theory",
+      "content": "### Persiapan\n\n`php artisan install:api` (memasang Sanctum dan `routes/api.php`), lalu tambahkan `HasApiTokens` di model `User` seperti di modul API.\n\n### Bentuk JSON\n\n```php\n<?php\n\nnamespace App\\Http\\Resources;\n\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Http\\Resources\\Json\\JsonResource;\n\nclass TaskResource extends JsonResource\n{\n    public function toArray(Request $request): array\n    {\n        return [\n            'id' => $this->id,\n            'judul' => $this->title,\n            'catatan' => $this->description,\n            'tenggat' => $this->due_date?->format('Y-m-d'),\n            'selesai' => $this->done,\n            'terlambat' => $this->terlambat,\n        ];\n    }\n}\n```\n\nNama kunci dalam bahasa Indonesia sesuai permintaan tim HP. Tanggal dikirim dengan format `Y-m-d` atau `null`.\n\n### Token\n\n`Api/TokenController` sama dengan di modul API (memeriksa email dan kata sandi, lalu `createToken`). Route:\n\n```php\nRoute::post('/token', [TokenController::class, 'store'])->middleware('throttle:5,1');\n\nRoute::middleware('auth:sanctum')->group(function () {\n    Route::apiResource('tasks', TaskController::class)->names('api.tasks');\n    Route::delete('/token', [TokenController::class, 'destroy']);\n});\n```\n\n```text\n  GET|HEAD        api/tasks ....... api.tasks.index › Api\\TaskController@index\n  POST            api/tasks ....... api.tasks.store › Api\\TaskController@store\n  GET|HEAD        api/tasks/{task} .. api.tasks.show › Api\\TaskController@show\n  PUT|PATCH       api/tasks/{task} api.tasks.update › Api\\TaskController@upda…\n  DELETE          api/tasks/{task} api.tasks.destroy › Api\\TaskController@des…\n  POST            api/token ........................ Api\\TokenController@store\n  DELETE          api/token ...................... Api\\TokenController@destroy\n\n                                                            Showing [7] routes\n```"
+    },
+    {
+      "type": "theory",
+      "content": "`->names('api.tasks')` penting: tanpa itu, nama route API (`tasks.index`, `tasks.store`, ...) menimpa nama route web yang sama, sehingga `route('tasks.index')` di halaman web tiba-tiba mengarah ke `/api/tasks`.\n\n### Controller API\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers\\Api;\n\nuse App\\Http\\Controllers\\Controller;\nuse App\\Http\\Requests\\TaskRequest;\nuse App\\Http\\Resources\\TaskResource;\nuse App\\Models\\Task;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass TaskController extends Controller\n{\n    public function index(Request $request)\n    {\n        return TaskResource::collection(\n            $request->user()->tasks()->status($request->query('status'))->latest('id')->paginate(20)\n        );\n    }\n\n    public function store(TaskRequest $request)\n    {\n        $task = $request->user()->tasks()->create($request->validated());\n\n        return (new TaskResource($task))->response()->setStatusCode(201);\n    }\n\n    public function show(Task $task)\n    {\n        Gate::authorize('view', $task);\n\n        return new TaskResource($task);\n    }\n\n    public function update(TaskRequest $request, Task $task)\n    {\n        $task->update($request->validated() + $request->validate(['done' => ['sometimes', 'boolean']]));\n\n        return new TaskResource($task);\n    }\n\n    public function destroy(Task $task)\n    {\n        Gate::authorize('delete', $task);\n\n        $task->delete();\n\n        return response()->noContent();\n    }\n}\n```\n\n- `index` memakai scope yang sama dengan halaman web, sehingga `GET /api/tasks?status=belum` berfungsi.\n- `update` memakai `TaskRequest` (pemilik saja) dan menerima `done` untuk menandai selesai dari HP.\n\nRina meminta token lalu membuka tugas yang belum selesai (data seeder):\n\n```text\n[\n    {\n        \"id\": 3,\n        \"judul\": \"Kirim laporan magang\",\n        \"catatan\": null,\n        \"tenggat\": \"2026-12-23\",\n        \"selesai\": false,\n        \"terlambat\": true\n    },\n    {\n        \"id\": 2,\n        \"judul\": \"Kerjakan latihan Eloquent\",\n        \"catatan\": null,\n        \"tenggat\": \"2026-12-26\",\n        \"selesai\": false,\n        \"terlambat\": false\n    }\n]\ntotal: 2\n```\n\n### Test\n\n```php\npublic function test_tanpa_token_ditolak(): void\n{\n    $this->getJson('/api/tasks')->assertUnauthorized();\n}\n\npublic function test_minta_token_lalu_tambah_tugas(): void\n{\n    User::factory()->create(['email' => 'rina@contoh.id', 'password' => 'rahasia123']);\n\n    $token = $this->postJson('/api/token', ['email' => 'rina@contoh.id', 'password' => 'rahasia123', 'device' => 'hp-rina'])\n        ->assertOk()\n        ->json('token');\n\n    $this->withToken($token)\n        ->postJson('/api/tasks', ['title' => 'Dari HP', 'due_date' => '2026-12-31'])\n        ->assertCreated()\n        ->assertJsonPath('data.judul', 'Dari HP')\n        ->assertJsonPath('data.tenggat', '2026-12-31')\n        ->assertJsonPath('data.selesai', false);\n}\n\npublic function test_hanya_tugas_sendiri(): void\n{\n    $rina = User::factory()->create();\n    Task::factory()->for($rina)->count(2)->create();\n    $milikBudi = Task::factory()->create();\n\n    Sanctum::actingAs($rina);\n\n    $this->getJson('/api/tasks')->assertOk()->assertJsonCount(2, 'data');\n    $this->getJson(\"/api/tasks/{$milikBudi->id}\")->assertForbidden();\n    $this->patchJson(\"/api/tasks/{$milikBudi->id}\", ['title' => 'x'])->assertForbidden();\n    $this->deleteJson(\"/api/tasks/{$milikBudi->id}\")->assertForbidden();\n}\n\npublic function test_tandai_selesai_lewat_api(): void\n{\n    $task = Task::factory()->create();\n\n    Sanctum::actingAs($task->user);\n\n    $this->patchJson(\"/api/tasks/{$task->id}\", ['title' => $task->title, 'done' => true])\n        ->assertOk()\n        ->assertJsonPath('data.selesai', true);\n}\n\npublic function test_validasi_json(): void\n{\n    Sanctum::actingAs(User::factory()->create());\n\n    $this->postJson('/api/tasks', ['title' => ''])\n        ->assertUnprocessable()\n        ->assertJsonValidationErrors(['title' => 'Judul tugas wajib diisi.']);\n}\n```\n\n```text\n PASS  Tests\\Feature\\TaskApiTest\n✓ tanpa token ditolak\n✓ minta token lalu tambah tugas\n✓ hanya tugas sendiri\n✓ tandai selesai lewat api\n✓ validasi json\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Aturan berbeda antara web dan API**\n\nValidasi di web ditulis di controller, lalu di API ditulis ulang dengan aturan berbeda. Pakai Form Request yang sama.\n\n**2. Lupa memeriksa izin di show**\n\n`GET /api/tasks/{id}` tanpa `Gate::authorize('view', ...)` membocorkan tugas orang lain. Test \"hanya tugas sendiri\" mencoba semua route.\n\n**3. Nama route API bentrok dengan web**\n\n`apiResource('tasks')` membuat nama `tasks.index` yang sama dengan route web, sehingga redirect web mengarah ke API. Beri nama sendiri dengan `->names('api.tasks')`.\n\n**4. Menerima kolom done dari mana saja**\n\n`done` hanya diterima setelah divalidasi sebagai boolean, dan hanya untuk tugas milik sendiri."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Di API Todolist, validasi tugas memakai...",
+          "options": [
+            "Aturan baru yang ditulis ulang di controller API",
+            "Tanpa validasi karena dari HP",
+            "Middleware throttle",
+            "TaskRequest yang sama dengan halaman web"
+          ],
+          "answer": 3,
+          "explanation": "Satu sumber aturan untuk web dan API.",
+          "remedial": "- install:api dan HasApiTokens; token dari Api/TokenController (createToken).\n- TaskResource menentukan JSON: judul, catatan, tenggat, selesai, terlambat.\n- Api/TaskController memakai ulang TaskRequest, TaskPolicy, dan scope status.\n- Route apiResource di grup auth:sanctum; uji dengan withToken dan Sanctum::actingAs."
+        },
+        {
+          "question": "Kunci terlambat di JSON berasal dari...",
+          "options": [
+            "Kolom terlambat di tabel tasks",
+            "Perhitungan di aplikasi HP sendiri",
+            "Accessor terlambat di model Task",
+            "Route khusus /api/tasks/terlambat"
+          ],
+          "answer": 2,
+          "explanation": "Dikirim lewat TaskResource.",
+          "remedial": "- install:api dan HasApiTokens; token dari Api/TokenController (createToken).\n- TaskResource menentukan JSON: judul, catatan, tenggat, selesai, terlambat.\n- Api/TaskController memakai ulang TaskRequest, TaskPolicy, dan scope status.\n- Route apiResource di grup auth:sanctum; uji dengan withToken dan Sanctum::actingAs."
+        },
+        {
+          "question": "Rina membuka GET /api/tasks/5 milik Budi dengan tokennya. Hasilnya...",
+          "options": [
+            "200 dengan isi tugas milik Budi",
+            "403 karena Gate::authorize view",
+            "401 karena token Rina dianggap salah",
+            "404 karena tugas itu dianggap tidak ada"
+          ],
+          "answer": 1,
+          "explanation": "TaskPolicy::view memeriksa pemilik.",
+          "remedial": "- install:api dan HasApiTokens; token dari Api/TokenController (createToken).\n- TaskResource menentukan JSON: judul, catatan, tenggat, selesai, terlambat.\n- Api/TaskController memakai ulang TaskRequest, TaskPolicy, dan scope status.\n- Route apiResource di grup auth:sanctum; uji dengan withToken dan Sanctum::actingAs."
+        },
+        {
+          "question": "Sanctum::actingAs($rina) di test gunanya...",
+          "options": [
+            "Membuat token sungguhan di tabel personal_access_tokens",
+            "Mengirim email berisi token baru ke alamat Rina",
+            "Menjalankan permintaan API sebagai Rina tanpa meminta token",
+            "Menghapus semua token Rina sebelum test berjalan"
+          ],
+          "answer": 2,
+          "explanation": "Lebih ringkas untuk test.",
+          "remedial": "- install:api dan HasApiTokens; token dari Api/TokenController (createToken).\n- TaskResource menentukan JSON: judul, catatan, tenggat, selesai, terlambat.\n- Api/TaskController memakai ulang TaskRequest, TaskPolicy, dan scope status.\n- Route apiResource di grup auth:sanctum; uji dengan withToken dan Sanctum::actingAs."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "GET /api/tasks?status=belum bisa menyaring tugas karena...",
+      "options": [
+        "Sanctum menyaring tugas yang selesai secara otomatis",
+        "TaskResource membuang tugas yang sudah selesai dari JSON",
+        "Aplikasi HP menyaring sendiri setelah menerima semua tugas",
+        "Controller API memakai scope status yang sama dengan web"
+      ],
+      "answer": 3,
+      "explanation": "Aturan model dipakai ulang."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Todolist di HP",
+      "pembuka": "Buka tugas lewat API dengan token.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek Laravel baru bernama todolist (laravel new todolist, atau composer create-project laravel/laravel todolist)",
+        "Filter dan accessor dari materi 4"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang API dan tambahkan HasApiTokens di User.",
+          "kode": "php artisan install:api"
+        },
+        {
+          "teks": "Buat TaskResource, Api/TaskController, Api/TokenController, dan route API seperti di teori.",
+          "kode": "php artisan make:resource TaskResource\nphp artisan make:controller Api/TaskController --api --model=Task\nphp artisan make:controller Api/TokenController"
+        },
+        {
+          "teks": "Minta token, lalu buka tugas yang belum selesai.",
+          "kode": "curl -X POST http://127.0.0.1:8000/api/token -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{\"email\":\"rina@contoh.id\",\"password\":\"rahasia123\",\"device\":\"laptop\"}'\ncurl 'http://127.0.0.1:8000/api/tasks?status=belum' -H 'Accept: application/json' -H 'Authorization: Bearer TOKEN'",
+          "hasil": "\"terlambat\": true"
+        },
+        {
+          "teks": "Tulis TaskApiTest dan jalankan semua test.",
+          "kode": "php artisan test",
+          "hasil": "Tests:    20 passed"
+        }
+      ],
+      "penutup": "API memakai ulang TaskRequest, TaskPolicy, scope, dan accessor; TaskResource untuk bentuk JSON; Sanctum untuk token."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "kirim satu tugas dalam bentuk JSON setelah memeriksa izin.",
+      "code": "public function show(Task $task)\n{\n    Gate::authorize('___', $task);\n\n    return new ___($task);\n}",
+      "answers": [
+        "view",
+        "TaskResource"
+      ],
+      "hasil": "Pemilik -> JSON tugas; pengguna lain -> 403",
+      "kenapa": "view memanggil TaskPolicy::view yang hanya mengizinkan pemilik, lalu TaskResource membentuk JSON dengan kunci judul, tenggat, selesai, dan terlambat."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "install:api dan HasApiTokens; token dari Api/TokenController (createToken).",
+        "TaskResource menentukan JSON: judul, catatan, tenggat, selesai, terlambat.",
+        "Api/TaskController memakai ulang TaskRequest, TaskPolicy, dan scope status.",
+        "Route apiResource di grup auth:sanctum; uji dengan withToken dan Sanctum::actingAs."
+      ]
+    }
+  ]
+}

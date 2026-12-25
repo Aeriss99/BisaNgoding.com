@@ -1,0 +1,141 @@
+{
+  "id": "lv-otorisasi-03",
+  "moduleId": "lv-otorisasi",
+  "order": 3,
+  "title": "Memakai Policy di Controller, Route, dan Blade",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Policy pesanan sudah ditulis, tapi belum dipakai di mana pun: Budi masih bisa membuka pesanan Rina. Aturan harus diterapkan di **tiga tempat**: controller (menolak aksi), route (menolak sebelum controller), dan Blade (menyembunyikan tombol yang tidak boleh dipakai).\n\nIbarat aturan \"hanya pemilik yang boleh masuk\": satpam di gerbang (route) dan petugas di pintu unit (controller) sama-sama memeriksa, sementara papan petunjuk (Blade) tidak menampilkan arah ke ruangan yang tidak boleh kamu masuki."
+    },
+    {
+      "type": "theory",
+      "content": "### Di controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\Order;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass OrderController extends Controller\n{\n    public function index(Request $request)\n    {\n        return view('orders.index', ['orders' => $request->user()->orders()->latest('id')->get()]);\n    }\n\n    public function show(Order $order)\n    {\n        Gate::authorize('view', $order);\n\n        return view('orders.show', ['order' => $order]);\n    }\n\n    public function destroy(Order $order)\n    {\n        Gate::authorize('delete', $order);\n\n        $order->delete();\n\n        return redirect()->route('orders.index')->with('status', 'Pesanan dibatalkan.');\n    }\n}\n```\n\n- `Gate::authorize('view', $order)` memanggil `OrderPolicy::view`. Kalau `false`, langsung **403**.\n- Daftar pesanan diambil lewat relasi `$request->user()->orders()`, sehingga sejak awal hanya pesanan milik pengguna itu yang terambil. Ini cara paling aman untuk halaman daftar.\n\nRelasi `orders()` ditambahkan di model `User`:\n\n```php\npublic function orders(): HasMany\n{\n    return $this->hasMany(Order::class);\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Di route\n\n```php\nRoute::middleware('auth')->group(function () {\n    Route::get('/pesanan', [OrderController::class, 'index'])->name('orders.index');\n    Route::get('/pesanan/{order}', [OrderController::class, 'show'])->name('orders.show');\n    Route::delete('/pesanan/{order}', [OrderController::class, 'destroy'])->name('orders.destroy');\n});\n```\n\nPemeriksaan juga bisa dipasang di route dengan `->can('view', 'order')`. Argumen kedua adalah **nama parameter route**, sehingga Laravel memakai objek hasil route model binding.\n\n### Di Blade\n\n```blade\n<h1>Pesanan #{{ $order->id }}</h1>\n<p>Total: Rp{{ number_format($order->total, 0, ',', '.') }} ({{ $order->status }})</p>\n\n@can('delete', $order)\n    <form method=\"POST\" action=\"{{ route('orders.destroy', $order) }}\">\n        @csrf\n        @method('DELETE')\n        <button>Batalkan pesanan</button>\n    </form>\n@endcan\n```\n\nTombol \"Batalkan pesanan\" hanya muncul di pesanan Rina yang masih `baru`, tidak di pesanan yang sudah `dikirim`.\n\n### Hasil pemeriksaan (dari test otomatis)\n\n| Siapa | Aksi | Hasil |\n|---|---|---|\n| Rina | `/pesanan` | hanya pesanan #1 dan #2 miliknya |\n| Rina | lihat #1 (baru) | tampil, ada tombol batal |\n| Rina | lihat #2 (dikirim) | tampil, tanpa tombol batal |\n| Budi | lihat #1 | 403 |\n| Budi | hapus #1 | 403 |\n| Rina | hapus #2 (dikirim) | 403 |\n| Rina | hapus #1 | berhasil, kembali ke daftar |"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Pemeriksaan hanya di Blade**\n\nTombol tersembunyi, tapi permintaan DELETE langsung tetap berhasil. Selalu `Gate::authorize` di controller atau `->can()` di route.\n\n**2. Mengambil daftar dengan Order::all()**\n\nLalu menyaring di Blade. Data orang lain sempat terambil dan mudah bocor. Ambil lewat relasi pengguna.\n\n**3. Lupa menangani semua aksi**\n\n`show` diperiksa, tapi `destroy` tidak. Periksa setiap method yang menerima model."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Gate::authorize('delete', $order) di controller saat policy mengembalikan false menghasilkan...",
+          "options": [
+            "403 Forbidden",
+            "Pesanan tetap terhapus",
+            "Dialihkan ke daftar pesanan",
+            "404 Not Found"
+          ],
+          "answer": 0,
+          "explanation": "authorize menolak dengan 403.",
+          "remedial": "- Controller: Gate::authorize('aksi', $model) -> 403 kalau ditolak.\n- Route: ->can('aksi', 'parameter'); Blade: @can('aksi', $model) ... @endcan.\n- Halaman daftar: ambil lewat relasi pengguna, bukan Model::all().\n- Periksa setiap aksi yang menerima model; Blade hanya tampilan."
+        },
+        {
+          "question": "Cara paling aman mengambil daftar pesanan milik pengguna adalah...",
+          "options": [
+            "Order::all() lalu disaring di Blade",
+            "$request->user()->orders()->get()",
+            "Order::where('status', 'baru')->get()",
+            "Order::find($request->id)"
+          ],
+          "answer": 1,
+          "explanation": "Lewat relasi, hanya data miliknya yang terambil.",
+          "remedial": "- Controller: Gate::authorize('aksi', $model) -> 403 kalau ditolak.\n- Route: ->can('aksi', 'parameter'); Blade: @can('aksi', $model) ... @endcan.\n- Halaman daftar: ambil lewat relasi pengguna, bukan Model::all().\n- Periksa setiap aksi yang menerima model; Blade hanya tampilan."
+        },
+        {
+          "question": "@can('delete', $order) di Blade gunanya...",
+          "options": [
+            "Menampilkan tombol hanya kalau policy mengizinkan",
+            "Menghapus pesanan begitu halaman selesai dibuka",
+            "Menggantikan pemeriksaan izin di dalam controller",
+            "Mengirim data pesanan baru ke tabel orders"
+          ],
+          "answer": 0,
+          "explanation": "Tampilan saja; server tetap memeriksa.",
+          "remedial": "- Controller: Gate::authorize('aksi', $model) -> 403 kalau ditolak.\n- Route: ->can('aksi', 'parameter'); Blade: @can('aksi', $model) ... @endcan.\n- Halaman daftar: ambil lewat relasi pengguna, bukan Model::all().\n- Periksa setiap aksi yang menerima model; Blade hanya tampilan."
+        },
+        {
+          "question": "->can('view', 'order') di route berarti...",
+          "options": [
+            "Memeriksa policy view dengan objek dari parameter route order",
+            "Memeriksa apakah sudah ada route lain yang bernama order",
+            "Membuat route baru bernama view untuk halaman pesanan",
+            "Mengizinkan semua pengguna melihat pesanan siapa pun juga"
+          ],
+          "answer": 0,
+          "explanation": "Argumen kedua adalah nama parameter route.",
+          "remedial": "- Controller: Gate::authorize('aksi', $model) -> 403 kalau ditolak.\n- Route: ->can('aksi', 'parameter'); Blade: @can('aksi', $model) ... @endcan.\n- Halaman daftar: ambil lewat relasi pengguna, bukan Model::all().\n- Periksa setiap aksi yang menerima model; Blade hanya tampilan."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Tombol hapus sudah disembunyikan dengan @can, tapi controller tidak memeriksa. Akibatnya...",
+      "options": [
+        "Permintaan DELETE langsung tetap bisa menghapus pesanan orang lain",
+        "Pesanan tidak bisa dihapus oleh siapa pun, termasuk pemiliknya",
+        "Halaman detail pesanan tidak bisa dibuka sama sekali oleh pembeli",
+        "Laravel otomatis memeriksa policy di controller tanpa perlu ditulis"
+      ],
+      "answer": 0,
+      "explanation": "Tampilan bukan pengaman."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Terapkan policy",
+      "pembuka": "Pakai policy di controller dan Blade.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan fitur masuk (modul Autentikasi)",
+        "OrderPolicy dari materi 2"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat OrderController, view orders/show.blade.php, relasi orders() di User, dan route seperti di teori.",
+          "kode": "php artisan make:controller OrderController"
+        },
+        {
+          "teks": "Masuk sebagai pemilik pesanan, buka pesanannya. Tombol batal tampil kalau statusnya baru."
+        },
+        {
+          "teks": "Masuk sebagai pengguna lain dan buka alamat pesanan yang sama.",
+          "hasil": "403 | Forbidden"
+        },
+        {
+          "teks": "Ganti Gate::authorize di show dengan ->can('view', 'order') di route, lalu coba lagi."
+        }
+      ],
+      "penutup": "Terapkan policy di controller (Gate::authorize), route (->can), dan Blade (@can); ambil daftar lewat relasi pengguna."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "periksa izin update di controller dan tampilkan tombol ubah hanya kalau boleh.",
+      "code": "// controller\nGate::___('update', $order);\n\n{{-- Blade --}}\n___('update', $order)\n    <a href=\"{{ route('orders.edit', $order) }}\">Ubah</a>\n@endcan",
+      "answers": [
+        "authorize",
+        "@can"
+      ],
+      "hasil": "Pemilik pesanan baru melihat tombol Ubah; lainnya 403",
+      "kenapa": "Gate::authorize menolak aksi update dengan 403 kalau policy tidak mengizinkan, dan @can hanya menampilkan tombol untuk pengguna yang boleh."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Controller: Gate::authorize('aksi', $model) -> 403 kalau ditolak.",
+        "Route: ->can('aksi', 'parameter'); Blade: @can('aksi', $model) ... @endcan.",
+        "Halaman daftar: ambil lewat relasi pengguna, bukan Model::all().",
+        "Periksa setiap aksi yang menerima model; Blade hanya tampilan."
+      ]
+    }
+  ]
+}

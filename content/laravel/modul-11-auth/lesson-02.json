@@ -1,0 +1,143 @@
+{
+  "id": "lv-auth-02",
+  "moduleId": "lv-auth",
+  "order": 2,
+  "title": "Daftar Akun dan Hash Kata Sandi",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Ani ingin pembeli bisa membuat akun supaya riwayat pesanan tersimpan. Pembeli mengisi nama, email, dan kata sandi. Pertanyaan pentingnya: bagaimana kata sandi disimpan? Kalau disimpan apa adanya dan database bocor, semua kata sandi pembeli terbaca, padahal banyak orang memakai kata sandi yang sama di tempat lain.\n\nKata sandi tidak pernah disimpan apa adanya, tapi diubah menjadi **hash**: teks acak satu arah yang tidak bisa dikembalikan ke kata sandi aslinya. Saat masuk, kata sandi yang diketik di-hash lagi lalu dicocokkan. Laravel memakai algoritma **bcrypt** (atau argon) dan sudah mengaturnya otomatis di model `User`.\n\nIbarat mesin penghancur kertas yang selalu menghasilkan pola serpihan yang sama untuk kertas yang sama: dari serpihan kamu tidak bisa menyusun kertasnya, tapi kalau ada kertas baru, kamu bisa menghancurkannya dan membandingkan polanya."
+    },
+    {
+      "type": "theory",
+      "content": "### Model User sudah siap\n\nModel `User` bawaan Laravel 13 sudah punya cast `'password' => 'hashed'`, sehingga kata sandi otomatis di-hash saat disimpan, dan atribut `#[Hidden(['password', 'remember_token'])]` supaya hash tidak ikut tampil saat model diubah menjadi JSON.\n\n### Controller pendaftaran\n\n```php\n    public function register(Request $request)\n    {\n        $data = $request->validate([\n            'name' => ['required', 'string', 'max:100'],\n            'email' => ['required', 'email', 'unique:users,email'],\n            'password' => ['required', 'confirmed', Password::min(8)],\n        ]);\n\n        $user = User::create($data);\n\n        Auth::login($user);\n        $request->session()->regenerate();\n\n        return redirect()->route('akun')->with('status', 'Akun berhasil dibuat.');\n    }\n```\n\n- `confirmed` mewajibkan isian `password_confirmation` yang sama.\n- `Password::min(8)` mewajibkan minimal 8 karakter. Aturan ini bisa diperketat: `Password::min(8)->letters()->numbers()`.\n- `User::create($data)` menyimpan; kata sandi di-hash otomatis oleh cast.\n- `Auth::login($user)` langsung memasukkan pengguna baru, dan `regenerate()` membuat ID sesi baru (mencegah *session fixation*)."
+    },
+    {
+      "type": "theory",
+      "content": "### View formulir daftar\n\n```blade\n<x-layout>\n    <h1>Daftar Akun</h1>\n    <form method=\"POST\" action=\"{{ route('register') }}\">\n        @csrf\n        <input name=\"name\" value=\"{{ old('name') }}\" placeholder=\"Nama\">\n        <input name=\"email\" type=\"email\" value=\"{{ old('email') }}\" placeholder=\"Email\">\n        <input name=\"password\" type=\"password\" placeholder=\"Kata sandi\">\n        <input name=\"password_confirmation\" type=\"password\" placeholder=\"Ulangi kata sandi\">\n        @if ($errors->any()) <p>{{ $errors->first() }}</p> @endif\n        <button type=\"submit\">Daftar</button>\n    </form>\n</x-layout>\n```\n\n### Yang tersimpan di database\n\nKata sandi `rahasia123` tersimpan sebagai hash seperti ini (dipotong):\n\n```text\n$2y$12$...in5naW\n```\n\nAwalan `$2y$12$` menandakan bcrypt dengan tingkat kesulitan 12. Hash yang sama tidak pernah muncul dua kali walau kata sandinya sama, karena bcrypt menambahkan *salt* acak.\n\nMemeriksa kata sandi secara manual: `Hash::check('rahasia123', $user->password)` bernilai `true`. Membuat hash manual: `Hash::make('...')`. Biasanya tidak perlu, karena cast dan `Auth::attempt` sudah melakukannya."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menyimpan kata sandi apa adanya**\n\nKalau database bocor, semua kata sandi terbaca. Selalu hash. Dengan cast `hashed`, ini otomatis.\n\n**2. Meng-hash dua kali**\n\n`User::create(['password' => Hash::make($p)])` dengan cast `hashed` aktif tidak di-hash ulang karena Laravel mengenali nilai yang sudah berupa hash; tapi lebih rapi cukup kirim kata sandi mentah dan biarkan cast bekerja.\n\n**3. Lupa unique pada email**\n\nDua akun dengan email sama membuat proses masuk membingungkan. Tambahkan `unique:users,email`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kenapa kata sandi disimpan sebagai hash?",
+          "options": [
+            "Hash membuat kata sandi jauh lebih mudah diingat oleh pengguna",
+            "Hash tidak bisa dikembalikan ke kata sandi asli kalau database bocor",
+            "Hash membuat ukuran database toko menjadi jauh lebih kecil",
+            "Hash membuat pengguna tidak perlu mengetik kata sandi lagi"
+          ],
+          "answer": 1,
+          "explanation": "Hash satu arah.",
+          "remedial": "- Kata sandi disimpan sebagai hash bcrypt; tidak bisa dikembalikan, hanya dicocokkan.\n- Model User: cast 'password' => 'hashed' dan #[Hidden] untuk password.\n- Validasi: email unique, password confirmed + Password::min(8).\n- Auth::login($user) lalu $request->session()->regenerate(); Hash::check untuk mencocokkan manual."
+        },
+        {
+          "question": "Aturan confirmed pada password mewajibkan...",
+          "options": [
+            "Isian password_confirmation yang sama",
+            "Email harus dikonfirmasi lebih dulu",
+            "Kata sandi minimal delapan karakter",
+            "Admin menyetujui setiap pendaftaran"
+          ],
+          "answer": 0,
+          "explanation": "Mencegah salah ketik kata sandi.",
+          "remedial": "- Kata sandi disimpan sebagai hash bcrypt; tidak bisa dikembalikan, hanya dicocokkan.\n- Model User: cast 'password' => 'hashed' dan #[Hidden] untuk password.\n- Validasi: email unique, password confirmed + Password::min(8).\n- Auth::login($user) lalu $request->session()->regenerate(); Hash::check untuk mencocokkan manual."
+        },
+        {
+          "question": "Di model User Laravel 13, kata sandi di-hash otomatis karena...",
+          "options": [
+            "Atribut #[Hidden] pada password",
+            "Kolom password bertipe unique",
+            "Middleware auth di route",
+            "Cast 'password' => 'hashed'"
+          ],
+          "answer": 3,
+          "explanation": "Cast hashed bekerja saat menyimpan.",
+          "remedial": "- Kata sandi disimpan sebagai hash bcrypt; tidak bisa dikembalikan, hanya dicocokkan.\n- Model User: cast 'password' => 'hashed' dan #[Hidden] untuk password.\n- Validasi: email unique, password confirmed + Password::min(8).\n- Auth::login($user) lalu $request->session()->regenerate(); Hash::check untuk mencocokkan manual."
+        },
+        {
+          "question": "Setelah Auth::login($user), regenerate() sesi gunanya...",
+          "options": [
+            "Membuat ID sesi baru untuk mencegah session fixation",
+            "Menghapus akun yang baru saja dibuat oleh pengguna",
+            "Mengirim email selamat datang ke alamat pengguna",
+            "Mengubah kata sandi pengguna menjadi teks acak"
+          ],
+          "answer": 0,
+          "explanation": "ID sesi lama tidak bisa dipakai penyerang.",
+          "remedial": "- Kata sandi disimpan sebagai hash bcrypt; tidak bisa dikembalikan, hanya dicocokkan.\n- Model User: cast 'password' => 'hashed' dan #[Hidden] untuk password.\n- Validasi: email unique, password confirmed + Password::min(8).\n- Auth::login($user) lalu $request->session()->regenerate(); Hash::check untuk mencocokkan manual."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Hash::check('rahasia123', $user->password) bernilai true artinya...",
+      "options": [
+        "Hash berhasil dikembalikan menjadi teks aslinya",
+        "Kata sandi yang diketik cocok dengan hash yang tersimpan",
+        "Kata sandi sudah kedaluwarsa dan harus diganti",
+        "Pengguna tersebut adalah admin toko buku"
+      ],
+      "answer": 1,
+      "explanation": "Dicocokkan, bukan dibuka."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Daftar akun",
+      "pembuka": "Buat pendaftaran dengan kata sandi ter-hash.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku (tabel users sudah ada dari migration bawaan)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat AuthController dengan method showRegister dan register, view auth/register.blade.php, layout, dan route /daftar seperti di teori.",
+          "kode": "php artisan make:controller AuthController"
+        },
+        {
+          "teks": "Buka /daftar, isi data dengan kata sandi berbeda di dua kolom. Perhatikan pesan error.",
+          "hasil": "The password field confirmation does not match."
+        },
+        {
+          "teks": "Isi dengan benar dan Daftar.",
+          "hasil": "Akun berhasil dibuat."
+        },
+        {
+          "teks": "Lihat kata sandi di database lewat tinker.",
+          "kode": "php artisan tinker\n> User::first()->password",
+          "hasil": "= \"$2y$12$...\""
+        }
+      ],
+      "penutup": "Kata sandi selalu di-hash (cast hashed); validasi confirmed dan Password::min; Auth::login lalu regenerate sesi."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "wajibkan kata sandi minimal 8 karakter dan dikonfirmasi.",
+      "code": "'password' => ['required', '___', Password::___(8)],",
+      "answers": [
+        "confirmed",
+        "min"
+      ],
+      "hasil": "Kata sandi pendek atau tidak sama -> ditolak",
+      "kenapa": "confirmed mewajibkan isian password_confirmation yang sama, dan Password::min(8) menolak kata sandi yang kurang dari delapan karakter."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Kata sandi disimpan sebagai hash bcrypt; tidak bisa dikembalikan, hanya dicocokkan.",
+        "Model User: cast 'password' => 'hashed' dan #[Hidden] untuk password.",
+        "Validasi: email unique, password confirmed + Password::min(8).",
+        "Auth::login($user) lalu $request->session()->regenerate(); Hash::check untuk mencocokkan manual."
+      ]
+    }
+  ]
+}

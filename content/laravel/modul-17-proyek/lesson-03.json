@@ -1,0 +1,144 @@
+{
+  "id": "lv-proyek-03",
+  "moduleId": "lv-proyek",
+  "order": 3,
+  "title": "CRUD Tugas Milik Sendiri",
+  "estimatedMinutes": 18,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Inti aplikasi: pengguna menambah tugas, mengubahnya, menandai selesai, dan menghapusnya. Ada dua aturan keamanan yang tidak boleh terlewat:\n\n- Daftar tugas hanya berisi tugas milik pengguna itu.\n- Mengubah, menandai, atau menghapus tugas orang lain ditolak, walau alamatnya diketik langsung (celah IDOR dari modul Otorisasi).\n\nBagian-bagiannya:\n\n- **TaskController** dengan route resource (tanpa `show`) dan satu route tambahan untuk menandai selesai.\n- **TaskRequest** (Form Request) untuk validasi dan izin ubah.\n- **TaskPolicy** untuk aturan \"hanya pemilik\".\n\nIbarat loker di stasiun: setiap orang bisa menyewa loker, menaruh dan mengambil barangnya sendiri, tapi kuncinya tidak bisa membuka loker orang lain."
+    },
+    {
+      "type": "theory",
+      "content": "### Policy dan Form Request\n\n```bash\nphp artisan make:policy TaskPolicy --model=Task\nphp artisan make:request TaskRequest\n```\n\n```php\n<?php\n\nnamespace App\\Policies;\n\nuse App\\Models\\Task;\nuse App\\Models\\User;\n\nclass TaskPolicy\n{\n    public function view(User $user, Task $task): bool\n    {\n        return $user->id === $task->user_id;\n    }\n\n    public function update(User $user, Task $task): bool\n    {\n        return $user->id === $task->user_id;\n    }\n\n    public function delete(User $user, Task $task): bool\n    {\n        return $user->id === $task->user_id;\n    }\n}\n```\n\n```php\n<?php\n\nnamespace App\\Http\\Requests;\n\nuse Illuminate\\Foundation\\Http\\FormRequest;\n\nclass TaskRequest extends FormRequest\n{\n    public function authorize(): bool\n    {\n        $task = $this->route('task');\n\n        return $task === null || $this->user()->can('update', $task);\n    }\n\n    public function rules(): array\n    {\n        return [\n            'title' => ['required', 'string', 'max:150'],\n            'description' => ['nullable', 'string', 'max:1000'],\n            'due_date' => ['nullable', 'date'],\n        ];\n    }\n\n    public function messages(): array\n    {\n        return [\n            'title.required' => 'Judul tugas wajib diisi.',\n            'title.max' => 'Judul tugas maksimal 150 karakter.',\n            'due_date.date' => 'Tenggat harus berupa tanggal.',\n        ];\n    }\n}\n```\n\n`authorize()` di Form Request: saat menambah (tidak ada `task` di route) selalu boleh; saat mengubah, hanya pemilik. Kalau `false`, Laravel menjawab 403 sebelum validasi dijalankan.\n\n### Route\n\n```php\n    Route::resource('tugas', TaskController::class)\n        ->except('show')\n        ->parameters(['tugas' => 'task'])\n        ->names('tasks');\n    Route::patch('/tugas/{task}/selesai', [TaskController::class, 'toggle'])->name('tasks.toggle');\n```\n\n`parameters(['tugas' => 'task'])` membuat parameter route bernama `{task}` (cocok dengan `Task $task` di controller), dan `names('tasks')` memberi nama `tasks.index`, `tasks.store`, dan seterusnya.\n\n```text\n  GET|HEAD        tugas ................... tasks.index › TaskController@index\n  POST            tugas ................... tasks.store › TaskController@store\n  GET|HEAD        tugas/create .......... tasks.create › TaskController@create\n  PUT|PATCH       tugas/{task} .......... tasks.update › TaskController@update\n  DELETE          tugas/{task} ........ tasks.destroy › TaskController@destroy\n  GET|HEAD        tugas/{task}/edit ......... tasks.edit › TaskController@edit\n  PATCH           tugas/{task}/selesai .. tasks.toggle › TaskController@toggle\n\n                                                            Showing [7] routes\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Http\\Requests\\TaskRequest;\nuse App\\Models\\Task;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass TaskController extends Controller\n{\n    public function index(Request $request)\n    {\n        $tasks = $request->user()->tasks()->orderBy('done')->latest('id')->get();\n\n        return view('tasks.index', ['tasks' => $tasks]);\n    }\n\n    public function create()\n    {\n        return view('tasks.form', ['task' => new Task]);\n    }\n\n    public function store(TaskRequest $request)\n    {\n        $request->user()->tasks()->create($request->validated());\n\n        return redirect()->route('tasks.index')->with('status', 'Tugas ditambahkan.');\n    }\n\n    public function edit(Task $task)\n    {\n        Gate::authorize('update', $task);\n\n        return view('tasks.form', ['task' => $task]);\n    }\n\n    public function update(TaskRequest $request, Task $task)\n    {\n        $task->update($request->validated());\n\n        return redirect()->route('tasks.index')->with('status', 'Tugas diperbarui.');\n    }\n\n    public function toggle(Task $task)\n    {\n        Gate::authorize('update', $task);\n\n        $task->update(['done' => ! $task->done]);\n\n        return back();\n    }\n\n    public function destroy(Task $task)\n    {\n        Gate::authorize('delete', $task);\n\n        $task->delete();\n\n        return redirect()->route('tasks.index')->with('status', 'Tugas dihapus.');\n    }\n}\n```\n\n- Daftar dan tugas baru selalu lewat `$request->user()->tasks()`.\n- `edit`, `toggle`, dan `destroy` memeriksa policy dengan `Gate::authorize`; `update` sudah diperiksa oleh `TaskRequest`.\n\n### View\n\nDaftar tugas `tasks/index.blade.php`:\n\n```blade\n<x-layout title=\"Tugas Saya\">\n    <h1>Tugas Saya</h1>\n    <a href=\"{{ route('tasks.create') }}\">+ Tugas baru</a>\n\n    @forelse ($tasks as $task)\n        <div>\n            <form method=\"POST\" action=\"{{ route('tasks.toggle', $task) }}\">\n                @csrf\n                @method('PATCH')\n                <button>{{ $task->done ? '[x]' : '[ ]' }}</button>\n            </form>\n            <span>{{ $task->title }}</span>\n            @if ($task->due_date)\n                <small>tenggat {{ $task->due_date->format('d-m-Y') }}</small>\n            @endif\n            <a href=\"{{ route('tasks.edit', $task) }}\">Ubah</a>\n            <form method=\"POST\" action=\"{{ route('tasks.destroy', $task) }}\">\n                @csrf\n                @method('DELETE')\n                <button>Hapus</button>\n            </form>\n        </div>\n    @empty\n        <p>Belum ada tugas. Tambahkan tugas pertamamu.</p>\n    @endforelse\n</x-layout>\n```\n\nSatu formulir `tasks/form.blade.php` dipakai untuk tambah dan ubah (`$task->exists` membedakannya):\n\n```blade\n<x-layout :title=\"$task->exists ? 'Ubah Tugas' : 'Tugas Baru'\">\n    <h1>{{ $task->exists ? 'Ubah Tugas' : 'Tugas Baru' }}</h1>\n\n    <form method=\"POST\" action=\"{{ $task->exists ? route('tasks.update', $task) : route('tasks.store') }}\">\n        @csrf\n        @if ($task->exists)\n            @method('PUT')\n        @endif\n\n        <input name=\"title\" value=\"{{ old('title', $task->title) }}\" placeholder=\"Judul tugas\">\n        @error('title') <p>{{ $message }}</p> @enderror\n\n        <textarea name=\"description\" placeholder=\"Catatan (boleh kosong)\">{{ old('description', $task->description) }}</textarea>\n\n        <input name=\"due_date\" type=\"date\" value=\"{{ old('due_date', $task->due_date?->format('Y-m-d')) }}\">\n        @error('due_date') <p>{{ $message }}</p> @enderror\n\n        <button>Simpan</button>\n    </form>\n</x-layout>\n```\n\n### Test\n\n```php\npublic function test_hanya_melihat_tugas_sendiri(): void\n{\n    $rina = User::factory()->create();\n    Task::factory()->for($rina)->create(['title' => 'Tugas Rina']);\n    Task::factory()->create(['title' => 'Tugas orang lain']);\n\n    $this->actingAs($rina)->get('/tugas')\n        ->assertOk()\n        ->assertSee('Tugas Rina')\n        ->assertDontSee('Tugas orang lain');\n}\n\npublic function test_tambah_tugas(): void\n{\n    $rina = User::factory()->create();\n\n    $this->actingAs($rina)\n        ->post('/tugas', ['title' => 'Belajar policy', 'due_date' => '2026-12-31'])\n        ->assertRedirect('/tugas')\n        ->assertSessionHas('status', 'Tugas ditambahkan.');\n\n    $this->assertDatabaseHas('tasks', ['title' => 'Belajar policy', 'user_id' => $rina->id]);\n}\n\npublic function test_judul_wajib_diisi(): void\n{\n    $this->actingAs(User::factory()->create())\n        ->post('/tugas', ['title' => ''])\n        ->assertSessionHasErrors(['title' => 'Judul tugas wajib diisi.']);\n}\n\npublic function test_tandai_selesai_dan_ubah(): void\n{\n    $task = Task::factory()->create();\n\n    $this->actingAs($task->user)->patch(\"/tugas/{$task->id}/selesai\");\n    $this->assertTrue($task->fresh()->done);\n\n    $this->actingAs($task->user)->put(\"/tugas/{$task->id}\", ['title' => 'Judul baru'])->assertRedirect('/tugas');\n    $this->assertSame('Judul baru', $task->fresh()->title);\n}\n\npublic function test_tidak_bisa_mengubah_tugas_orang_lain(): void\n{\n    $task = Task::factory()->create(['title' => 'Milik Rina']);\n    $budi = User::factory()->create();\n\n    $this->actingAs($budi)->get(\"/tugas/{$task->id}/edit\")->assertForbidden();\n    $this->actingAs($budi)->put(\"/tugas/{$task->id}\", ['title' => 'Diubah Budi'])->assertForbidden();\n    $this->actingAs($budi)->patch(\"/tugas/{$task->id}/selesai\")->assertForbidden();\n    $this->actingAs($budi)->delete(\"/tugas/{$task->id}\")->assertForbidden();\n\n    $this->assertDatabaseHas('tasks', ['id' => $task->id, 'title' => 'Milik Rina', 'done' => false]);\n}\n\npublic function test_user_id_dari_formulir_diabaikan(): void\n{\n    $rina = User::factory()->create();\n    $budi = User::factory()->create();\n\n    $this->actingAs($rina)->post('/tugas', ['title' => 'Titipan', 'user_id' => $budi->id]);\n\n    $this->assertSame($rina->id, Task::first()->user_id);\n}\n```\n\n```text\n PASS  Tests\\Feature\\TaskCrudTest\n✓ hanya melihat tugas sendiri\n✓ tambah tugas\n✓ judul wajib diisi\n✓ tandai selesai dan ubah\n✓ tidak bisa mengubah tugas orang lain\n✓ user id dari formulir diabaikan\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Task::all() di halaman daftar**\n\nSemua tugas semua pengguna tampil. Selalu ambil lewat relasi pengguna.\n\n**2. Memeriksa izin di edit tapi lupa di toggle**\n\nSetiap route yang menerima `{task}` perlu pemeriksaan. Test \"tidak bisa mengubah tugas orang lain\" mencoba semua route sekaligus.\n\n**3. Formulir terpisah untuk tambah dan ubah**\n\nDua view yang hampir sama mudah berbeda saat salah satunya diperbarui. Satu formulir dengan `$task->exists` lebih mudah dirawat."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Tugas baru dibuat dengan $request->user()->tasks()->create(...) supaya...",
+          "options": [
+            "Tugas baru tersimpan jauh lebih cepat",
+            "user_id selalu milik pengguna yang sedang masuk",
+            "Validasi formulir tidak perlu dijalankan",
+            "Tugas bisa dibuat tanpa masuk lebih dulu"
+          ],
+          "answer": 1,
+          "explanation": "user_id dari formulir diabaikan.",
+          "remedial": "- TaskPolicy: view, update, delete hanya untuk pemilik.\n- TaskRequest: authorize (pemilik saat ubah), rules, dan pesan Indonesia.\n- Route::resource('tugas', ...)->except('show')->parameters(['tugas' => 'task'])->names('tasks') + PATCH selesai.\n- Daftar dan tambah lewat $request->user()->tasks(); Gate::authorize di edit, toggle, destroy; uji pengguna lain."
+        },
+        {
+          "question": "authorize() di TaskRequest mengembalikan false. Akibatnya...",
+          "options": [
+            "403 sebelum validasi dijalankan",
+            "Validasi tetap berjalan lalu tersimpan",
+            "Dialihkan ke halaman masuk",
+            "Tugas dihapus"
+          ],
+          "answer": 0,
+          "explanation": "Izin diperiksa lebih dulu.",
+          "remedial": "- TaskPolicy: view, update, delete hanya untuk pemilik.\n- TaskRequest: authorize (pemilik saat ubah), rules, dan pesan Indonesia.\n- Route::resource('tugas', ...)->except('show')->parameters(['tugas' => 'task'])->names('tasks') + PATCH selesai.\n- Daftar dan tambah lewat $request->user()->tasks(); Gate::authorize di edit, toggle, destroy; uji pengguna lain."
+        },
+        {
+          "question": "parameters(['tugas' => 'task']) pada Route::resource gunanya...",
+          "options": [
+            "Mengganti nama tabel tasks menjadi tugas di database toko",
+            "Membuat route baru bernama tugas untuk halaman detail tugas",
+            "Membuat parameter route bernama {task} agar cocok dengan Task $task",
+            "Menghapus route show dan edit dari daftar route resource"
+          ],
+          "answer": 2,
+          "explanation": "Route model binding memakai nama parameter.",
+          "remedial": "- TaskPolicy: view, update, delete hanya untuk pemilik.\n- TaskRequest: authorize (pemilik saat ubah), rules, dan pesan Indonesia.\n- Route::resource('tugas', ...)->except('show')->parameters(['tugas' => 'task'])->names('tasks') + PATCH selesai.\n- Daftar dan tambah lewat $request->user()->tasks(); Gate::authorize di edit, toggle, destroy; uji pengguna lain."
+        },
+        {
+          "question": "$task->exists di formulir dipakai untuk...",
+          "options": [
+            "Memeriksa apakah tabel tasks sudah dibuat",
+            "Menghapus tugas lama sebelum disimpan",
+            "Mengecek pengguna sudah masuk atau belum",
+            "Membedakan formulir tambah dan formulir ubah"
+          ],
+          "answer": 3,
+          "explanation": "Model baru belum ada di database.",
+          "remedial": "- TaskPolicy: view, update, delete hanya untuk pemilik.\n- TaskRequest: authorize (pemilik saat ubah), rules, dan pesan Indonesia.\n- Route::resource('tugas', ...)->except('show')->parameters(['tugas' => 'task'])->names('tasks') + PATCH selesai.\n- Daftar dan tambah lewat $request->user()->tasks(); Gate::authorize di edit, toggle, destroy; uji pengguna lain."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Budi mengirim PATCH /tugas/1/selesai untuk tugas milik Rina. Hasil yang benar adalah...",
+      "options": [
+        "Tugas Rina tertandai selesai",
+        "Tugas Rina pindah ke akun Budi",
+        "Budi dialihkan ke daftar tugas Rina",
+        "403 dan tugas Rina tidak berubah"
+      ],
+      "answer": 3,
+      "explanation": "Gate::authorize di toggle memeriksa pemilik."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Tugas milik sendiri",
+      "pembuka": "Bangun CRUD tugas dengan policy.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek Laravel baru bernama todolist (laravel new todolist, atau composer create-project laravel/laravel todolist)",
+        "Akun dari materi 2"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat policy, form request, dan controller, lalu isi seperti di teori.",
+          "kode": "php artisan make:policy TaskPolicy --model=Task\nphp artisan make:request TaskRequest\nphp artisan make:controller TaskController"
+        },
+        {
+          "teks": "Buat view tasks/index dan tasks/form, ganti route /tugas dengan resource, lalu lihat daftarnya.",
+          "kode": "php artisan route:list --path=tugas"
+        },
+        {
+          "teks": "Masuk, tambah dua tugas, tandai satu selesai, ubah, lalu hapus.",
+          "hasil": "Tugas ditambahkan."
+        },
+        {
+          "teks": "Tulis TaskCrudTest dan jalankan semua test.",
+          "kode": "php artisan test",
+          "hasil": "Tests:    11 passed"
+        }
+      ],
+      "penutup": "Policy pemilik, Form Request dengan authorize, route resource + toggle, data lewat relasi pengguna, satu formulir untuk tambah dan ubah."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "tolak pengguna lain saat menghapus dan ambil daftar tugas milik sendiri.",
+      "code": "public function index(Request $request)\n{\n    $tasks = $request->user()->___()->orderBy('done')->latest('id')->get();\n    // ...\n}\n\npublic function destroy(Task $task)\n{\n    Gate::___('delete', $task);\n    // ...\n}",
+      "answers": [
+        "tasks",
+        "authorize"
+      ],
+      "hasil": "Daftar hanya tugas sendiri; hapus tugas orang lain -> 403",
+      "kenapa": "tasks mengambil tugas lewat relasi pengguna yang sedang masuk, dan authorize memanggil TaskPolicy::delete sehingga bukan pemilik mendapat 403."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "TaskPolicy: view, update, delete hanya untuk pemilik.",
+        "TaskRequest: authorize (pemilik saat ubah), rules, dan pesan Indonesia.",
+        "Route::resource('tugas', ...)->except('show')->parameters(['tugas' => 'task'])->names('tasks') + PATCH selesai.",
+        "Daftar dan tambah lewat $request->user()->tasks(); Gate::authorize di edit, toggle, destroy; uji pengguna lain."
+      ]
+    }
+  ]
+}

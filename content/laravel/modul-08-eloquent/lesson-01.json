@@ -1,0 +1,143 @@
+{
+  "id": "lv-eloquent-01",
+  "moduleId": "lv-eloquent",
+  "order": 1,
+  "title": "Model Eloquent",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Dengan Query Builder, Ani selalu menulis `DB::table('books')` dan membaca hasilnya sebagai objek biasa tanpa kemampuan apa pun. Aturan seperti \"harga ditampilkan dengan format rupiah\" atau \"buku termasuk kategori apa\" harus ditulis ulang di setiap tempat.\n\n**Eloquent** adalah ORM (*Object-Relational Mapper*) bawaan Laravel. Setiap tabel diwakili satu class **model**, dan setiap baris menjadi objek model. Model bisa punya method dan aturan sendiri, dan query ditulis langsung dari nama model: `Book::all()`, `Book::find(3)`.\n\nIbarat kartu anggota perpustakaan: setiap baris data anggota bukan sekadar catatan di buku besar, tapi kartu yang bisa \"melakukan sesuatu\", misalnya memeriksa masa berlakunya sendiri."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat model\n\n```bash\nphp artisan make:model Book\n```\n\n`app/Models/Book.php`:\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Model;\n\nclass Book extends Model\n{\n    //\n}\n```\n\nModel kosong ini sudah bisa dipakai. Laravel memakai **konvensi**:\n\n| Konvensi | Untuk model `Book` |\n|---|---|\n| nama tabel | `books` (jamak, huruf kecil) |\n| primary key | `id` |\n| kolom waktu | `created_at` dan `updated_at` diisi otomatis |\n\nKalau tabelnya berbeda, beri tahu dengan atribut `#[Table('buku')]` di atas class.\n\n### Mengambil data\n\n```php\nuse App\\Models\\Book;\n\necho 'Jumlah: ' . Book::count() . PHP_EOL;\n\nforeach (Book::all() as $book) {\n    echo \"- {$book->id}. {$book->title}\" . PHP_EOL;\n}\n\n$bumi = Book::find(2);\necho 'Id 2: ' . $bumi->title . ' oleh ' . $bumi->author . PHP_EOL;\n\n$murah = Book::where('price', '<', 90000)->orderBy('title')->get();\necho 'Di bawah 90 ribu: ' . $murah->pluck('title')->implode(', ') . PHP_EOL;\n\n$pertama = Book::where('author', 'Tere Liye')->first();\necho 'Tere Liye pertama: ' . $pertama->title . PHP_EOL;\n\ntry {\n    Book::findOrFail(99);\n} catch (Illuminate\\Database\\Eloquent\\ModelNotFoundException $e) {\n    echo 'findOrFail(99): ' . class_basename($e) . PHP_EOL;\n}\n```\n\n```text\nJumlah: 6\n- 1. Laskar Pelangi\n- 2. Bumi\n- 3. Pulang\n- 4. Sejarah Indonesia Modern\n- 5. Kancil yang Cerdik\n- 6. Hujan\nId 2: Bumi oleh Tere Liye\nDi bawah 90 ribu: Hujan, Kancil yang Cerdik, Laskar Pelangi\nTere Liye pertama: Bumi\nfindOrFail(99): ModelNotFoundException\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Method yang sering dipakai\n\n| Kode | Hasil |\n|---|---|\n| `Book::all()` | semua baris (Collection berisi objek `Book`) |\n| `Book::find(2)` | satu objek, atau `null` |\n| `Book::findOrFail(2)` | satu objek, atau **404** kalau tidak ada |\n| `Book::where(...)->get()` | baris yang cocok |\n| `Book::where(...)->first()` | baris pertama yang cocok |\n| `Book::count()`, `sum()`, `avg()` | agregat |\n\nSemua method Query Builder (`where`, `orderBy`, `paginate`, ...) bisa dipakai langsung dari model.\n\n### Di controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\Book;\n\nclass BookController extends Controller\n{\n    public function index()\n    {\n        return view('books.index', ['books' => Book::orderBy('title')->get()]);\n    }\n\n    public function show(int $id)\n    {\n        return view('books.show', ['book' => Book::findOrFail($id)]);\n    }\n}\n```\n\n`findOrFail` sangat praktis di controller: membuka `/buku/99` langsung menjawab kode `404` tanpa perlu menulis `if (! $book) abort(404);`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Model bernama jamak**\n\nNama model seharusnya **tunggal** (`Book`), karena Laravel sendiri yang menjamakkannya untuk nama tabel. Model `Books` membuat nama relasi dan factory menjadi janggal dan membingungkan tim.\n\n**2. Lupa use App\\Models\\Book**\n\nDi controller tanpa `use`, PHP mencari `App\\Http\\Controllers\\Book` dan memberi error *Class not found*.\n\n**3. Memakai find lalu langsung membaca properti**\n\n`Book::find($id)->title` error kalau buku tidak ada. Di controller, pakai `findOrFail`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Model Eloquent Book secara bawaan memakai tabel...",
+          "options": [
+            "book",
+            "Book",
+            "tbl_book",
+            "books"
+          ],
+          "answer": 3,
+          "explanation": "Konvensi: nama tabel jamak huruf kecil.",
+          "remedial": "- Model Eloquent (make:model) mewakili satu tabel; setiap baris menjadi objek model.\n- Konvensi: model tunggal Book -> tabel books, primary key id, created_at/updated_at otomatis.\n- Book::all, find, findOrFail (404), where()->get()/first(), count; semua method Query Builder tersedia.\n- #[Table(...)] kalau nama tabel berbeda; jangan lupa use App\\Models\\Book."
+        },
+        {
+          "question": "Book::findOrFail(99) saat buku 99 tidak ada di controller menghasilkan...",
+          "options": [
+            "Halaman 404",
+            "null",
+            "Buku kosong baru",
+            "Error 500 tanpa keterangan"
+          ],
+          "answer": 0,
+          "explanation": "ModelNotFoundException diubah Laravel menjadi 404.",
+          "remedial": "- Model Eloquent (make:model) mewakili satu tabel; setiap baris menjadi objek model.\n- Konvensi: model tunggal Book -> tabel books, primary key id, created_at/updated_at otomatis.\n- Book::all, find, findOrFail (404), where()->get()/first(), count; semua method Query Builder tersedia.\n- #[Table(...)] kalau nama tabel berbeda; jangan lupa use App\\Models\\Book."
+        },
+        {
+          "question": "Perbedaan utama Eloquent dengan Query Builder adalah...",
+          "options": [
+            "Eloquent sama sekali tidak bisa memakai where dan orderBy",
+            "Setiap baris menjadi objek model yang bisa punya method dan aturan",
+            "Eloquent hanya bisa bekerja dengan database MySQL saja",
+            "Eloquent menyimpan data di file teks, bukan di database"
+          ],
+          "answer": 1,
+          "explanation": "Model membawa perilaku, bukan hanya data.",
+          "remedial": "- Model Eloquent (make:model) mewakili satu tabel; setiap baris menjadi objek model.\n- Konvensi: model tunggal Book -> tabel books, primary key id, created_at/updated_at otomatis.\n- Book::all, find, findOrFail (404), where()->get()/first(), count; semua method Query Builder tersedia.\n- #[Table(...)] kalau nama tabel berbeda; jangan lupa use App\\Models\\Book."
+        },
+        {
+          "question": "Kalau tabel model Book bernama buku, cara memberi tahunya adalah...",
+          "options": [
+            "Mengganti nama class menjadi Buku saja",
+            "Menulis config('buku') di setiap controller",
+            "Laravel otomatis menebak semua nama tabel",
+            "Atribut #[Table('buku')] di atas class"
+          ],
+          "answer": 3,
+          "explanation": "Atribut Table mengubah nama tabel.",
+          "remedial": "- Model Eloquent (make:model) mewakili satu tabel; setiap baris menjadi objek model.\n- Konvensi: model tunggal Book -> tabel books, primary key id, created_at/updated_at otomatis.\n- Book::all, find, findOrFail (404), where()->get()/first(), count; semua method Query Builder tersedia.\n- #[Table(...)] kalau nama tabel berbeda; jangan lupa use App\\Models\\Book."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Book::where('author', 'Tere Liye')->first() menghasilkan...",
+      "options": [
+        "Collection berisi semua buku karya Tere Liye",
+        "Objek Book pertama karya Tere Liye, atau null",
+        "Jumlah semua buku karya Tere Liye di tabel",
+        "Judul buku pertamanya saja sebagai teks biasa"
+      ],
+      "answer": 1,
+      "explanation": "first mengembalikan satu objek atau null."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Model Book",
+      "pembuka": "Buat model dan ambil data dengan Eloquent.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Query Builder)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat model.",
+          "kode": "php artisan make:model Book",
+          "hasil": "INFO  Model [app/Models/Book.php] created successfully."
+        },
+        {
+          "teks": "Di tinker, coba Book::count(), Book::find(2)->title, dan Book::where('price', '<', 90000)->pluck('title').",
+          "kode": "php artisan tinker",
+          "hasil": "= 6\n= \"Bumi\""
+        },
+        {
+          "teks": "Ubah BookController memakai Book seperti di teori, dengan view index dan show sederhana."
+        },
+        {
+          "teks": "Buka /buku/3 lalu /buku/99.",
+          "hasil": "Pulang\n404 | Not Found"
+        }
+      ],
+      "penutup": "Model Eloquent mewakili tabel; Book::all, find, findOrFail, where->get/first mengambil data sebagai objek."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ambil buku id 4 di controller, atau 404 kalau tidak ada.",
+      "code": "use App\\Models\\___;\n\n$book = Book::___($id);",
+      "answers": [
+        "Book",
+        "findOrFail"
+      ],
+      "hasil": "Sejarah Indonesia Modern\n/buku/99 -> 404",
+      "kenapa": "use mengimpor model Book ke controller, dan findOrFail mengembalikan objek buku atau langsung menjawab 404 kalau id tidak ada."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Model Eloquent (make:model) mewakili satu tabel; setiap baris menjadi objek model.",
+        "Konvensi: model tunggal Book -> tabel books, primary key id, created_at/updated_at otomatis.",
+        "Book::all, find, findOrFail (404), where()->get()/first(), count; semua method Query Builder tersedia.",
+        "#[Table(...)] kalau nama tabel berbeda; jangan lupa use App\\Models\\Book."
+      ]
+    }
+  ]
+}

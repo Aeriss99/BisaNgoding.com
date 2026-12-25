@@ -1,0 +1,142 @@
+{
+  "id": "lv-relasi-04",
+  "moduleId": "lv-relasi",
+  "order": 4,
+  "title": "Masalah N+1 dan Eager Loading",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Halaman katalog Ani menampilkan 50 buku beserta nama kategorinya. Halaman itu tiba-tiba lambat. Setelah diperiksa, ternyata satu kali membuka halaman menjalankan **51 query**: satu untuk mengambil 50 buku, lalu satu query lagi untuk kategori **setiap** buku.\n\nIni disebut **masalah N+1**: 1 query untuk daftar, ditambah N query untuk relasi setiap barisnya. Penyebabnya, Eloquent mengambil relasi saat pertama kali dibaca (*lazy loading*). Solusinya adalah **eager loading**: memberi tahu Eloquent di awal relasi apa yang dibutuhkan, dengan `with()`.\n\nIbarat belanja di pasar: daripada bolak-balik ke rumah setiap kali selesai membeli satu barang, lebih cepat membawa daftar belanja lengkap dan membeli semuanya dalam satu perjalanan."
+    },
+    {
+      "type": "theory",
+      "content": "### Menghitung query\n\n```php\nuse App\\Models\\Book;\nuse Illuminate\\Support\\Facades\\DB;\n\nDB::enableQueryLog();\nforeach (Book::all() as $book) {\n    $nama = $book->category->name;\n}\necho 'Tanpa eager loading: ' . count(DB::getQueryLog()) . ' query' . PHP_EOL;\n\nDB::flushQueryLog();\nforeach (Book::with('category')->get() as $book) {\n    $nama = $book->category->name;\n}\necho 'Dengan with(): ' . count(DB::getQueryLog()) . ' query' . PHP_EOL;\n\nforeach (DB::getQueryLog() as $q) {\n    echo '  ' . $q['query'] . PHP_EOL;\n}\n```\n\n```text\nTanpa eager loading: 7 query\nDengan with(): 2 query\n  select * from \"books\"\n  select * from \"categories\" where \"categories\".\"id\" in (1, 2, 3)\n```\n\nDengan 6 buku, tanpa `with()` ada 7 query (1 + 6). Dengan `with('category')` hanya 2 query, berapa pun jumlah bukunya: satu untuk buku, satu untuk **semua** kategorinya sekaligus (`where id in (...)`).\n\n### Bentuk with() yang lain\n\n| Kode | Arti |\n|---|---|\n| `Book::with('category')` | satu relasi |\n| `Book::with(['category', 'tags'])` | beberapa relasi |\n| `Category::with('books.tags')` | relasi bertingkat |\n| `$books->load('category')` | eager loading setelah data diambil |\n\nDi controller katalog: `Book::with('category')->orderBy('title')->paginate(20)`."
+    },
+    {
+      "type": "theory",
+      "content": "### Mencegah N+1 sejak awal\n\nLaravel bisa **menolak** lazy loading selama pengembangan, sehingga N+1 langsung ketahuan. Tambahkan di `app/Providers/AppServiceProvider.php`:\n\n```php\n<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Database\\Eloquent\\Model;\nuse Illuminate\\Support\\ServiceProvider;\n\nclass AppServiceProvider extends ServiceProvider\n{\n    public function register(): void\n    {\n        //\n    }\n\n    public function boot(): void\n    {\n        Model::preventLazyLoading(! app()->isProduction());\n    }\n}\n```\n\nSekarang kode tanpa `with()`:\n\n```php\nuse App\\Models\\Book;\n\ntry {\n    foreach (Book::all() as $book) {\n        echo $book->category->name . PHP_EOL;\n    }\n} catch (Throwable $e) {\n    echo class_basename($e) . ': ' . $e->getMessage() . PHP_EOL;\n}\n```\n\n```text\nLazyLoadingViolationException: Attempted to lazy load [category] on model [App\\Models\\Book] but lazy loading is disabled.\n```\n\nDi laptop, kesalahan itu langsung menjadi error yang jelas. Di produksi (`isProduction()` bernilai true), pengaman ini dimatikan supaya pengguna tidak melihat error; tapi karena sudah diperbaiki selama pengembangan, masalahnya tidak sampai ke produksi.\n\nLaravel juga menyediakan **Laravel Debugbar** dan **Telescope** (paket tambahan) untuk melihat jumlah query setiap halaman."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Relasi dibaca di dalam perulangan tanpa with()**\n\nPenyebab utama N+1. Setiap kali ada `$item->relasi` di dalam `@foreach`, pastikan query awalnya memakai `with()`.\n\n**2. Eager loading semua relasi**\n\n`with(['category', 'tags', 'reviews', 'orders'])` padahal halaman hanya menampilkan kategori membuat query berlebihan. Muat yang dipakai saja.\n\n**3. Tidak menyadari karena data latihan sedikit**\n\nDengan 6 buku, 7 query terasa cepat. Dengan 5.000 buku, halaman bisa butuh detik. Nyalakan `preventLazyLoading` sejak awal."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Masalah N+1 adalah...",
+          "options": [
+            "Database yang punya N+1 tabel di dalamnya",
+            "Halaman yang punya N+1 tombol di bagian atas",
+            "Satu query daftar ditambah satu query relasi untuk setiap baris",
+            "Migration yang dijalankan sebanyak N+1 kali"
+          ],
+          "answer": 2,
+          "explanation": "Lazy loading di dalam perulangan.",
+          "remedial": "- N+1: 1 query daftar + N query relasi karena lazy loading di perulangan.\n- with('relasi') atau with([...]) memuat relasi sekaligus; 'a.b' untuk bertingkat; load() setelah data diambil.\n- Model::preventLazyLoading(! app()->isProduction()) membuat N+1 ketahuan di laptop.\n- Muat relasi yang dipakai saja; periksa jumlah query dengan query log atau Debugbar."
+        },
+        {
+          "question": "Book::with('category')->get() untuk 50 buku menjalankan berapa query?",
+          "options": [
+            "51",
+            "50",
+            "1",
+            "2"
+          ],
+          "answer": 3,
+          "explanation": "Satu untuk buku, satu untuk semua kategorinya.",
+          "remedial": "- N+1: 1 query daftar + N query relasi karena lazy loading di perulangan.\n- with('relasi') atau with([...]) memuat relasi sekaligus; 'a.b' untuk bertingkat; load() setelah data diambil.\n- Model::preventLazyLoading(! app()->isProduction()) membuat N+1 ketahuan di laptop.\n- Muat relasi yang dipakai saja; periksa jumlah query dengan query log atau Debugbar."
+        },
+        {
+          "question": "Fungsi Model::preventLazyLoading di laptop adalah...",
+          "options": [
+            "Mempercepat semua query di aplikasi secara otomatis",
+            "Membuat lazy loading menjadi error supaya N+1 ketahuan",
+            "Mematikan semua relasi Eloquent sepenuhnya",
+            "Menyimpan semua hasil query ke cache selamanya"
+          ],
+          "answer": 1,
+          "explanation": "Kesalahan langsung terlihat saat pengembangan.",
+          "remedial": "- N+1: 1 query daftar + N query relasi karena lazy loading di perulangan.\n- with('relasi') atau with([...]) memuat relasi sekaligus; 'a.b' untuk bertingkat; load() setelah data diambil.\n- Model::preventLazyLoading(! app()->isProduction()) membuat N+1 ketahuan di laptop.\n- Muat relasi yang dipakai saja; periksa jumlah query dengan query log atau Debugbar."
+        },
+        {
+          "question": "Memuat relasi bertingkat kategori dan tag buku-bukunya ditulis...",
+          "options": [
+            "Category::with('books', 'tags.books')",
+            "Category::load('tags')",
+            "Category::nested('books.tags')",
+            "Category::with('books.tags')"
+          ],
+          "answer": 3,
+          "explanation": "Titik untuk relasi bertingkat.",
+          "remedial": "- N+1: 1 query daftar + N query relasi karena lazy loading di perulangan.\n- with('relasi') atau with([...]) memuat relasi sekaligus; 'a.b' untuk bertingkat; load() setelah data diambil.\n- Model::preventLazyLoading(! app()->isProduction()) membuat N+1 ketahuan di laptop.\n- Muat relasi yang dipakai saja; periksa jumlah query dengan query log atau Debugbar."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Data buku sudah diambil, lalu ternyata butuh kategorinya. Cara eager loading setelahnya adalah...",
+      "options": [
+        "$books->load('category')",
+        "$books->with('category')",
+        "$books->category()",
+        "Book::lazy('category')"
+      ],
+      "answer": 0,
+      "explanation": "load memuat relasi untuk Collection yang sudah ada."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Berburu N+1",
+      "pembuka": "Hitung query dan perbaiki dengan with().",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel categories dan books (modul Query Builder)",
+        "Relasi kategori dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Jalankan contoh penghitung query di teori lewat tinker.",
+          "kode": "php artisan tinker",
+          "hasil": "Tanpa eager loading: 7 query\nDengan with(): 2 query"
+        },
+        {
+          "teks": "Tambahkan Model::preventLazyLoading(! app()->isProduction()); di AppServiceProvider."
+        },
+        {
+          "teks": "Buka halaman katalog yang menampilkan $book->category->name tanpa with(). Baca errornya.",
+          "hasil": "Attempted to lazy load [category] on model [App\\Models\\Book] but lazy loading is disabled."
+        },
+        {
+          "teks": "Perbaiki controller dengan Book::with('category') dan buka lagi."
+        }
+      ],
+      "penutup": "Lazy loading di perulangan menyebabkan N+1; with() dan load() memuat relasi sekaligus; preventLazyLoading mencegahnya."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "muat kategori dan tag buku sekaligus untuk katalog.",
+      "code": "$books = Book::___(['category', '___'])->paginate(20);",
+      "answers": [
+        "with",
+        "tags"
+      ],
+      "hasil": "3 query untuk 20 buku beserta kategori dan tag",
+      "kenapa": "with memuat relasi di awal, dan daftar berisi category serta tags membuat Eloquent mengambil keduanya dengan satu query per relasi."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "N+1: 1 query daftar + N query relasi karena lazy loading di perulangan.",
+        "with('relasi') atau with([...]) memuat relasi sekaligus; 'a.b' untuk bertingkat; load() setelah data diambil.",
+        "Model::preventLazyLoading(! app()->isProduction()) membuat N+1 ketahuan di laptop.",
+        "Muat relasi yang dipakai saja; periksa jumlah query dengan query log atau Debugbar."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "id": "lv-relasi-02",
+  "moduleId": "lv-relasi",
+  "order": 2,
+  "title": "Membuat Data Berelasi dan Aturan Hapus",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Admin menambah buku baru langsung dari halaman kategori \"Anak\", jadi buku itu harus otomatis masuk kategori Anak. Lalu ada pertanyaan sulit: kalau kategori \"Sejarah\" dihapus, bagaimana nasib buku-bukunya? Ikut terhapus? Menjadi tanpa kategori? Atau penghapusan ditolak?\n\nEloquent memudahkan membuat data lewat relasi, dan migration bisa menentukan **aturan hapus** untuk foreign key.\n\nIbarat memindahkan buku antar rak: saat buku ditaruh di rak \"Anak\", stiker nomor raknya otomatis diganti. Dan sebelum rak dibongkar, harus diputuskan dulu bukunya dipindah ke mana."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```php\nuse App\\Models\\Book;\nuse App\\Models\\Category;\n\n$anak = Category::where('name', 'Anak')->first();\n\n$baru = $anak->books()->create([\n    'title' => 'Si Kancil dan Buaya',\n    'author' => 'Tim Kancil',\n    'price' => 30000,\n]);\necho \"{$baru->title}: category_id = {$baru->category_id}\" . PHP_EOL;\n\n$puisi = Category::create(['name' => 'Puisi']);\n$buku = Book::find(6);\n$buku->category()->associate($puisi);\n$buku->save();\necho \"{$buku->title} pindah ke {$buku->fresh()->category->name}\" . PHP_EOL;\n\ntry {\n    Book::create(['category_id' => 99, 'title' => 'Salah', 'author' => 'X', 'price' => 1000]);\n} catch (Throwable $e) {\n    echo 'Ditolak: ' . strstr($e->getMessage(), ' (Connection', true) . PHP_EOL;\n}\n\ntry {\n    Category::where('name', 'Sejarah')->first()->delete();\n} catch (Throwable $e) {\n    echo 'Hapus kategori ditolak: ' . strstr($e->getMessage(), ' (Connection', true) . PHP_EOL;\n}\n```\n\n```text\nSi Kancil dan Buaya: category_id = 3\nHujan pindah ke Puisi\nDitolak: SQLSTATE[23000]: Integrity constraint violation: 19 FOREIGN KEY constraint failed\nHapus kategori ditolak: SQLSTATE[23000]: Integrity constraint violation: 19 FOREIGN KEY constraint failed\n```\n\n- `$anak->books()->create([...])` membuat buku dengan `category_id` terisi otomatis.\n- `$buku->category()->associate($puisi)` lalu `save()` memindahkan buku ke kategori lain. Sama saja dengan mengisi `category_id`, tapi lebih jelas.\n- `category_id` 99 yang tidak ada **ditolak database** karena `constrained()`.\n- Kategori Sejarah yang masih punya buku **tidak bisa dihapus**: aturan bawaannya menolak supaya buku tidak menunjuk kategori yang sudah tidak ada."
+    },
+    {
+      "type": "theory",
+      "content": "### Aturan hapus foreign key\n\nDitulis di migration, setelah `constrained()`:\n\n| Aturan | Saat kategori dihapus |\n|---|---|\n| (bawaan) | ditolak kalau masih ada buku |\n| `->cascadeOnDelete()` | semua buku di kategori itu **ikut terhapus** |\n| `->nullOnDelete()` | `category_id` buku menjadi NULL (kolom harus `nullable()`) |\n| `->restrictOnDelete()` | ditolak (menuliskan aturan bawaan secara jelas) |\n\nUntuk toko buku, `nullOnDelete()` paling masuk akal: bukunya tetap ada, hanya menjadi \"tanpa kategori\".\n\n```php\n$table->foreignId('category_id')->nullable()->constrained()->nullOnDelete();\n```\n\n`cascadeOnDelete()` cocok untuk data yang memang tidak berarti tanpa induknya, misalnya **item pesanan** yang ikut terhapus saat pesanannya dihapus.\n\n**Catatan SQLite:** aturan foreign key di SQLite aktif karena Laravel menyalakannya di koneksi bawaan (`DB_FOREIGN_KEYS`). Di MySQL dan PostgreSQL aturannya selalu aktif."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. cascadeOnDelete tanpa berpikir**\n\nMenghapus satu kategori diam-diam menghapus ratusan buku beserta riwayatnya. Pilih aturan dengan sadar.\n\n**2. nullOnDelete pada kolom yang tidak nullable**\n\nDatabase tidak bisa mengisi NULL, sehingga penghapusan gagal. Tambahkan `nullable()`.\n\n**3. Mengisi foreign key dengan id asal-asalan**\n\nId yang tidak ada ditolak database. Ambil id dari data yang benar-benar ada, misalnya lewat relasi `create()`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "$anak->books()->create([...]) akan...",
+          "options": [
+            "Membuat kategori baru bernama Anak di tabel categories",
+            "Menghapus semua buku yang ada di kategori Anak",
+            "Mengubah nama kategori Anak menjadi judul buku baru",
+            "Membuat buku dengan category_id kategori Anak otomatis"
+          ],
+          "answer": 3,
+          "explanation": "Foreign key diisi lewat relasi.",
+          "remedial": "- $induk->relasi()->create([...]) mengisi foreign key otomatis; associate() memindahkan induk.\n- constrained() membuat database menolak id yang tidak ada.\n- Aturan hapus: bawaan menolak, cascadeOnDelete ikut hapus, nullOnDelete mengosongkan (kolom nullable).\n- Pilih aturan dengan sadar; cascade untuk data yang tidak berarti tanpa induknya."
+        },
+        {
+          "question": "Kategori yang masih punya buku dihapus dengan aturan bawaan. Hasilnya...",
+          "options": [
+            "Semua bukunya ikut terhapus",
+            "category_id bukunya menjadi NULL",
+            "Kategori terhapus, buku tetap menunjuknya",
+            "Penghapusan ditolak database"
+          ],
+          "answer": 3,
+          "explanation": "Aturan bawaan melindungi data.",
+          "remedial": "- $induk->relasi()->create([...]) mengisi foreign key otomatis; associate() memindahkan induk.\n- constrained() membuat database menolak id yang tidak ada.\n- Aturan hapus: bawaan menolak, cascadeOnDelete ikut hapus, nullOnDelete mengosongkan (kolom nullable).\n- Pilih aturan dengan sadar; cascade untuk data yang tidak berarti tanpa induknya."
+        },
+        {
+          "question": "Aturan agar buku tetap ada tetapi menjadi tanpa kategori saat kategorinya dihapus adalah...",
+          "options": [
+            "cascadeOnDelete() pada kolom itu",
+            "nullOnDelete() pada kolom nullable",
+            "restrictOnDelete() pada kolom itu",
+            "unique() pada kolom category_id"
+          ],
+          "answer": 1,
+          "explanation": "nullOnDelete mengosongkan foreign key.",
+          "remedial": "- $induk->relasi()->create([...]) mengisi foreign key otomatis; associate() memindahkan induk.\n- constrained() membuat database menolak id yang tidak ada.\n- Aturan hapus: bawaan menolak, cascadeOnDelete ikut hapus, nullOnDelete mengosongkan (kolom nullable).\n- Pilih aturan dengan sadar; cascade untuk data yang tidak berarti tanpa induknya."
+        },
+        {
+          "question": "cascadeOnDelete paling cocok untuk...",
+          "options": [
+            "Buku yang dijual di toko dan punya riwayat",
+            "Akun pengguna toko yang pernah berbelanja",
+            "Item pesanan yang tidak berarti tanpa pesanannya",
+            "Kategori utama toko yang berisi banyak buku"
+          ],
+          "answer": 2,
+          "explanation": "Anak yang tidak berarti tanpa induknya.",
+          "remedial": "- $induk->relasi()->create([...]) mengisi foreign key otomatis; associate() memindahkan induk.\n- constrained() membuat database menolak id yang tidak ada.\n- Aturan hapus: bawaan menolak, cascadeOnDelete ikut hapus, nullOnDelete mengosongkan (kolom nullable).\n- Pilih aturan dengan sadar; cascade untuk data yang tidak berarti tanpa induknya."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Memindahkan buku ke kategori lain lewat relasi ditulis...",
+      "options": [
+        "$buku->category()->associate($puisi); $buku->save();",
+        "$buku->category = $puisi->name; $buku->save();",
+        "$puisi->books = $buku; $puisi->save();",
+        "Book::move($buku, $puisi)->save();"
+      ],
+      "answer": 0,
+      "explanation": "associate mengisi foreign key."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Aturan hapus kategori",
+      "pembuka": "Buat data lewat relasi dan pilih aturan hapus.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel categories dan books (modul Query Builder)",
+        "Relasi Category dan Book dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Di tinker, tambahkan buku ke kategori Anak lewat relasi.",
+          "kode": "php artisan tinker\n> Category::where('name', 'Anak')->first()->books()->create(['title' => 'Si Kancil dan Buaya', 'author' => 'Tim Kancil', 'price' => 30000])"
+        },
+        {
+          "teks": "Coba hapus kategori Sejarah dan baca penolakannya.",
+          "kode": "> Category::where('name', 'Sejarah')->first()->delete()",
+          "hasil": "FOREIGN KEY constraint failed"
+        },
+        {
+          "teks": "Buat migration baru yang mengubah foreign key menjadi nullOnDelete, atau ubah migration books lalu jalankan migrate:fresh --seed di laptop."
+        },
+        {
+          "teks": "Hapus kategori Sejarah lagi dan periksa category_id buku Sejarah Indonesia Modern menjadi NULL."
+        }
+      ],
+      "penutup": "Buat data lewat relasi; foreign key menolak id yang tidak ada; pilih aturan hapus: bawaan, cascade, atau null."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "buat foreign key pesanan yang ikut terhapus saat pesanannya dihapus.",
+      "code": "$table->foreignId('order_id')->___()->___();",
+      "answers": [
+        "constrained",
+        "cascadeOnDelete"
+      ],
+      "hasil": "Pesanan dihapus -> semua item pesanan ikut terhapus",
+      "kenapa": "constrained membuat aturan bahwa order_id harus ada di tabel orders, dan cascadeOnDelete ikut menghapus item ketika pesanannya dihapus."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "$induk->relasi()->create([...]) mengisi foreign key otomatis; associate() memindahkan induk.",
+        "constrained() membuat database menolak id yang tidak ada.",
+        "Aturan hapus: bawaan menolak, cascadeOnDelete ikut hapus, nullOnDelete mengosongkan (kolom nullable).",
+        "Pilih aturan dengan sadar; cascade untuk data yang tidak berarti tanpa induknya."
+      ]
+    }
+  ]
+}

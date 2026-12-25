@@ -1,0 +1,143 @@
+{
+  "id": "lv-relasi-01",
+  "moduleId": "lv-relasi",
+  "order": 1,
+  "title": "Satu ke Banyak: hasMany dan belongsTo",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setiap buku di toko Ani termasuk satu kategori (Novel, Sejarah, Anak), dan satu kategori berisi banyak buku. Di tabel `books` ada kolom `category_id` yang menunjuk `id` di tabel `categories`. Dengan Query Builder, Ani harus menulis `join` setiap kali ingin menampilkan nama kategori.\n\nEloquent bisa mendefinisikan **relasi** di model. Setelah itu, cukup tulis `$book->category->name` atau `$category->books`. Hubungan **satu kategori ke banyak buku** disebut *one to many*:\n\n- di model `Category`: `hasMany(Book::class)` (punya banyak buku),\n- di model `Book`: `belongsTo(Category::class)` (milik satu kategori).\n\nIbarat rak di toko: satu rak berlabel \"Novel\" menampung banyak buku, dan setiap buku punya stiker kecil berisi nomor raknya (`category_id`)."
+    },
+    {
+      "type": "theory",
+      "content": "### Kolom penghubung (foreign key)\n\nDi migration `books`:\n\n```php\nSchema::create('books', function (Blueprint $table) {\n    $table->id();\n    $table->foreignId('category_id')->nullable()->constrained();\n    $table->string('title');\n    // ... kolom lain\n});\n```\n\n`foreignId('category_id')->constrained()` membuat kolom `category_id` dan aturan bahwa nilainya harus ada di `categories.id`. Laravel menebak tabel tujuan dari nama kolom: `category_id` menunjuk `categories`.\n\n### Relasi di model\n\n`app/Models/Book.php`:\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Model;\nuse Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;\n\n#[Fillable(['category_id', 'title', 'author', 'price', 'stock', 'year'])]\nclass Book extends Model\n{\n    public function category(): BelongsTo\n    {\n        return $this->belongsTo(Category::class);\n    }\n}\n```\n\n`app/Models/Category.php`:\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Model;\nuse Illuminate\\Database\\Eloquent\\Relations\\HasMany;\n\n#[Fillable(['name'])]\nclass Category extends Model\n{\n    public function books(): HasMany\n    {\n        return $this->hasMany(Book::class);\n    }\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Memakai relasi\n\n```php\nuse App\\Models\\Book;\nuse App\\Models\\Category;\n\n$book = Book::find(4);\necho $book->title . ' -> kategori ' . $book->category->name . PHP_EOL;\n\n$novel = Category::where('name', 'Novel')->first();\necho \"Buku di kategori {$novel->name}: \" . $novel->books->count() . PHP_EOL;\n\nforeach ($novel->books as $b) {\n    echo '- ' . $b->title . PHP_EOL;\n}\n\necho 'Novel di bawah 90 ribu: ' . $novel->books()->where('price', '<', 90000)->pluck('title')->implode(', ') . PHP_EOL;\n```\n\n```text\nSejarah Indonesia Modern -> kategori Sejarah\nBuku di kategori Novel: 4\n- Laskar Pelangi\n- Bumi\n- Pulang\n- Hujan\nNovel di bawah 90 ribu: Laskar Pelangi, Hujan\n```\n\n- `$book->category` (tanpa kurung) mengambil **objek** kategori. `$category->books` mengambil **Collection** buku.\n- `$novel->books()` (dengan kurung) mengembalikan **query** relasi yang masih bisa ditambah `where`, `orderBy`, dan sebagainya, sebelum diambil dengan `get()` atau `pluck()`.\n- Nama method relasi menentukan nama propertinya: `category()` untuk satu, `books()` untuk banyak (jamak).\n\nDi Blade: `{{ $book->category->name }}`. Kalau ada buku tanpa kategori (`category_id` NULL), tulis `{{ $book->category?->name ?? 'Tanpa kategori' }}` supaya tidak error."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Nama method relasi jamak untuk belongsTo**\n\n`categories()` di model `Book` membuat Laravel mencari kolom `categories_id`. Untuk belongsTo pakai tunggal: `category()`.\n\n**2. Lupa tanda kurung atau menambahkannya di tempat yang salah**\n\n`$novel->books->where(...)` menyaring di memori setelah semua buku diambil; `$novel->books()->where(...)` menyaring di database. Untuk data besar, pakai versi dengan kurung.\n\n**3. Mengakses relasi yang bisa null**\n\n`$book->category->name` error kalau buku tidak punya kategori. Pakai `?->` dan `??`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Satu kategori berisi banyak buku. Di model Category, relasinya ditulis...",
+          "options": [
+            "belongsTo(Book::class)",
+            "hasOne(Book::class)",
+            "hasMany(Book::class)",
+            "belongsToMany(Book::class)"
+          ],
+          "answer": 2,
+          "explanation": "Kategori punya banyak buku.",
+          "remedial": "- foreignId(...)->constrained() membuat kolom penghubung dengan aturan database.\n- Sisi \"satu\" memakai hasMany (books), sisi yang punya foreign key memakai belongsTo (category).\n- $relasi tanpa kurung mengambil data; $relasi() dengan kurung mengembalikan query.\n- Pakai ?-> dan ?? untuk relasi yang bisa null."
+        },
+        {
+          "question": "Di model Book, relasi ke kategorinya ditulis...",
+          "options": [
+            "belongsTo(Category::class)",
+            "hasMany(Category::class)",
+            "hasOne(Category::class)",
+            "belongsToMany(Category::class)"
+          ],
+          "answer": 0,
+          "explanation": "Buku milik satu kategori.",
+          "remedial": "- foreignId(...)->constrained() membuat kolom penghubung dengan aturan database.\n- Sisi \"satu\" memakai hasMany (books), sisi yang punya foreign key memakai belongsTo (category).\n- $relasi tanpa kurung mengambil data; $relasi() dengan kurung mengembalikan query.\n- Pakai ?-> dan ?? untuk relasi yang bisa null."
+        },
+        {
+          "question": "Perbedaan $novel->books dan $novel->books() adalah...",
+          "options": [
+            "Tanpa kurung mengambil Collection, dengan kurung mengembalikan query",
+            "Keduanya sama persis dan tidak ada perbedaan apa pun",
+            "Versi dengan kurung menghapus semua buku di kategori itu",
+            "Versi tanpa kurung hanya mengambil satu buku pertama saja"
+          ],
+          "answer": 0,
+          "explanation": "Versi query masih bisa ditambah where.",
+          "remedial": "- foreignId(...)->constrained() membuat kolom penghubung dengan aturan database.\n- Sisi \"satu\" memakai hasMany (books), sisi yang punya foreign key memakai belongsTo (category).\n- $relasi tanpa kurung mengambil data; $relasi() dengan kurung mengembalikan query.\n- Pakai ?-> dan ?? untuk relasi yang bisa null."
+        },
+        {
+          "question": "Kolom foreignId('category_id')->constrained() menunjuk tabel...",
+          "options": [
+            "category",
+            "books",
+            "categories",
+            "category_ids"
+          ],
+          "answer": 2,
+          "explanation": "Laravel menebak dari nama kolom.",
+          "remedial": "- foreignId(...)->constrained() membuat kolom penghubung dengan aturan database.\n- Sisi \"satu\" memakai hasMany (books), sisi yang punya foreign key memakai belongsTo (category).\n- $relasi tanpa kurung mengambil data; $relasi() dengan kurung mengembalikan query.\n- Pakai ?-> dan ?? untuk relasi yang bisa null."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Menampilkan nama kategori buku yang mungkin tidak punya kategori dengan aman di Blade adalah...",
+      "options": [
+        "{{ $book->category?->name ?? 'Tanpa kategori' }}",
+        "{{ $book->category->name ?: 'Tanpa kategori' }}",
+        "{{ $book->category_id->name ?? 'Tanpa kategori' }}",
+        "{{ category($book)->name ?? 'Tanpa kategori' }}"
+      ],
+      "answer": 0,
+      "explanation": "?-> dan ?? mencegah error saat null."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Kategori dan buku",
+      "pembuka": "Hubungkan model dengan relasi.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel categories dan books (modul Query Builder)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat model Category dan tambahkan relasi books() di Category serta category() di Book seperti di teori.",
+          "kode": "php artisan make:model Category"
+        },
+        {
+          "teks": "Di tinker, ambil kategori buku id 4.",
+          "kode": "php artisan tinker\n> Book::find(4)->category->name",
+          "hasil": "= \"Sejarah\""
+        },
+        {
+          "teks": "Hitung buku di kategori Novel.",
+          "kode": "> Category::where('name', 'Novel')->first()->books->count()",
+          "hasil": "= 4"
+        },
+        {
+          "teks": "Tampilkan kategori di halaman detail buku: {{ $book->category?->name }}."
+        }
+      ],
+      "penutup": "hasMany di sisi \"satu\", belongsTo di sisi yang punya foreign key; akses sebagai properti atau sebagai query dengan kurung."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi relasi kategori ke buku dan buku ke kategori.",
+      "code": "// Category\npublic function books(): HasMany\n{\n    return $this->___(Book::class);\n}\n\n// Book\npublic function category(): BelongsTo\n{\n    return $this->___(Category::class);\n}",
+      "answers": [
+        "hasMany",
+        "belongsTo"
+      ],
+      "hasil": "$category->books dan $book->category bisa dipakai",
+      "kenapa": "Kategori memakai hasMany karena punya banyak buku, sedangkan buku memakai belongsTo karena tabel books menyimpan foreign key category_id."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "foreignId(...)->constrained() membuat kolom penghubung dengan aturan database.",
+        "Sisi \"satu\" memakai hasMany (books), sisi yang punya foreign key memakai belongsTo (category).",
+        "$relasi tanpa kurung mengambil data; $relasi() dengan kurung mengembalikan query.",
+        "Pakai ?-> dan ?? untuk relasi yang bisa null."
+      ]
+    }
+  ]
+}

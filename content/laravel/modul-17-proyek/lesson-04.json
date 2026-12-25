@@ -1,0 +1,142 @@
+{
+  "id": "lv-proyek-04",
+  "moduleId": "lv-proyek",
+  "order": 4,
+  "title": "Filter, Pencarian, Paginasi, dan Tanda Terlambat",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setelah sebulan dipakai, daftar tugas Rina berisi 80 tugas. Ia kesulitan menemukan tugas yang belum selesai, dan tugas yang sudah lewat tenggat tidak terlihat berbeda dari yang lain.\n\nEmpat perbaikan yang dibuat:\n\n- **Filter status**: semua, belum, atau selesai (`?status=belum`).\n- **Pencarian judul** (`?q=laporan`).\n- **Paginasi**: 10 tugas per halaman, dan filter tetap terbawa saat pindah halaman.\n- **Tanda terlambat**: tugas belum selesai yang tenggatnya sudah lewat.\n\nIbarat rak arsip kantor: map disusun per status, diberi label merah untuk yang lewat tenggat, dan dibuka per laci, bukan dituang semuanya ke meja."
+    },
+    {
+      "type": "theory",
+      "content": "### Scope dan accessor di model Task\n\n```php\n#[Scope]\nprotected function status(Builder $query, ?string $status): void\n{\n    match ($status) {\n        'belum' => $query->where('done', false),\n        'selesai' => $query->where('done', true),\n        default => null,\n    };\n}\n\nprotected function terlambat(): Attribute\n{\n    return Attribute::get(fn () => ! $this->done && $this->due_date?->isBefore(today()));\n}\n```\n\n- `#[Scope]` membuat `status()` bisa dipanggil seperti method query: `$user->tasks()->status('belum')`. Nilai selain `belum`/`selesai` tidak menyaring apa pun.\n- Accessor `terlambat` dibaca sebagai `$task->terlambat`: belum selesai **dan** tenggatnya sebelum hari ini. Tugas yang tenggatnya hari ini belum dianggap terlambat.\n\nHasil dengan data seeder (tenggat \"Kirim laporan magang\" dua hari yang lalu):\n\n```php\nuse App\\Models\\User;\n\n$rina = User::where('email', 'rina@contoh.id')->first();\n\nforeach (['semua' => null, 'belum' => 'belum', 'selesai' => 'selesai'] as $label => $status) {\n    echo $label . ': ' . $rina->tasks()->status($status)->pluck('title')->join(', ') . PHP_EOL;\n}\n\nforeach ($rina->tasks as $task) {\n    echo $task->title . ' -> ' . ($task->terlambat ? 'terlambat' : 'aman') . PHP_EOL;\n}\n```\n\n```text\nsemua: Belajar migration, Kerjakan latihan Eloquent, Kirim laporan magang\nbelum: Kerjakan latihan Eloquent, Kirim laporan magang\nselesai: Belajar migration\nBelajar migration -> aman\nKerjakan latihan Eloquent -> aman\nKirim laporan magang -> terlambat\n```\n\n### Controller\n\n```php\npublic function index(Request $request)\n{\n    $tasks = $request->user()->tasks()\n        ->status($request->query('status'))\n        ->when($request->query('q'), fn ($query, $cari) => $query->where('title', 'like', \"%{$cari}%\"))\n        ->orderBy('done')\n        ->orderByRaw('due_date is null')\n        ->orderBy('due_date')\n        ->paginate(10)\n        ->withQueryString();\n\n    return view('tasks.index', ['tasks' => $tasks]);\n}\n```\n\n- `when($request->query('q'), ...)` hanya menambah pencarian kalau `q` diisi.\n- Urutan: belum selesai dulu, lalu tenggat terdekat; tugas tanpa tenggat di akhir (`due_date is null` bernilai 0 atau 1).\n- `withQueryString()` membuat tautan halaman membawa `status` dan `q`."
+    },
+    {
+      "type": "theory",
+      "content": "### View\n\nDi `tasks/index.blade.php` ditambahkan formulir cari, tautan filter, tanda terlambat, dan tautan halaman:\n\n```blade\n<form method=\"GET\" action=\"{{ route('tasks.index') }}\">\n    <input name=\"q\" value=\"{{ request('q') }}\" placeholder=\"Cari judul\">\n    <input type=\"hidden\" name=\"status\" value=\"{{ request('status') }}\">\n    <button>Cari</button>\n</form>\n\n<nav>\n    <a href=\"{{ route('tasks.index', ['q' => request('q')]) }}\">Semua</a>\n    <a href=\"{{ route('tasks.index', ['status' => 'belum', 'q' => request('q')]) }}\">Belum</a>\n    <a href=\"{{ route('tasks.index', ['status' => 'selesai', 'q' => request('q')]) }}\">Selesai</a>\n</nav>\n\n{{-- di dalam perulangan, setelah tenggat --}}\n@if ($task->terlambat)\n    <strong>Terlambat</strong>\n@endif\n\n{{-- setelah perulangan --}}\n{{ $tasks->links() }}\n```\n\nRina membuka `/tugas?status=belum` (isi halaman yang relevan):\n\n```text\nRina\nKirim laporan magang\ntenggat 23-12-2026\nTerlambat\nKerjakan latihan Eloquent\ntenggat 26-12-2026\n```\n\n### Test\n\n```php\npublic function test_filter_status(): void\n{\n    $rina = User::factory()->create();\n    Task::factory()->for($rina)->selesai()->create(['title' => 'Sudah beres']);\n    Task::factory()->for($rina)->create(['title' => 'Masih dikerjakan']);\n    Task::factory()->for($rina)->create(['title' => 'Belum mulai']);\n\n    $this->actingAs($rina)->get('/tugas?status=selesai')\n        ->assertSee('Sudah beres')->assertDontSee('Masih dikerjakan')->assertDontSee('Belum mulai');\n\n    $this->actingAs($rina)->get('/tugas?status=belum')\n        ->assertSee('Masih dikerjakan')->assertSee('Belum mulai')->assertDontSee('Sudah beres');\n}\n\npublic function test_cari_judul(): void\n{\n    $rina = User::factory()->create();\n    Task::factory()->for($rina)->create(['title' => 'Belajar Laravel']);\n    Task::factory()->for($rina)->create(['title' => 'Beli kopi']);\n\n    $this->actingAs($rina)->get('/tugas?q=laravel')\n        ->assertSee('Belajar Laravel')->assertDontSee('Beli kopi');\n}\n\npublic function test_sepuluh_tugas_per_halaman(): void\n{\n    $rina = User::factory()->create();\n    Task::factory()->for($rina)->count(12)->create(['due_date' => null]);\n\n    $this->actingAs($rina)->get('/tugas')->assertViewHas('tasks', fn ($tasks) => $tasks->count() === 10 && $tasks->total() === 12);\n    $this->actingAs($rina)->get('/tugas?page=2')->assertViewHas('tasks', fn ($tasks) => $tasks->count() === 2);\n}\n\npublic function test_tanda_terlambat(): void\n{\n    $kemarin = Task::factory()->make(['due_date' => today()->subDay()]);\n    $hariIni = Task::factory()->make(['due_date' => today()]);\n    $selesai = Task::factory()->selesai()->make(['due_date' => today()->subDay()]);\n    $tanpaTenggat = Task::factory()->make(['due_date' => null]);\n\n    $this->assertTrue($kemarin->terlambat);\n    $this->assertFalse($hariIni->terlambat);\n    $this->assertFalse($selesai->terlambat);\n    $this->assertFalse($tanpaTenggat->terlambat);\n}\n```\n\n```text\n PASS  Tests\\Feature\\TaskFilterTest\n✓ filter status\n✓ cari judul\n✓ sepuluh tugas per halaman\n✓ tanda terlambat\n```\n\n`assertViewHas('tasks', fn ...)` memeriksa data yang dikirim ke view, cocok untuk paginasi."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Filter hilang saat pindah halaman**\n\nTanpa `withQueryString()`, tautan halaman 2 kembali menampilkan semua tugas. Tambahkan setelah `paginate()`.\n\n**2. Membandingkan tanggal sebagai teks**\n\n`'2026-12-9' < '2026-12-10'` sebagai teks bernilai salah. Dengan cast `date`, pakai method tanggal seperti `isBefore()`.\n\n**3. Pencarian di luar relasi pengguna**\n\n`Task::where('title', 'like', ...)` menampilkan tugas orang lain yang judulnya cocok. Mulai selalu dari `$request->user()->tasks()`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "$user->tasks()->status('belum') bisa dipanggil karena...",
+          "options": [
+            "Method status di model diberi atribut #[Scope]",
+            "Ada kolom status bertipe teks di tabel tasks",
+            "Route tugas memakai parameter bernama status",
+            "Laravel menebak dari nama variabel di controller"
+          ],
+          "answer": 0,
+          "explanation": "Scope menambah syarat ke query.",
+          "remedial": "- #[Scope] status() untuk filter belum/selesai; nilai lain tidak menyaring.\n- Accessor terlambat: belum selesai dan tenggat sebelum hari ini.\n- when(q, ...) untuk pencarian; urutkan belum dulu lalu tenggat terdekat.\n- paginate(10)->withQueryString() dan $tasks->links(); uji dengan assertViewHas."
+        },
+        {
+          "question": "Tugas yang tenggatnya hari ini dan belum selesai dianggap...",
+          "options": [
+            "Terlambat",
+            "Selesai",
+            "Dihapus otomatis",
+            "Belum terlambat"
+          ],
+          "answer": 3,
+          "explanation": "Terlambat kalau tenggat sebelum hari ini.",
+          "remedial": "- #[Scope] status() untuk filter belum/selesai; nilai lain tidak menyaring.\n- Accessor terlambat: belum selesai dan tenggat sebelum hari ini.\n- when(q, ...) untuk pencarian; urutkan belum dulu lalu tenggat terdekat.\n- paginate(10)->withQueryString() dan $tasks->links(); uji dengan assertViewHas."
+        },
+        {
+          "question": "withQueryString() setelah paginate() gunanya...",
+          "options": [
+            "Membuat tepat 10 tugas ditampilkan di setiap halaman",
+            "Tautan halaman membawa status dan q yang sedang dipakai",
+            "Mengurutkan semua tugas berdasarkan judul dari A ke Z",
+            "Menghapus semua filter saat pengguna pindah halaman"
+          ],
+          "answer": 1,
+          "explanation": "Filter tetap saat pindah halaman.",
+          "remedial": "- #[Scope] status() untuk filter belum/selesai; nilai lain tidak menyaring.\n- Accessor terlambat: belum selesai dan tenggat sebelum hari ini.\n- when(q, ...) untuk pencarian; urutkan belum dulu lalu tenggat terdekat.\n- paginate(10)->withQueryString() dan $tasks->links(); uji dengan assertViewHas."
+        },
+        {
+          "question": "->when($request->query('q'), ...) artinya...",
+          "options": [
+            "Selalu mencari kata q di setiap judul",
+            "Menolak semua permintaan tanpa parameter q",
+            "Menyimpan kata q ke database untuk riwayat",
+            "Pencarian hanya ditambahkan kalau q diisi"
+          ],
+          "answer": 3,
+          "explanation": "Kalau kosong, query tidak diubah.",
+          "remedial": "- #[Scope] status() untuk filter belum/selesai; nilai lain tidak menyaring.\n- Accessor terlambat: belum selesai dan tenggat sebelum hari ini.\n- when(q, ...) untuk pencarian; urutkan belum dulu lalu tenggat terdekat.\n- paginate(10)->withQueryString() dan $tasks->links(); uji dengan assertViewHas."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Rina memilih filter Belum lalu membuka halaman 2, tapi tugas yang selesai ikut muncul. Penyebabnya...",
+      "options": [
+        "withQueryString() belum ditambahkan setelah paginate()",
+        "Scope status belum dibuat di model Task",
+        "Tugas-tugas Rina belum diberi tenggat sama sekali",
+        "Halaman 2 memakai route lain di routes/web.php"
+      ],
+      "answer": 0,
+      "explanation": "Tautan halaman tidak membawa status."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Rak arsip rapi",
+      "pembuka": "Tambahkan filter, pencarian, paginasi, dan tanda terlambat.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek Laravel baru bernama todolist (laravel new todolist, atau composer create-project laravel/laravel todolist)",
+        "CRUD tugas dari materi 3"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan scope status dan accessor terlambat di model Task."
+        },
+        {
+          "teks": "Ubah index di TaskController dan view seperti di teori."
+        },
+        {
+          "teks": "Isi banyak tugas contoh, lalu coba filter, cari, dan pindah halaman.",
+          "kode": "php artisan tinker\n> App\\Models\\Task::factory()->count(25)->for(App\\Models\\User::first())->create()"
+        },
+        {
+          "teks": "Tulis TaskFilterTest dan jalankan semua test.",
+          "kode": "php artisan test",
+          "hasil": "Tests:    15 passed"
+        }
+      ],
+      "penutup": "Scope status, accessor terlambat, when untuk pencarian, paginate(10)->withQueryString(), dan $tasks->links()."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "saring tugas berdasarkan status dan bawa filter saat pindah halaman.",
+      "code": "$tasks = $request->user()->tasks()\n    ->___($request->query('status'))\n    ->paginate(10)\n    ->___();",
+      "answers": [
+        "status",
+        "withQueryString"
+      ],
+      "hasil": "/tugas?status=belum&page=2 tetap hanya tugas yang belum selesai",
+      "kenapa": "status memanggil scope yang menyaring done, dan withQueryString membuat tautan halaman tetap membawa parameter status yang sedang dipilih."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "#[Scope] status() untuk filter belum/selesai; nilai lain tidak menyaring.",
+        "Accessor terlambat: belum selesai dan tenggat sebelum hari ini.",
+        "when(q, ...) untuk pencarian; urutkan belum dulu lalu tenggat terdekat.",
+        "paginate(10)->withQueryString() dan $tasks->links(); uji dengan assertViewHas."
+      ]
+    }
+  ]
+}

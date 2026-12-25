@@ -1,0 +1,143 @@
+{
+  "id": "lv-otorisasi-05",
+  "moduleId": "lv-otorisasi",
+  "order": 5,
+  "title": "Pesan Penolakan dan Menguji Otorisasi",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Rina mencoba membatalkan pesanan yang sudah dikirim dan hanya melihat \"403 Forbidden\" tanpa penjelasan. Ia mengira aplikasinya rusak. Sementara itu, ketika Budi menebak-nebak id pesanan orang lain dan mendapat 403, itu memberi tahu Budi bahwa pesanan dengan id itu **ada**.\n\nPolicy bisa mengembalikan **Response** yang lebih kaya daripada `true`/`false`:\n\n- `Response::deny('pesan')`: ditolak dengan pesan yang jelas.\n- `Response::denyAsNotFound()`: ditolak dengan 404, seolah-olah datanya tidak ada.\n\nAturan otorisasi juga harus **diuji otomatis**, karena celah izin sering tidak terlihat saat mencoba sendiri dengan akun admin.\n\nIbarat petugas yang menolak dengan sopan dan menjelaskan alasannya kepada pemilik (\"paket sudah dikirim, tidak bisa dibatalkan\"), tapi kepada orang asing cukup bilang \"tidak ada paket atas nama itu\"."
+    },
+    {
+      "type": "theory",
+      "content": "### Policy dengan pesan penolakan\n\n```php\n<?php\n\nnamespace App\\Policies;\n\nuse App\\Models\\Order;\nuse App\\Models\\User;\nuse Illuminate\\Auth\\Access\\Response;\n\nclass OrderPolicy\n{\n    public function delete(User $user, Order $order): Response\n    {\n        if ($user->id !== $order->user_id) {\n            return Response::denyAsNotFound();\n        }\n\n        if ($order->status !== 'baru') {\n            return Response::deny('Pesanan yang sudah dikirim tidak bisa dibatalkan.');\n        }\n\n        return Response::allow();\n    }\n}\n```\n\n- Pemilik lain mendapat **404**, sehingga tidak tahu pesanan itu ada.\n- Pemilik pesanan yang sudah dikirim mendapat **403** dengan pesan \"Pesanan yang sudah dikirim tidak bisa dibatalkan.\"\n- `Response::allow()` berarti boleh.\n\nSupaya pesan itu terlihat, halaman `errors/403.blade.php` dari materi sebelumnya menampilkan `$exception->getMessage()`. Pesan bawaan Laravel untuk penolakan biasa berbahasa Inggris (\"This action is unauthorized.\"), jadi hanya pesan buatan sendiri yang ditampilkan:\n\n```blade\n<x-layout>\n    <h1>Akses ditolak</h1>\n    <p>Kamu tidak punya izin untuk membuka halaman ini.</p>\n    @if ($exception->getMessage() !== 'This action is unauthorized.')\n        <p>{{ $exception->getMessage() }}</p>\n    @endif\n    <a href=\"{{ url('/') }}\">Kembali ke beranda</a>\n</x-layout>\n```\n\n### Otorisasi di Form Request\n\nMethod `authorize()` di Form Request bisa memakai policy yang sama:\n\n```php\n<?php\n\nnamespace App\\Http\\Requests;\n\nuse Illuminate\\Foundation\\Http\\FormRequest;\n\nclass CancelOrderRequest extends FormRequest\n{\n    public function authorize(): bool\n    {\n        return $this->user()->can('delete', $this->route('order'));\n    }\n\n    public function rules(): array\n    {\n        return ['catatan' => ['nullable', 'string', 'max:200']];\n    }\n}\n```\n\n`$this->route('order')` mengambil objek `Order` dari route model binding."
+    },
+    {
+      "type": "theory",
+      "content": "### Menguji otorisasi\n\n```php\npublic function test_tidak_bisa_membatalkan_pesanan_orang_lain(): void\n{\n    $this->seed();\n    $budi = User::where('email', 'budi@contoh.id')->first();\n\n    $this->actingAs($budi)->delete('/pesanan/1')->assertNotFound();\n    $this->assertDatabaseHas('orders', ['id' => 1]);\n}\n\npublic function test_pesanan_dikirim_tidak_bisa_dibatalkan(): void\n{\n    $this->seed();\n    $rina = User::where('email', 'rina@contoh.id')->first();\n\n    $this->actingAs($rina)\n        ->delete('/pesanan/2')\n        ->assertForbidden()\n        ->assertSee('Pesanan yang sudah dikirim tidak bisa dibatalkan.');\n}\n```\n\n```bash\nphp artisan test\n```\n\n```text\n PASS  Tests\\Feature\\OtorisasiTest\n✓ tidak bisa membatalkan pesanan orang lain                            0.12s\n✓ pesanan dikirim tidak bisa dibatalkan                                0.01s\nTests:    2 passed (4 assertions)\n```\n\n- `actingAs($user)` menjalankan permintaan sebagai pengguna itu.\n- `assertForbidden()` memeriksa 403, `assertNotFound()` memeriksa 404.\n- `assertDatabaseHas` memastikan pesanan **tidak** terhapus walau permintaannya ditolak.\n\nKebiasaan yang baik: untuk setiap aksi yang dilindungi, tulis test untuk pengguna yang **boleh** dan yang **tidak boleh**. Test seperti ini menangkap celah IDOR sebelum aplikasi dirilis. Testing dibahas lebih lengkap di modul Testing."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Pesan penolakan yang membocorkan**\n\n\"Pesanan ini milik Rina\" memberi informasi ke orang yang tidak berhak. Untuk bukan pemilik, pakai `denyAsNotFound()`.\n\n**2. Hanya menguji sebagai admin**\n\nAdmin boleh segalanya, sehingga celah untuk pengguna biasa tidak terlihat. Uji dengan beberapa akun berbeda.\n\n**3. authorize() di Form Request selalu true**\n\nKalau aksinya butuh izin, isi `authorize()` dengan pemeriksaan policy; jangan biarkan `return true;`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Response::deny('Pesanan yang sudah dikirim tidak bisa dibatalkan.') menghasilkan...",
+          "options": [
+            "403 dengan pesan yang bisa ditampilkan",
+            "404 seolah-olah pesanan itu tidak ada",
+            "200 tetapi pesanan tidak jadi dibatalkan",
+            "Dialihkan kembali ke halaman masuk akun"
+          ],
+          "answer": 0,
+          "explanation": "Ditolak dengan alasan yang jelas.",
+          "remedial": "- Policy bisa mengembalikan Response::allow(), deny(pesan) (403), denyAsNotFound() (404).\n- Pesan deny bisa ditampilkan di errors/403.blade.php lewat $exception->getMessage().\n- Form Request authorize(): $this->user()->can('aksi', $this->route('model')).\n- Uji otorisasi dengan actingAs, assertForbidden, assertNotFound untuk pengguna yang boleh dan tidak."
+        },
+        {
+          "question": "Kenapa bukan pemilik sebaiknya mendapat denyAsNotFound()?",
+          "options": [
+            "Supaya halaman pesanan dimuat lebih cepat di HP",
+            "Karena respons 403 tidak bisa diberi pesan sendiri",
+            "Supaya tidak tahu bahwa data dengan id itu ada",
+            "Supaya pemilik pesanan asli mendapat email peringatan"
+          ],
+          "answer": 2,
+          "explanation": "Mencegah menebak-nebak id.",
+          "remedial": "- Policy bisa mengembalikan Response::allow(), deny(pesan) (403), denyAsNotFound() (404).\n- Pesan deny bisa ditampilkan di errors/403.blade.php lewat $exception->getMessage().\n- Form Request authorize(): $this->user()->can('aksi', $this->route('model')).\n- Uji otorisasi dengan actingAs, assertForbidden, assertNotFound untuk pengguna yang boleh dan tidak."
+        },
+        {
+          "question": "Menjalankan permintaan sebagai pengguna tertentu di test memakai...",
+          "options": [
+            "loginAs($user)",
+            "Auth::attempt($user)",
+            "actingAs($user)",
+            "withUser($user)"
+          ],
+          "answer": 2,
+          "explanation": "actingAs menjalankan permintaan sebagai pengguna itu.",
+          "remedial": "- Policy bisa mengembalikan Response::allow(), deny(pesan) (403), denyAsNotFound() (404).\n- Pesan deny bisa ditampilkan di errors/403.blade.php lewat $exception->getMessage().\n- Form Request authorize(): $this->user()->can('aksi', $this->route('model')).\n- Uji otorisasi dengan actingAs, assertForbidden, assertNotFound untuk pengguna yang boleh dan tidak."
+        },
+        {
+          "question": "Kebiasaan menguji otorisasi yang baik adalah...",
+          "options": [
+            "Menguji hanya sebagai admin karena admin punya akses yang paling lengkap",
+            "Menguji pengguna yang boleh dan yang tidak boleh untuk setiap aksi",
+            "Menguji hanya halaman yang tampil di menu navigasi untuk pembeli",
+            "Tidak perlu diuji sama sekali karena isi policy biasanya sangat sederhana"
+          ],
+          "answer": 1,
+          "explanation": "Menangkap celah IDOR.",
+          "remedial": "- Policy bisa mengembalikan Response::allow(), deny(pesan) (403), denyAsNotFound() (404).\n- Pesan deny bisa ditampilkan di errors/403.blade.php lewat $exception->getMessage().\n- Form Request authorize(): $this->user()->can('aksi', $this->route('model')).\n- Uji otorisasi dengan actingAs, assertForbidden, assertNotFound untuk pengguna yang boleh dan tidak."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "$this->user()->can('delete', $this->route('order')) di Form Request memakai...",
+      "options": [
+        "Policy delete dengan objek Order dari route",
+        "Gate bernama route yang didaftarkan di provider",
+        "Aturan validasi delete dari method rules()",
+        "Middleware auth saja tanpa memeriksa pemiliknya"
+      ],
+      "answer": 0,
+      "explanation": "route() mengambil parameter route."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Penolakan yang jelas",
+      "pembuka": "Beri pesan penolakan dan uji otorisasi.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan fitur masuk (modul Autentikasi)",
+        "OrderPolicy dari materi sebelumnya"
+      ],
+      "langkah": [
+        {
+          "teks": "Ubah method delete di OrderPolicy memakai Response::deny dan denyAsNotFound seperti di teori."
+        },
+        {
+          "teks": "Sebagai pemilik, coba batalkan pesanan yang sudah dikirim.",
+          "hasil": "Pesanan yang sudah dikirim tidak bisa dibatalkan."
+        },
+        {
+          "teks": "Buat test dan isi dengan dua test di teori (sesuaikan email pengguna dengan seeder-mu).",
+          "kode": "php artisan make:test OtorisasiTest"
+        },
+        {
+          "teks": "Jalankan test.",
+          "kode": "php artisan test --filter=OtorisasiTest",
+          "hasil": "Tests:    2 passed"
+        }
+      ],
+      "penutup": "Response::deny untuk pesan, denyAsNotFound untuk menyembunyikan data; uji pengguna yang boleh dan tidak boleh dengan actingAs."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "tolak bukan pemilik dengan 404 dan izinkan pemilik.",
+      "code": "if ($user->id !== $order->user_id) {\n    return Response::___();\n}\n\nreturn Response::___();",
+      "answers": [
+        "denyAsNotFound",
+        "allow"
+      ],
+      "hasil": "Bukan pemilik -> 404; pemilik -> boleh",
+      "kenapa": "denyAsNotFound menolak dengan 404 sehingga orang lain tidak tahu pesanan itu ada, dan allow mengizinkan pemilik melanjutkan aksi."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Policy bisa mengembalikan Response::allow(), deny(pesan) (403), denyAsNotFound() (404).",
+        "Pesan deny bisa ditampilkan di errors/403.blade.php lewat $exception->getMessage().",
+        "Form Request authorize(): $this->user()->can('aksi', $this->route('model')).",
+        "Uji otorisasi dengan actingAs, assertForbidden, assertNotFound untuk pengguna yang boleh dan tidak."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "id": "lv-eloquent-03",
+  "moduleId": "lv-eloquent",
+  "order": 3,
+  "title": "Casts dan Accessor",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di halaman buku, Ani selalu menulis `number_format($book->price, 0, ',', '.')` untuk menampilkan harga. Tanggal terbit diambil dari database sebagai teks `2025-11-17`, padahal ia ingin menampilkannya \"17 November 2025\". Daftar tag disimpan sebagai teks JSON dan harus di-`json_decode` dulu.\n\nModel Eloquent bisa mengurus semua itu sendiri:\n\n- **Casts**: mengubah tipe kolom otomatis saat dibaca dan disimpan (teks JSON menjadi array, teks tanggal menjadi objek tanggal, teks status menjadi enum).\n- **Accessor**: properti buatan yang dihitung dari kolom lain, misalnya `price_rupiah`.\n- **Mutator**: merapikan nilai sebelum disimpan, misalnya membuang spasi berlebih di judul.\n\nIbarat penerjemah di loket: database berbicara dengan bahasa teks dan angka, aplikasi berbicara dengan bahasa objek. Model menerjemahkan bolak-balik secara otomatis."
+    },
+    {
+      "type": "theory",
+      "content": "### Persiapan\n\nMigration menambah kolom `status`, `tags`, dan `released_on`:\n\n```php\n<?php\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\nuse Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n        Schema::table('books', function (Blueprint $table) {\n            $table->string('status')->default('published');\n            $table->json('tags')->nullable();\n            $table->date('released_on')->nullable();\n        });\n    }\n\n    public function down(): void\n    {\n        Schema::table('books', function (Blueprint $table) {\n            $table->dropColumn(['status', 'tags', 'released_on']);\n        });\n    }\n};\n```\n\nEnum status (`app/Enums/BookStatus.php`):\n\n```php\n<?php\n\nnamespace App\\Enums;\n\nenum BookStatus: string\n{\n    case Draft = 'draft';\n    case Published = 'published';\n\n    public function label(): string\n    {\n        return match ($this) {\n            BookStatus::Draft => 'Belum terbit',\n            BookStatus::Published => 'Sudah terbit',\n        };\n    }\n}\n```\n\n### Model dengan casts dan accessor\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse App\\Enums\\BookStatus;\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Casts\\Attribute;\nuse Illuminate\\Database\\Eloquent\\Model;\n\n#[Fillable(['category_id', 'title', 'author', 'price', 'stock', 'year', 'status', 'tags', 'released_on'])]\nclass Book extends Model\n{\n    protected function casts(): array\n    {\n        return [\n            'status' => BookStatus::class,\n            'tags' => 'array',\n            'released_on' => 'date',\n        ];\n    }\n\n    protected function priceRupiah(): Attribute\n    {\n        return Attribute::get(fn () => 'Rp' . number_format($this->price, 0, ',', '.'));\n    }\n\n    protected function title(): Attribute\n    {\n        return Attribute::set(fn (string $value) => trim($value));\n    }\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Hasilnya\n\n```php\nuse App\\Enums\\BookStatus;\nuse App\\Models\\Book;\n\n$book = Book::create([\n    'title' => '   Cantik Itu Luka   ',\n    'author' => 'Eka Kurniawan',\n    'price' => 125000,\n    'status' => BookStatus::Draft,\n    'tags' => ['novel', 'sastra'],\n    'released_on' => '2025-11-17',\n]);\n\n$book = $book->fresh();\necho '[' . $book->title . ']' . PHP_EOL;\necho $book->price_rupiah . PHP_EOL;\necho $book->status->label() . PHP_EOL;\necho implode(' | ', $book->tags) . PHP_EOL;\necho $book->released_on->translatedFormat('d F Y') . PHP_EOL;\necho $book->released_on->diffForHumans(now()->setDate(2026, 12, 25)) . PHP_EOL;\necho DB::table('books')->where('id', $book->id)->value('tags') . PHP_EOL;\n```\n\n```text\n[Cantik Itu Luka]\nRp125.000\nBelum terbit\nnovel | sastra\n17 November 2025\n1 tahun sebelumnya\n[\"novel\",\"sastra\"]\n```\n\n### Cara kerjanya\n\n- `casts()` mengembalikan daftar kolom dan tipenya. `'tags' => 'array'` menyimpan array sebagai JSON (baris terakhir menunjukkan isi aslinya di database) dan mengembalikannya sebagai array.\n- `'released_on' => 'date'` membuat kolom menjadi objek **Carbon** (pustaka tanggal), sehingga bisa `translatedFormat('d F Y')` atau `diffForHumans()`. Nama bulan bahasa Indonesia muncul karena `APP_LOCALE=id`.\n- `'status' => BookStatus::class` membuat `$book->status` berupa enum, lengkap dengan method `label()`.\n- Method `priceRupiah()` yang mengembalikan `Attribute::get(...)` menjadi properti **`price_rupiah`** (nama method camelCase dibaca sebagai snake_case).\n- Method `title()` dengan `Attribute::set(...)` merapikan judul sebelum disimpan: spasi di awal dan akhir dibuang.\n\nDi Blade, cukup tulis `{{ $book->price_rupiah }}` di mana saja."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. json_decode manual di banyak tempat**\n\nKalau kolom berisi JSON, cukup cast `'array'`. Tidak perlu `json_decode` lagi.\n\n**2. Accessor dengan nama yang sama seperti kolom tanpa sengaja**\n\nMethod `price()` dengan `Attribute::get` mengganti nilai kolom `price` saat dibaca, sehingga perhitungan yang butuh angka ikut rusak. Beri nama berbeda seperti `priceRupiah`.\n\n**3. Lupa APP_LOCALE untuk nama bulan**\n\nTanpa `APP_LOCALE=id`, `translatedFormat` menghasilkan \"November\" dalam bahasa Inggris (kebetulan sama), tapi \"December\" tetap bahasa Inggris. Atur locale di `.env`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Cast 'tags' => 'array' membuat kolom tags...",
+          "options": [
+            "Disimpan sebagai beberapa kolom yang terpisah",
+            "Hanya bisa berisi satu tag saja per buku",
+            "Disimpan sebagai JSON dan dibaca sebagai array",
+            "Dihapus otomatis setiap kali buku disimpan"
+          ],
+          "answer": 2,
+          "explanation": "Cast menerjemahkan bolak-balik.",
+          "remedial": "- casts(): 'array' untuk JSON, 'date'/'datetime' untuk Carbon, Enum::class untuk enum, juga 'integer', 'boolean', 'hashed'.\n- Accessor: method camelCase mengembalikan Attribute::get(...), dibaca sebagai properti snake_case.\n- Mutator: Attribute::set(...) merapikan nilai sebelum disimpan.\n- Carbon: translatedFormat dan diffForHumans; atur APP_LOCALE=id untuk bahasa Indonesia."
+        },
+        {
+          "question": "Method priceRupiah() yang mengembalikan Attribute::get dibaca sebagai...",
+          "options": [
+            "$book->priceRupiah()",
+            "$book->rupiah()",
+            "$book->price_rupiah",
+            "Book::priceRupiah"
+          ],
+          "answer": 2,
+          "explanation": "Nama camelCase menjadi properti snake_case.",
+          "remedial": "- casts(): 'array' untuk JSON, 'date'/'datetime' untuk Carbon, Enum::class untuk enum, juga 'integer', 'boolean', 'hashed'.\n- Accessor: method camelCase mengembalikan Attribute::get(...), dibaca sebagai properti snake_case.\n- Mutator: Attribute::set(...) merapikan nilai sebelum disimpan.\n- Carbon: translatedFormat dan diffForHumans; atur APP_LOCALE=id untuk bahasa Indonesia."
+        },
+        {
+          "question": "Kolom released_on di-cast 'date'. $book->released_on berupa...",
+          "options": [
+            "Objek tanggal Carbon",
+            "Teks 2025-11-17",
+            "Angka tahun saja",
+            "Array berisi hari dan bulan"
+          ],
+          "answer": 0,
+          "explanation": "Carbon punya method format dan diffForHumans.",
+          "remedial": "- casts(): 'array' untuk JSON, 'date'/'datetime' untuk Carbon, Enum::class untuk enum, juga 'integer', 'boolean', 'hashed'.\n- Accessor: method camelCase mengembalikan Attribute::get(...), dibaca sebagai properti snake_case.\n- Mutator: Attribute::set(...) merapikan nilai sebelum disimpan.\n- Carbon: translatedFormat dan diffForHumans; atur APP_LOCALE=id untuk bahasa Indonesia."
+        },
+        {
+          "question": "Mutator Attribute::set pada title berguna untuk...",
+          "options": [
+            "Menyembunyikan judul dari halaman web",
+            "Menerjemahkan judul ke bahasa Inggris",
+            "Merapikan nilai judul sebelum disimpan",
+            "Mengunci judul supaya tidak bisa diubah"
+          ],
+          "answer": 2,
+          "explanation": "set dijalankan saat nilai diisi.",
+          "remedial": "- casts(): 'array' untuk JSON, 'date'/'datetime' untuk Carbon, Enum::class untuk enum, juga 'integer', 'boolean', 'hashed'.\n- Accessor: method camelCase mengembalikan Attribute::get(...), dibaca sebagai properti snake_case.\n- Mutator: Attribute::set(...) merapikan nilai sebelum disimpan.\n- Carbon: translatedFormat dan diffForHumans; atur APP_LOCALE=id untuk bahasa Indonesia."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Cast 'status' => BookStatus::class membuat $book->status berupa...",
+      "options": [
+        "Teks biasa berisi draft atau published",
+        "Angka 0 atau 1 seperti boolean",
+        "Array berisi semua kemungkinan status",
+        "Enum BookStatus yang punya method label()"
+      ],
+      "answer": 3,
+      "explanation": "Enum cast mengubah teks menjadi case enum."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Model yang pintar",
+      "pembuka": "Tambahkan casts, accessor, dan mutator.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Query Builder)",
+        "Model Book dengan Fillable (materi 2)",
+        "APP_LOCALE=id di .env"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat migration penambah kolom, enum BookStatus, lalu jalankan migration.",
+          "kode": "php artisan make:migration add_status_to_books_table\nphp artisan make:enum Enums/BookStatus\nphp artisan migrate"
+        },
+        {
+          "teks": "Ubah model Book seperti di teori."
+        },
+        {
+          "teks": "Di tinker, jalankan contoh create di teori lalu tampilkan $book->price_rupiah dan $book->released_on->translatedFormat('d F Y').",
+          "kode": "php artisan tinker",
+          "hasil": "Rp125.000\n17 November 2025"
+        },
+        {
+          "teks": "Pakai {{ $book->price_rupiah }} di view books/show.blade.php."
+        }
+      ],
+      "penutup": "casts() menerjemahkan tipe kolom; Attribute::get membuat properti buatan; Attribute::set merapikan nilai sebelum disimpan."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "buat accessor stok_label yang menulis Habis atau Tersedia.",
+      "code": "protected function stokLabel(): ___\n{\n    return Attribute::___(fn () => $this->stock > 0 ? 'Tersedia' : 'Habis');\n}",
+      "answers": [
+        "Attribute",
+        "get"
+      ],
+      "hasil": "$book->stok_label -> Habis (untuk Bumi)",
+      "kenapa": "Method yang mengembalikan Attribute menjadi properti stok_label, dan Attribute::get menghitung nilainya dari kolom stock setiap kali dibaca."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "casts(): 'array' untuk JSON, 'date'/'datetime' untuk Carbon, Enum::class untuk enum, juga 'integer', 'boolean', 'hashed'.",
+        "Accessor: method camelCase mengembalikan Attribute::get(...), dibaca sebagai properti snake_case.",
+        "Mutator: Attribute::set(...) merapikan nilai sebelum disimpan.",
+        "Carbon: translatedFormat dan diffForHumans; atur APP_LOCALE=id untuk bahasa Indonesia."
+      ]
+    }
+  ]
+}

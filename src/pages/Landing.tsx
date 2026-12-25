@@ -33,6 +33,7 @@ export const STIKER_MAP: Record<string, StikerConfig> = {
   uiux: { label: 'UI/UX', warna: '#ffa8d5', bentuk: 'bulat', rotasi: -3 },
   ai: { label: 'AI', warna: '#c0eb75', bentuk: 'kotak', rotasi: 7 },
   'react-native': { label: 'REACT NATIVE', warna: '#99e9f2', bentuk: 'pil', rotasi: -5 },
+  laravel: { label: 'LARAVEL', warna: '#ff8787', bentuk: 'kotak', rotasi: 3 },
 };
 
 const PREFERRED_STIKER_ORDER = [
@@ -58,6 +59,7 @@ const PREFERRED_STIKER_ORDER = [
   'uiux',
   'ai',
   'react-native',
+  'laravel',
 ];
 
 const FAQ_LIST = [

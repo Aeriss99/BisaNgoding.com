@@ -1,0 +1,141 @@
+{
+  "id": "lv-controller-03",
+  "moduleId": "lv-controller",
+  "order": 3,
+  "title": "Membuat Response",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Aplikasi kasir di toko Ani menanyakan stok buku ke server dan perlu jawaban yang jelas: datanya ada atau tidak, dengan kode yang bisa dibaca program. Sementara pembeli di website, setelah memesan, sebaiknya dibawa kembali ke beranda dengan pesan \"Terima kasih\".\n\n**Response** adalah jawaban server: isi (teks, HTML, JSON), **kode status** (200, 201, 404, 422, ...), dan **header** (keterangan tambahan). Sejauh ini Laravel membuatkannya otomatis dari teks atau array yang kita kembalikan. Dengan `response()` dan `redirect()`, kita bisa mengatur semuanya sendiri.\n\nIbarat paket kiriman: isinya barang (data), labelnya menunjukkan status (\"terkirim\", \"ditolak\"), dan stiker tambahan berisi keterangan khusus (header)."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse Illuminate\\Http\\Request;\n\nclass StockController extends Controller\n{\n    private array $stock = [1 => ['title' => 'Laskar Pelangi', 'stock' => 4], 2 => ['title' => 'Bumi', 'stock' => 0]];\n\n    public function show(int $id)\n    {\n        if (! isset($this->stock[$id])) {\n            return response()->json(['pesan' => 'Buku tidak ditemukan'], 404);\n        }\n\n        return response()\n            ->json($this->stock[$id])\n            ->header('X-Toko', 'Toko Buku Ani');\n    }\n\n    public function confirm()\n    {\n        return redirect()\n            ->route('beranda')\n            ->with('status', 'Terima kasih, pesanan kamu sudah kami terima.');\n    }\n\n    public function home(Request $request)\n    {\n        return $request->session()->get('status', 'Selamat datang');\n    }\n}\n```\n\nRoute:\n\n```php\nRoute::get('/', [StockController::class, 'home'])->name('beranda');\nRoute::get('/stok/{id}', [StockController::class, 'show'])->whereNumber('id');\nRoute::get('/pesanan/selesai', [StockController::class, 'confirm']);\n```\n\nMembuka `/stok/1` (baris status, header, lalu isi):\n\n```text\nHTTP/1.1 200 OK\nContent-Type: application/json\nX-Toko: Toko Buku Ani\n{\"title\":\"Laskar Pelangi\",\"stock\":4}\n```\n\nMembuka `/stok/9`:\n\n```text\nHTTP/1.1 404 Not Found\n{\"pesan\":\"Buku tidak ditemukan\"}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "Kode **201** untuk data baru biasanya dikirim oleh route API (`routes/api.php`), karena POST dari aplikasi lain ke route web ditolak oleh perlindungan CSRF. Route API dibahas di modul RESTful API.\n\n### Kode status yang sering dipakai\n\n| Kode | Arti | Contoh |\n|---|---|---|\n| 200 | OK | halaman biasa |\n| 201 | Created | data baru berhasil dibuat |\n| 302 | Found (redirect) | setelah formulir dikirim |\n| 404 | Not Found | buku tidak ada |\n| 422 | Unprocessable | data yang dikirim tidak valid |\n| 500 | Server Error | ada bug di kode |\n\n### Cara membuat response\n\n| Kode | Hasil |\n|---|---|\n| `response()->json($data, 201)` | JSON dengan kode status |\n| `->header('X-Toko', '...')` | menambah header |\n| `response('teks', 404)` | teks dengan kode status |\n| `redirect()->route('beranda')` | pindah ke route lain |\n| `->with('status', '...')` | membawa pesan sekali tampil (*flash*) |\n| `abort(403)` | berhenti dengan kode error |\n\n### Pesan flash\n\n`->with('status', '...')` menyimpan pesan di **sesi** hanya untuk **satu permintaan berikutnya**. Setelah redirect, beranda membacanya dengan `$request->session()->get('status')` (atau `session('status')` di Blade). Dibuka sekali lagi, pesannya sudah hilang dan tampil `Selamat datang`. Pola ini disebut **Post/Redirect/Get**: setelah POST, redirect ke halaman GET, supaya menekan muat ulang tidak mengirim pesanan dua kali."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Selalu memakai kode 200**\n\nAplikasi lain (kasir, aplikasi HP) membaca kode status untuk tahu berhasil atau gagal. Data tidak valid sebaiknya 422, data baru 201.\n\n**2. Menampilkan halaman langsung setelah POST**\n\nKalau pembeli menekan muat ulang, browser mengirim POST lagi dan pesanan tercatat dua kali. Selalu redirect setelah POST yang berhasil.\n\n**3. Mengira pesan flash bertahan**\n\nPesan `with()` hanya ada di permintaan berikutnya. Untuk data yang bertahan, simpan di database atau sesi biasa."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kode status yang tepat setelah pesanan baru berhasil dibuat adalah...",
+          "options": [
+            "200",
+            "302",
+            "201",
+            "404"
+          ],
+          "answer": 2,
+          "explanation": "201 Created untuk data baru.",
+          "remedial": "- Response terdiri dari isi, kode status, dan header.\n- response()->json($data, kode)->header(...) untuk API; response(teks, kode) untuk teks.\n- redirect()->route(...)->with('status', ...) membawa pesan flash satu kali.\n- Kode umum: 200, 201, 302, 404, 422, 500; redirect setelah POST (Post/Redirect/Get)."
+        },
+        {
+          "question": "redirect()->route('beranda')->with('status', 'Terima kasih') akan...",
+          "options": [
+            "Menyimpan pesan secara permanen di database toko",
+            "Menampilkan pesan tanpa pindah ke halaman lain",
+            "Mengirim email terima kasih ke alamat pembeli",
+            "Pindah ke beranda dan membawa pesan sekali tampil"
+          ],
+          "answer": 3,
+          "explanation": "Pesan flash hanya untuk permintaan berikutnya.",
+          "remedial": "- Response terdiri dari isi, kode status, dan header.\n- response()->json($data, kode)->header(...) untuk API; response(teks, kode) untuk teks.\n- redirect()->route(...)->with('status', ...) membawa pesan flash satu kali.\n- Kode umum: 200, 201, 302, 404, 422, 500; redirect setelah POST (Post/Redirect/Get)."
+        },
+        {
+          "question": "Kenapa setelah POST yang berhasil sebaiknya redirect?",
+          "options": [
+            "Supaya muat ulang tidak mengirim pesanan dua kali",
+            "Supaya halaman terlihat jauh lebih cepat dibuka",
+            "Supaya token CSRF otomatis diperbarui setiap kali",
+            "Supaya server tidak perlu menyimpan sesi pembeli"
+          ],
+          "answer": 0,
+          "explanation": "Pola Post/Redirect/Get.",
+          "remedial": "- Response terdiri dari isi, kode status, dan header.\n- response()->json($data, kode)->header(...) untuk API; response(teks, kode) untuk teks.\n- redirect()->route(...)->with('status', ...) membawa pesan flash satu kali.\n- Kode umum: 200, 201, 302, 404, 422, 500; redirect setelah POST (Post/Redirect/Get)."
+        },
+        {
+          "question": "Data yang dikirim tidak valid. Kode status yang sesuai adalah...",
+          "options": [
+            "422",
+            "201",
+            "301",
+            "500"
+          ],
+          "answer": 0,
+          "explanation": "422 Unprocessable.",
+          "remedial": "- Response terdiri dari isi, kode status, dan header.\n- response()->json($data, kode)->header(...) untuk API; response(teks, kode) untuk teks.\n- redirect()->route(...)->with('status', ...) membawa pesan flash satu kali.\n- Kode umum: 200, 201, 302, 404, 422, 500; redirect setelah POST (Post/Redirect/Get)."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "response()->json(['pesan' => 'OK'], 201)->header('X-Toko', 'Ani') menghasilkan...",
+      "options": [
+        "Teks OK dengan kode 200",
+        "Redirect ke alamat X-Toko",
+        "Error karena header tidak boleh ditambah",
+        "JSON dengan kode 201 dan header X-Toko"
+      ],
+      "answer": 3,
+      "explanation": "Isi, kode status, dan header diatur sendiri."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Jawaban yang jelas",
+      "pembuka": "Atur kode status, header, dan pesan flash.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan php artisan serve menyala"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat StockController seperti di teori dan tambahkan tiga route-nya.",
+          "kode": "php artisan make:controller StockController"
+        },
+        {
+          "teks": "Buka /stok/1 dan /stok/9. Di tab Network DevTools, lihat kode status 200 dan 404 serta header X-Toko."
+        },
+        {
+          "teks": "Buka /pesanan/selesai. Browser pindah ke beranda dan menampilkan pesan terima kasih.",
+          "hasil": "Terima kasih, pesanan kamu sudah kami terima."
+        },
+        {
+          "teks": "Muat ulang beranda. Pesannya hilang karena flash hanya sekali tampil.",
+          "hasil": "Selamat datang"
+        }
+      ],
+      "penutup": "response() mengatur isi, kode status, dan header; redirect()->with() membawa pesan flash."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "jawab dengan JSON dan kode 404 kalau buku tidak ada.",
+      "code": "if (! isset($this->stock[$id])) {\n    return response()->___(['pesan' => 'Buku tidak ditemukan'], ___);\n}",
+      "answers": [
+        "json",
+        "404"
+      ],
+      "hasil": "{\"pesan\":\"Buku tidak ditemukan\"} (404)",
+      "kenapa": "response()->json mengirim array sebagai JSON, dan argumen kedua 404 memberi tahu aplikasi pemanggil bahwa buku yang diminta tidak ada."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Response terdiri dari isi, kode status, dan header.",
+        "response()->json($data, kode)->header(...) untuk API; response(teks, kode) untuk teks.",
+        "redirect()->route(...)->with('status', ...) membawa pesan flash satu kali.",
+        "Kode umum: 200, 201, 302, 404, 422, 500; redirect setelah POST (Post/Redirect/Get)."
+      ]
+    }
+  ]
+}

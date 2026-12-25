@@ -1,0 +1,145 @@
+{
+  "id": "lv-proyek-02",
+  "moduleId": "lv-proyek",
+  "order": 2,
+  "title": "Daftar, Masuk, dan Keluar",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Todolist bersifat pribadi: setiap orang hanya melihat tugasnya sendiri. Karena itu fitur pertama adalah **akun**: daftar, masuk, dan keluar. Polanya sama dengan modul Autentikasi, kini dirangkai menjadi satu alur lengkap:\n\n- Tamu hanya bisa membuka halaman daftar dan masuk (`guest`).\n- Pengguna yang sudah masuk diarahkan ke daftar tugas (`auth`).\n- Kata sandi disimpan sebagai hash, sesi dibuat ulang setelah masuk, dan percobaan masuk dibatasi.\n\nIbarat gerbang kos dengan kartu akses: penghuni baru mendaftar sekali, lalu setiap hari cukup menempelkan kartu. Tamu tanpa kartu tertahan di gerbang."
+    },
+    {
+      "type": "theory",
+      "content": "### Controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\User;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Auth;\nuse Illuminate\\Validation\\Rules\\Password;\n\nclass AuthController extends Controller\n{\n    public function showRegister()\n    {\n        return view('auth.register');\n    }\n\n    public function register(Request $request)\n    {\n        $data = $request->validate([\n            'name' => ['required', 'string', 'max:100'],\n            'email' => ['required', 'email', 'max:150', 'unique:users'],\n            'password' => ['required', 'confirmed', Password::min(8)],\n        ]);\n\n        $user = User::create($data);\n\n        Auth::login($user);\n        $request->session()->regenerate();\n\n        return redirect()->route('tasks.index');\n    }\n\n    public function showLogin()\n    {\n        return view('auth.login');\n    }\n\n    public function login(Request $request)\n    {\n        $data = $request->validate([\n            'email' => ['required', 'email'],\n            'password' => ['required'],\n        ]);\n\n        if (! Auth::attempt($data, $request->boolean('ingat'))) {\n            return back()->withErrors(['email' => 'Email atau kata sandi salah.'])->onlyInput('email');\n        }\n\n        $request->session()->regenerate();\n\n        return redirect()->intended(route('tasks.index'));\n    }\n\n    public function logout(Request $request)\n    {\n        Auth::logout();\n        $request->session()->invalidate();\n        $request->session()->regenerateToken();\n\n        return redirect()->route('login');\n    }\n}\n```\n\n- `User::create($data)`: kata sandi otomatis di-hash oleh cast `'password' => 'hashed'` di model `User`.\n- `Auth::login($user)` langsung memasukkan pengguna setelah mendaftar.\n- `$request->boolean('ingat')` mengaktifkan \"ingat saya\" kalau kotak dicentang.\n- `onlyInput('email')` mengembalikan isian email, tapi tidak kata sandinya."
+    },
+    {
+      "type": "theory",
+      "content": "### Route\n\n```php\nRoute::middleware('guest')->group(function () {\n    Route::get('/daftar', [AuthController::class, 'showRegister'])->name('register');\n    Route::post('/daftar', [AuthController::class, 'register']);\n    Route::get('/masuk', [AuthController::class, 'showLogin'])->name('login');\n    Route::post('/masuk', [AuthController::class, 'login'])->middleware('throttle:5,1');\n});\n\nRoute::middleware('auth')->group(function () {\n    Route::post('/keluar', [AuthController::class, 'logout'])->name('logout');\n    Route::redirect('/', '/tugas');\n    Route::get('/tugas', fn () => 'Halo, ' . auth()->user()->name)->name('tasks.index');\n});\n```\n\nRoute `/tugas` sementara hanya menyapa pengguna; di materi berikutnya diganti dengan daftar tugas sungguhan.\n\n```text\n  ANY        / ....................... Illuminate\\Routing › RedirectController\n  GET|HEAD   daftar ................... register › AuthController@showRegister\n  POST       daftar .................................. AuthController@register\n  POST       keluar ........................... logout › AuthController@logout\n  GET|HEAD   masuk .......................... login › AuthController@showLogin\n  POST       masuk ...................................... AuthController@login\n  GET|HEAD   tugas ........................... tasks.index › routes/web.php:16\n\n                                                            Showing [7] routes\n```\n\n### Layout dan view\n\nLayout `resources/views/components/layout.blade.php` menampilkan nama pengguna dan tombol keluar di bagian atas:\n\n```blade\n<!DOCTYPE html>\n<html lang=\"id\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>{{ $title ?? 'Todolist' }}</title>\n</head>\n<body>\n    <header>\n        <strong>Todolist</strong>\n        @auth\n            <span>{{ auth()->user()->name }}</span>\n            <form method=\"POST\" action=\"{{ route('logout') }}\">\n                @csrf\n                <button>Keluar</button>\n            </form>\n        @endauth\n    </header>\n\n    @if (session('status'))\n        <p>{{ session('status') }}</p>\n    @endif\n\n    <main>{{ $slot }}</main>\n</body>\n</html>\n```\n\nView `auth/login.blade.php` (view `auth/register.blade.php` sejenis, dengan isian nama, email, kata sandi, dan ulangi kata sandi):\n\n```blade\n<x-layout title=\"Masuk\">\n    <h1>Masuk</h1>\n    <form method=\"POST\" action=\"{{ route('login') }}\">\n        @csrf\n        <input name=\"email\" type=\"email\" value=\"{{ old('email') }}\" placeholder=\"Email\">\n        @error('email') <p>{{ $message }}</p> @enderror\n        <input name=\"password\" type=\"password\" placeholder=\"Kata sandi\">\n        <label><input type=\"checkbox\" name=\"ingat\" value=\"1\"> Ingat saya</label>\n        <button>Masuk</button>\n    </form>\n    <a href=\"{{ route('register') }}\">Belum punya akun? Daftar</a>\n</x-layout>\n```\n\n### Test\n\n```php\npublic function test_daftar_lalu_langsung_masuk(): void\n{\n    $this->post('/daftar', [\n        'name' => 'Sari',\n        'email' => 'sari@contoh.id',\n        'password' => 'rahasia123',\n        'password_confirmation' => 'rahasia123',\n    ])->assertRedirect('/tugas');\n\n    $this->assertAuthenticated();\n    $this->assertNotSame('rahasia123', User::first()->password);\n}\n\npublic function test_masuk_dan_keluar(): void\n{\n    User::factory()->create(['email' => 'rina@contoh.id', 'password' => 'rahasia123']);\n\n    $this->post('/masuk', ['email' => 'rina@contoh.id', 'password' => 'salah'])\n        ->assertSessionHasErrors(['email' => 'Email atau kata sandi salah.']);\n    $this->assertGuest();\n\n    $this->post('/masuk', ['email' => 'rina@contoh.id', 'password' => 'rahasia123'])\n        ->assertRedirect('/tugas');\n    $this->assertAuthenticated();\n\n    $this->post('/keluar')->assertRedirect('/masuk');\n    $this->assertGuest();\n}\n\npublic function test_tamu_diarahkan_ke_halaman_masuk(): void\n{\n    $this->get('/tugas')->assertRedirect('/masuk');\n    $this->get('/')->assertRedirect('/masuk');\n}\n```\n\n```text\n PASS  Tests\\Feature\\AuthTest\n✓ daftar lalu langsung masuk\n✓ masuk dan keluar\n✓ tamu diarahkan ke halaman masuk\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Logout lewat tautan GET**\n\nTautan `/keluar` bisa dipicu dari situs lain. Keluar memakai formulir POST dengan `@csrf`.\n\n**2. Pesan error berbeda untuk email dan kata sandi**\n\n\"Email tidak terdaftar\" memberi tahu penyerang email mana yang ada. Pakai satu pesan untuk keduanya.\n\n**3. Route / di luar grup auth**\n\nTamu yang membuka `/` mendapat error karena `auth()->user()` kosong. Letakkan di dalam grup `auth`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Setelah mendaftar, pengguna langsung masuk karena...",
+          "options": [
+            "Auth::login($user) dipanggil setelah akun dibuat",
+            "Laravel selalu memasukkan pengguna baru otomatis",
+            "Kata sandinya disimpan di sesi",
+            "Route daftar memakai middleware auth"
+          ],
+          "answer": 0,
+          "explanation": "Tidak perlu mengisi formulir masuk lagi.",
+          "remedial": "- Daftar: validasi (unique, confirmed, Password::min), User::create, Auth::login, regenerate.\n- Masuk: Auth::attempt dengan ingat saya, regenerate, intended; pesan error yang sama untuk email dan kata sandi.\n- Keluar: formulir POST, Auth::logout, invalidate, regenerateToken.\n- Grup guest untuk daftar/masuk, grup auth untuk halaman tugas; throttle di route masuk."
+        },
+        {
+          "question": "Kata sandi di tabel users tersimpan sebagai hash karena...",
+          "options": [
+            "Cast 'password' => 'hashed' di model User",
+            "Aturan validasi confirmed di controller",
+            "Middleware guest di route daftar akun",
+            "Kolom password bertipe string di migration"
+          ],
+          "answer": 0,
+          "explanation": "Hash dibuat otomatis saat disimpan.",
+          "remedial": "- Daftar: validasi (unique, confirmed, Password::min), User::create, Auth::login, regenerate.\n- Masuk: Auth::attempt dengan ingat saya, regenerate, intended; pesan error yang sama untuk email dan kata sandi.\n- Keluar: formulir POST, Auth::logout, invalidate, regenerateToken.\n- Grup guest untuk daftar/masuk, grup auth untuk halaman tugas; throttle di route masuk."
+        },
+        {
+          "question": "onlyInput('email') saat gagal masuk gunanya...",
+          "options": [
+            "Menghapus akun yang memakai email itu",
+            "Mengembalikan isian email tanpa kata sandi",
+            "Mengirim email peringatan ke pengguna",
+            "Hanya mengizinkan email yang terdaftar"
+          ],
+          "answer": 1,
+          "explanation": "Kata sandi tidak pernah diisi ulang otomatis.",
+          "remedial": "- Daftar: validasi (unique, confirmed, Password::min), User::create, Auth::login, regenerate.\n- Masuk: Auth::attempt dengan ingat saya, regenerate, intended; pesan error yang sama untuk email dan kata sandi.\n- Keluar: formulir POST, Auth::logout, invalidate, regenerateToken.\n- Grup guest untuk daftar/masuk, grup auth untuk halaman tugas; throttle di route masuk."
+        },
+        {
+          "question": "Tamu membuka /tugas dan diarahkan ke /masuk karena...",
+          "options": [
+            "Route /tugas belum dibuat di routes/web.php",
+            "Tamu belum memasang token Sanctum di header",
+            "Halaman /tugas sedang dalam mode perbaikan",
+            "Route /tugas berada di grup middleware auth"
+          ],
+          "answer": 3,
+          "explanation": "Route login bernama login.",
+          "remedial": "- Daftar: validasi (unique, confirmed, Password::min), User::create, Auth::login, regenerate.\n- Masuk: Auth::attempt dengan ingat saya, regenerate, intended; pesan error yang sama untuk email dan kata sandi.\n- Keluar: formulir POST, Auth::logout, invalidate, regenerateToken.\n- Grup guest untuk daftar/masuk, grup auth untuk halaman tugas; throttle di route masuk."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Tombol keluar sebaiknya berupa...",
+      "options": [
+        "Tautan GET biasa ke /keluar",
+        "Menutup tab browser saja",
+        "Formulir POST dengan @csrf",
+        "Route DELETE di routes/api.php"
+      ],
+      "answer": 2,
+      "explanation": "Supaya tidak bisa dipicu dari situs lain."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Pintu masuk Todolist",
+      "pembuka": "Buat daftar, masuk, dan keluar.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek Laravel baru bernama todolist (laravel new todolist, atau composer create-project laravel/laravel todolist)",
+        "Model Task dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat AuthController, layout, view auth/register dan auth/login, serta route seperti di teori.",
+          "kode": "php artisan make:controller AuthController"
+        },
+        {
+          "teks": "Jalankan server, daftar akun baru, lalu keluar.",
+          "kode": "php artisan serve",
+          "hasil": "Halo, <namamu>"
+        },
+        {
+          "teks": "Masuk dengan kata sandi yang salah, lalu yang benar.",
+          "hasil": "Email atau kata sandi salah."
+        },
+        {
+          "teks": "Tulis AuthTest seperti di teori dan jalankan.",
+          "kode": "php artisan make:test AuthTest\nphp artisan test --filter=AuthTest",
+          "hasil": "Tests:    3 passed"
+        }
+      ],
+      "penutup": "Daftar dengan hash otomatis, masuk dengan Auth::attempt dan regenerate, keluar dengan invalidate; grup guest dan auth."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi proses masuk.",
+      "code": "if (! Auth::___($data, $request->boolean('ingat'))) {\n    return back()->withErrors(['email' => 'Email atau kata sandi salah.'])->onlyInput('email');\n}\n\n$request->session()->___();",
+      "answers": [
+        "attempt",
+        "regenerate"
+      ],
+      "hasil": "Masuk berhasil -> /tugas; gagal -> pesan error",
+      "kenapa": "attempt memeriksa email dan kata sandi terhadap hash yang tersimpan, lalu regenerate membuat ID sesi baru supaya sesi lama tidak bisa dipakai penyerang."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Daftar: validasi (unique, confirmed, Password::min), User::create, Auth::login, regenerate.",
+        "Masuk: Auth::attempt dengan ingat saya, regenerate, intended; pesan error yang sama untuk email dan kata sandi.",
+        "Keluar: formulir POST, Auth::logout, invalidate, regenerateToken.",
+        "Grup guest untuk daftar/masuk, grup auth untuk halaman tugas; throttle di route masuk."
+      ]
+    }
+  ]
+}

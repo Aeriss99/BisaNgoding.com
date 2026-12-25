@@ -1,0 +1,141 @@
+{
+  "id": "lv-otorisasi-04",
+  "moduleId": "lv-otorisasi",
+  "order": 4,
+  "title": "Peran Admin dan Halaman 403",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Ani sebagai admin perlu melihat dan membatalkan **semua** pesanan, termasuk yang sudah dikirim, misalnya saat ada keluhan. Menambahkan `|| $user->is_admin` di setiap method policy itu berulang dan mudah terlupa saat ada method baru.\n\nSelain itu, saat pembeli ditolak, Laravel menampilkan halaman \"403 Forbidden\" polos berbahasa Inggris. Toko Ani butuh halaman yang ramah dengan tautan kembali ke beranda.\n\nIbarat kunci induk (*master key*) yang dipegang pengelola gedung: satu kunci yang bisa membuka semua pintu, tanpa harus menambahkan nama pengelola di setiap gembok."
+    },
+    {
+      "type": "theory",
+      "content": "### before(): izin untuk admin\n\n```php\n<?php\n\nnamespace App\\Policies;\n\nuse App\\Models\\Order;\nuse App\\Models\\User;\n\nclass OrderPolicy\n{\n    public function before(User $user, string $ability): ?bool\n    {\n        if ($user->is_admin) {\n            return true;\n        }\n\n        return null;\n    }\n\n    public function view(User $user, Order $order): bool\n    {\n        return $user->id === $order->user_id;\n    }\n\n    public function update(User $user, Order $order): bool\n    {\n        return $user->id === $order->user_id && $order->status === 'baru';\n    }\n\n    public function delete(User $user, Order $order): bool\n    {\n        return $this->update($user, $order);\n    }\n}\n```\n\n- `before()` dijalankan **sebelum** method aksi.\n- Mengembalikan `true` berarti langsung boleh (method aksi tidak dijalankan).\n- Mengembalikan `null` berarti \"tidak memutuskan\", lanjut ke method aksi seperti biasa.\n- Hati-hati: mengembalikan `false` berarti langsung ditolak untuk semua aksi.\n\nUntuk berlaku di **semua** Gate dan Policy sekaligus, ada `Gate::before(fn (User $user) => $user->is_admin ? true : null);` di `AppServiceProvider`.\n\nDengan ini, Ani bisa membuka pesanan siapa saja dan membatalkan pesanan yang sudah dikirim, sementara Budi tetap 403 untuk pesanan orang lain."
+    },
+    {
+      "type": "theory",
+      "content": "### Halaman 403 sendiri\n\nLaravel mencari view `resources/views/errors/{kode}.blade.php` saat terjadi error dengan kode itu. Buat `resources/views/errors/403.blade.php`:\n\n```blade\n<x-layout>\n    <h1>Akses ditolak</h1>\n    <p>Kamu tidak punya izin untuk membuka halaman ini.</p>\n    <a href=\"{{ url('/') }}\">Kembali ke beranda</a>\n</x-layout>\n```\n\nSaat Budi membuka pesanan Rina:\n\n```html\n<h1>Akses ditolak</h1>\n<p>Kamu tidak punya izin untuk membuka halaman ini.</p>\n<a href=\"http://localhost:8000\">Kembali ke beranda</a>\n```\n\nHalaman yang sama bisa dibuat untuk `404.blade.php` (tidak ditemukan), `419.blade.php` (sesi kedaluwarsa), `429.blade.php`, dan `500.blade.php`. View 403, 404, 419, dan 429 selalu dipakai; `500.blade.php` baru tampil saat `APP_DEBUG=false` (saat debug, Laravel menampilkan halaman error lengkap untuk pengembang).\n\n### Peran yang lebih dari dua\n\nUntuk aplikasi dengan banyak peran (admin, kasir, gudang), satu kolom `role` berisi enum lebih fleksibel daripada banyak kolom `is_...`. Aturan di policy tinggal memeriksa `$user->role === Role::Kasir`. Untuk izin yang sangat rinci dan bisa diatur dari halaman admin, banyak tim memakai paket seperti *spatie/laravel-permission*."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. before() mengembalikan false untuk bukan admin**\n\nSemua pengguna biasa langsung ditolak di semua aksi, termasuk melihat pesanannya sendiri. Kembalikan `null` supaya method aksi tetap diperiksa.\n\n**2. Memberi admin izin lewat banyak if**\n\n`|| $user->is_admin` di setiap method mudah terlewat. Pakai `before()` atau `Gate::before`.\n\n**3. Halaman error membocorkan detail**\n\nJangan menampilkan isi teknis di halaman error. Tampilkan pesan ramah dan tautan kembali."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Method before() di policy dijalankan...",
+          "options": [
+            "Sebelum method aksi seperti view atau delete",
+            "Setelah method aksi selesai mengembalikan hasil",
+            "Hanya sekali saat aplikasi pertama kali dipasang",
+            "Saat migration dijalankan dari terminal laptop"
+          ],
+          "answer": 0,
+          "explanation": "Seperti kunci induk.",
+          "remedial": "- before(User $user, string $ability): true = boleh, false = tolak semua, null = lanjut ke method aksi.\n- Gate::before di AppServiceProvider berlaku untuk semua Gate dan Policy.\n- resources/views/errors/403.blade.php (juga 404, 419, 429, 500) untuk halaman error ramah.\n- Banyak peran: kolom role berisi enum; izin rinci bisa dengan paket permission."
+        },
+        {
+          "question": "before() mengembalikan null artinya...",
+          "options": [
+            "Semua aksi langsung ditolak dengan 403",
+            "Semua aksi langsung diizinkan untuk siapa pun",
+            "Policy itu dilewati dan dihapus dari aplikasi",
+            "Tidak memutuskan, lanjut ke method aksi"
+          ],
+          "answer": 3,
+          "explanation": "true boleh, false tolak, null lanjut.",
+          "remedial": "- before(User $user, string $ability): true = boleh, false = tolak semua, null = lanjut ke method aksi.\n- Gate::before di AppServiceProvider berlaku untuk semua Gate dan Policy.\n- resources/views/errors/403.blade.php (juga 404, 419, 429, 500) untuk halaman error ramah.\n- Banyak peran: kolom role berisi enum; izin rinci bisa dengan paket permission."
+        },
+        {
+          "question": "Halaman 403 sendiri dibuat di file...",
+          "options": [
+            "resources/views/pages/403.html",
+            "resources/views/errors/403.blade.php",
+            "app/Exceptions/views/403.blade.php",
+            "public/errors/403.blade.php"
+          ],
+          "answer": 1,
+          "explanation": "Laravel mencari view errors/{kode}.",
+          "remedial": "- before(User $user, string $ability): true = boleh, false = tolak semua, null = lanjut ke method aksi.\n- Gate::before di AppServiceProvider berlaku untuk semua Gate dan Policy.\n- resources/views/errors/403.blade.php (juga 404, 419, 429, 500) untuk halaman error ramah.\n- Banyak peran: kolom role berisi enum; izin rinci bisa dengan paket permission."
+        },
+        {
+          "question": "Memberi admin izin di semua Gate dan Policy sekaligus memakai...",
+          "options": [
+            "Middleware guest di semua route admin",
+            "Kolom is_admin di tabel orders toko",
+            "Gate::before di AppServiceProvider",
+            "@can di setiap view yang ada tombolnya"
+          ],
+          "answer": 2,
+          "explanation": "Berlaku global.",
+          "remedial": "- before(User $user, string $ability): true = boleh, false = tolak semua, null = lanjut ke method aksi.\n- Gate::before di AppServiceProvider berlaku untuk semua Gate dan Policy.\n- resources/views/errors/403.blade.php (juga 404, 419, 429, 500) untuk halaman error ramah.\n- Banyak peran: kolom role berisi enum; izin rinci bisa dengan paket permission."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "before() mengembalikan false untuk pengguna bukan admin. Akibatnya...",
+      "options": [
+        "Pengguna biasa boleh melakukan semua aksi, termasuk milik orang lain",
+        "Hanya aksi delete yang ditolak, aksi lain tetap diperiksa seperti biasa",
+        "Pengguna biasa ditolak di semua aksi, termasuk melihat miliknya sendiri",
+        "Tidak ada perubahan apa pun karena false sama artinya dengan null"
+      ],
+      "answer": 2,
+      "explanation": "false langsung menolak."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Kunci induk admin",
+      "pembuka": "Beri admin akses penuh dan halaman 403 yang ramah.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan fitur masuk (modul Autentikasi)",
+        "OrderPolicy dan OrderController dari materi 3"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan method before() di OrderPolicy seperti di teori."
+        },
+        {
+          "teks": "Masuk sebagai admin dan buka pesanan pengguna lain, lalu batalkan pesanan yang sudah dikirim.",
+          "hasil": "Pesanan dibatalkan."
+        },
+        {
+          "teks": "Buat resources/views/errors/403.blade.php seperti di teori."
+        },
+        {
+          "teks": "Masuk sebagai pengguna biasa dan buka pesanan orang lain.",
+          "hasil": "Akses ditolak\nKamu tidak punya izin untuk membuka halaman ini."
+        }
+      ],
+      "penutup": "before() di policy (atau Gate::before) memberi admin akses penuh; kembalikan null untuk yang lain; errors/403.blade.php untuk halaman ramah."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi before() supaya admin boleh segalanya dan pengguna lain tetap diperiksa.",
+      "code": "public function before(User $user, string $ability): ?bool\n{\n    if ($user->is_admin) {\n        return ___;\n    }\n\n    return ___;\n}",
+      "answers": [
+        "true",
+        "null"
+      ],
+      "hasil": "Admin boleh semua; pembeli tetap diperiksa per aksi",
+      "kenapa": "Mengembalikan true langsung mengizinkan admin, sedangkan null membiarkan method aksi memeriksa pengguna lain seperti biasa."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "before(User $user, string $ability): true = boleh, false = tolak semua, null = lanjut ke method aksi.",
+        "Gate::before di AppServiceProvider berlaku untuk semua Gate dan Policy.",
+        "resources/views/errors/403.blade.php (juga 404, 419, 429, 500) untuk halaman error ramah.",
+        "Banyak peran: kolom role berisi enum; izin rinci bisa dengan paket permission."
+      ]
+    }
+  ]
+}

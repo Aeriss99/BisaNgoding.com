@@ -1,0 +1,141 @@
+{
+  "id": "lv-query-05",
+  "moduleId": "lv-query",
+  "order": 5,
+  "title": "Agregat, Join, dan Keamanan Query",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Ani ingin laporan sederhana di dasbor admin: berapa judul buku, total stok, harga rata-rata, dan jumlah buku per kategori. Di katalog, ia juga ingin menampilkan nama kategori di samping judul, padahal nama kategori ada di tabel lain (`categories`).\n\nQuery Builder punya **fungsi agregat** (`count`, `sum`, `avg`, `max`, `min`) untuk merangkum data, **`join`** untuk menggabungkan tabel, dan **`groupBy`** untuk merangkum per kelompok. Semuanya dikerjakan database, sehingga cepat walau datanya banyak.\n\nIbarat kasir di akhir hari: ia tidak menyebutkan setiap transaksi satu per satu, tapi merangkumnya menjadi \"total penjualan hari ini\" dan \"penjualan per kategori\"."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```php\nuse Illuminate\\Support\\Facades\\DB;\n\necho 'Jumlah buku: ' . DB::table('books')->count() . PHP_EOL;\necho 'Total stok: ' . DB::table('books')->sum('stock') . PHP_EOL;\necho 'Harga rata-rata: ' . round(DB::table('books')->avg('price')) . PHP_EOL;\necho 'Termahal: ' . DB::table('books')->max('price') . PHP_EOL;\n\n$daftar = DB::table('books')\n    ->join('categories', 'books.category_id', '=', 'categories.id')\n    ->select('books.title', 'categories.name as category')\n    ->orderBy('books.id')\n    ->limit(3)\n    ->get();\n\nforeach ($daftar as $row) {\n    echo \"{$row->title} [{$row->category}]\" . PHP_EOL;\n}\n\n$perKategori = DB::table('books')\n    ->join('categories', 'books.category_id', '=', 'categories.id')\n    ->select('categories.name', DB::raw('COUNT(*) as jumlah'), DB::raw('SUM(books.stock) as stok'))\n    ->groupBy('categories.name')\n    ->orderByDesc('jumlah')\n    ->get();\n\nforeach ($perKategori as $row) {\n    echo \"{$row->name}: {$row->jumlah} judul, stok {$row->stok}\" . PHP_EOL;\n}\n\n$cari = \"Bumi' OR '1'='1\";\necho DB::table('books')->where('title', $cari)->toRawSql() . PHP_EOL;\necho 'Hasil: ' . DB::table('books')->where('title', $cari)->count() . PHP_EOL;\n```\n\n```text\nJumlah buku: 6\nTotal stok: 34\nHarga rata-rata: 93833\nTermahal: 150000\nLaskar Pelangi [Novel]\nBumi [Novel]\nPulang [Novel]\nNovel: 4 judul, stok 20\nSejarah: 1 judul, stok 2\nAnak: 1 judul, stok 12\nselect * from \"books\" where \"title\" = 'Bumi'' OR ''1''=''1'\nHasil: 0\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n- `count()`, `sum('stock')`, `avg('price')`, `max('price')`, `min('price')` merangkum seluruh baris yang cocok.\n- `join('categories', 'books.category_id', '=', 'categories.id')` menggabungkan setiap buku dengan kategorinya. Karena dua tabel punya kolom `id` dan `name`, tulis kolom lengkap dengan nama tabel: `books.title`, `categories.name`.\n- `select(... 'categories.name as category')` memilih kolom dan memberi nama lain.\n- `groupBy('categories.name')` dengan `DB::raw('COUNT(*) as jumlah')` menghitung per kategori.\n- `leftJoin` dipakai kalau baris kiri tetap harus muncul walau tidak punya pasangan (misalnya buku tanpa kategori).\n\n### SQL injection\n\nBaris terakhir mencoba mencari judul `Bumi' OR '1'='1`, trik klasik untuk membobol query yang menempelkan teks. `toRawSql()` memperlihatkan SQL yang dikirim: tanda kutip di dalam nilai di-*escape* menjadi `''`, sehingga seluruh teks dianggap satu judul. Hasilnya 0 buku, bukan semua buku.\n\nQuery Builder mengirim nilai secara terpisah (**binding**), sehingga aman. Bahaya muncul saat memakai `DB::raw`, `whereRaw`, atau `selectRaw` dengan isian pengguna yang ditempel langsung. Kalau terpaksa memakai versi raw, pakai tanda tanya: `whereRaw('price > ?', [$minimal])`.\n\n`toSql()` dan `toRawSql()` juga berguna untuk memeriksa query yang tidak menghasilkan data yang diharapkan."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Kolom ambigu saat join**\n\n`select('name')` setelah join error *ambiguous column* kalau dua tabel punya `name`. Tulis `categories.name`.\n\n**2. Menempel isian pengguna di DB::raw**\n\n`DB::raw(\"title = '$cari'\")` membuka celah SQL injection. Pakai where biasa atau raw dengan `?`.\n\n**3. Menghitung di PHP padahal bisa di database**\n\n`get()->sum('stock')` mengambil semua baris dulu. `sum('stock')` langsung dihitung database, jauh lebih hemat."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "DB::table('books')->avg('price') menghasilkan...",
+          "options": [
+            "Harga rata-rata semua buku",
+            "Harga buku termahal",
+            "Jumlah semua harga buku",
+            "Harga buku pertama di tabel"
+          ],
+          "answer": 0,
+          "explanation": "avg adalah rata-rata.",
+          "remedial": "- Agregat: count, sum, avg, max, min dihitung di database.\n- join('tabel', 'a.kolom', '=', 'b.kolom') menggabungkan tabel; tulis kolom lengkap dengan nama tabel.\n- groupBy dengan DB::raw(COUNT/SUM) untuk rangkuman per kelompok; leftJoin kalau baris kiri tetap muncul.\n- Query Builder memakai binding; hindari menempel isian di raw, pakai ? bila perlu; toRawSql untuk memeriksa."
+        },
+        {
+          "question": "Menampilkan nama kategori di samping judul buku dari tabel lain memakai...",
+          "options": [
+            "groupBy",
+            "join",
+            "paginate",
+            "pluck saja"
+          ],
+          "answer": 1,
+          "explanation": "join menggabungkan tabel.",
+          "remedial": "- Agregat: count, sum, avg, max, min dihitung di database.\n- join('tabel', 'a.kolom', '=', 'b.kolom') menggabungkan tabel; tulis kolom lengkap dengan nama tabel.\n- groupBy dengan DB::raw(COUNT/SUM) untuk rangkuman per kelompok; leftJoin kalau baris kiri tetap muncul.\n- Query Builder memakai binding; hindari menempel isian di raw, pakai ? bila perlu; toRawSql untuk memeriksa."
+        },
+        {
+          "question": "Kenapa kolom ditulis categories.name setelah join?",
+          "options": [
+            "Supaya hasil query otomatis diurutkan berdasarkan nama",
+            "Karena Laravel hanya bisa membaca nama kolom yang bertitik",
+            "Supaya tidak ambigu karena dua tabel bisa punya kolom yang sama",
+            "Supaya kategori otomatis dibuat kalau belum ada di tabel"
+          ],
+          "answer": 2,
+          "explanation": "Nama tabel memperjelas kolom yang dimaksud.",
+          "remedial": "- Agregat: count, sum, avg, max, min dihitung di database.\n- join('tabel', 'a.kolom', '=', 'b.kolom') menggabungkan tabel; tulis kolom lengkap dengan nama tabel.\n- groupBy dengan DB::raw(COUNT/SUM) untuk rangkuman per kelompok; leftJoin kalau baris kiri tetap muncul.\n- Query Builder memakai binding; hindari menempel isian di raw, pakai ? bila perlu; toRawSql untuk memeriksa."
+        },
+        {
+          "question": "Pencarian dengan teks Bumi' OR '1'='1 lewat where biasa menghasilkan 0 buku karena...",
+          "options": [
+            "Database menolak semua teks pencarian yang berisi angka",
+            "Laravel menghapus kata OR dari setiap teks pencarian",
+            "Nilai dikirim terpisah sehingga tanda kutip tidak bisa menyisipkan SQL",
+            "Tabel books dikunci sementara selama sedang dicari"
+          ],
+          "answer": 2,
+          "explanation": "Binding melindungi dari SQL injection.",
+          "remedial": "- Agregat: count, sum, avg, max, min dihitung di database.\n- join('tabel', 'a.kolom', '=', 'b.kolom') menggabungkan tabel; tulis kolom lengkap dengan nama tabel.\n- groupBy dengan DB::raw(COUNT/SUM) untuk rangkuman per kelompok; leftJoin kalau baris kiri tetap muncul.\n- Query Builder memakai binding; hindari menempel isian di raw, pakai ? bila perlu; toRawSql untuk memeriksa."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Cara aman memakai whereRaw dengan nilai dari pengguna adalah...",
+      "options": [
+        "whereRaw(\"price > $minimal\")",
+        "whereRaw('price > ?', [$minimal])",
+        "whereRaw('price > ' . $minimal)",
+        "whereRaw('price > {minimal}', $minimal)"
+      ],
+      "answer": 1,
+      "explanation": "Tanda tanya membuat nilainya dikirim lewat binding."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Laporan toko",
+      "pembuka": "Rangkum data dan gabungkan tabel.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Database)",
+        "Tabel categories dan kolom books.category_id (lihat migration di modul ini)"
+      ],
+      "langkah": [
+        {
+          "teks": "Di tinker, hitung total stok dan harga rata-rata.",
+          "kode": "php artisan tinker\n> DB::table('books')->sum('stock')\n> DB::table('books')->avg('price')"
+        },
+        {
+          "teks": "Jalankan query join dan groupBy per kategori seperti di teori.",
+          "hasil": "Novel: 4 judul, stok 20\nSejarah: 1 judul, stok 2\nAnak: 1 judul, stok 12"
+        },
+        {
+          "teks": "Lihat SQL yang dikirim untuk pencarian berbahaya dengan toRawSql()."
+        },
+        {
+          "teks": "Buat route /admin/laporan yang mengembalikan count, sum, dan avg sebagai JSON."
+        }
+      ],
+      "penutup": "count, sum, avg, max, min merangkum; join menggabungkan tabel; groupBy merangkum per kelompok; binding mencegah SQL injection."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "hitung buku dan stok per penulis.",
+      "code": "DB::table('books')\n    ->select('author', DB::raw('COUNT(*) as jumlah'), DB::raw('SUM(stock) as stok'))\n    ->___('author')\n    ->get();\n\n$termurah = DB::table('books')->___('price');",
+      "answers": [
+        "groupBy",
+        "min"
+      ],
+      "hasil": "Tere Liye: 2 judul, stok 9 ...\ntermurah = 35000",
+      "kenapa": "groupBy merangkum baris per penulis bersama COUNT dan SUM, sedangkan min mengambil harga terkecil dari semua buku."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Agregat: count, sum, avg, max, min dihitung di database.",
+        "join('tabel', 'a.kolom', '=', 'b.kolom') menggabungkan tabel; tulis kolom lengkap dengan nama tabel.",
+        "groupBy dengan DB::raw(COUNT/SUM) untuk rangkuman per kelompok; leftJoin kalau baris kiri tetap muncul.",
+        "Query Builder memakai binding; hindari menempel isian di raw, pakai ? bila perlu; toRawSql untuk memeriksa."
+      ]
+    }
+  ]
+}

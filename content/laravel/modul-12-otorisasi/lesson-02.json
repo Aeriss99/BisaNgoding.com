@@ -1,0 +1,143 @@
+{
+  "id": "lv-otorisasi-02",
+  "moduleId": "lv-otorisasi",
+  "order": 2,
+  "title": "Policy: Aturan per Model",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setiap pembeli bisa melihat daftar pesanannya di `/pesanan/1`, `/pesanan/2`, dan seterusnya. Budi mencoba mengganti angka di alamat menjadi `/pesanan/1`, dan ternyata bisa melihat pesanan milik Rina, lengkap dengan alamat pengirimannya. Celah seperti ini disebut **IDOR** (*Insecure Direct Object Reference*) dan termasuk yang paling sering ditemukan di aplikasi web.\n\nAturannya bergantung pada **data yang dibuka**: pembeli hanya boleh melihat pesanannya sendiri, dan hanya boleh membatalkan pesanan yang belum dikirim. Untuk aturan seperti ini, Laravel menyediakan **Policy**: class berisi aturan untuk satu model, dengan satu method per aksi.\n\nIbarat kotak surat di apartemen: setiap penghuni punya kunci, tapi kunci itu hanya bisa membuka kotak suratnya sendiri, bukan kotak tetangga."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat policy\n\n```bash\nphp artisan make:policy OrderPolicy --model=Order\n```\n\n```text\n   INFO  Policy [app/Policies/OrderPolicy.php] created successfully.\n```\n\nKerangka yang dibuat sudah berisi method untuk aksi umum:\n\n```text\n14:    public function viewAny(User $user): bool\n22:    public function view(User $user, Order $order): bool\n30:    public function create(User $user): bool\n38:    public function update(User $user, Order $order): bool\n46:    public function delete(User $user, Order $order): bool\n54:    public function restore(User $user, Order $order): bool\n62:    public function forceDelete(User $user, Order $order): bool\n```\n\nIsi yang dibutuhkan toko Ani (method lain boleh dihapus):\n\n```php\n<?php\n\nnamespace App\\Policies;\n\nuse App\\Models\\Order;\nuse App\\Models\\User;\n\nclass OrderPolicy\n{\n    public function view(User $user, Order $order): bool\n    {\n        return $user->id === $order->user_id;\n    }\n\n    public function update(User $user, Order $order): bool\n    {\n        return $user->id === $order->user_id && $order->status === 'baru';\n    }\n\n    public function delete(User $user, Order $order): bool\n    {\n        return $this->update($user, $order);\n    }\n}\n```\n\n- Setiap method menerima pengguna yang masuk dan model yang dibuka, lalu mengembalikan `true`/`false`.\n- `update` hanya boleh untuk pemilik **dan** pesanan berstatus `baru`.\n- `delete` memakai aturan yang sama dengan `update`."
+    },
+    {
+      "type": "theory",
+      "content": "### Laravel menemukan policy otomatis\n\nPolicy bernama `OrderPolicy` di `app/Policies` otomatis dipakai untuk model `App\\Models\\Order`, tanpa perlu didaftarkan. Cara lainnya, beri atribut `#[UsePolicy(OrderPolicy::class)]` di model.\n\n### Mencoba\n\n```php\nuse App\\Models\\Order;\nuse App\\Models\\User;\n\n$rina = User::where('email', 'rina@contoh.id')->first();\n$budi = User::where('email', 'budi@contoh.id')->first();\n$baru = Order::find(1);\n$dikirim = Order::find(2);\n\necho 'Rina lihat pesanan 1: ' . ($rina->can('view', $baru) ? 'ya' : 'tidak') . PHP_EOL;\necho 'Budi lihat pesanan 1: ' . ($budi->can('view', $baru) ? 'ya' : 'tidak') . PHP_EOL;\necho 'Rina ubah pesanan 1 (baru): ' . ($rina->can('update', $baru) ? 'ya' : 'tidak') . PHP_EOL;\necho 'Rina ubah pesanan 2 (dikirim): ' . ($rina->can('update', $dikirim) ? 'ya' : 'tidak') . PHP_EOL;\n```\n\n```text\nRina lihat pesanan 1: ya\nBudi lihat pesanan 1: tidak\nRina ubah pesanan 1 (baru): ya\nRina ubah pesanan 2 (dikirim): tidak\n```\n\n`$user->can('view', $order)` memanggil `OrderPolicy::view($user, $order)`. Nama aksi (`view`, `update`, `delete`) sama dengan nama method di policy.\n\nDi materi berikutnya, policy ini dipakai di controller, route, dan Blade."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengandalkan id yang sulit ditebak**\n\nMengubah id menjadi acak tidak menggantikan pemeriksaan izin. Tetap periksa kepemilikan dengan policy.\n\n**2. Membandingkan id dengan == yang longgar**\n\nKolom id dari database bisa berupa teks di beberapa driver. Pastikan tipe sama (cast integer), atau pakai `$order->user()->is($user)` yang membandingkan model.\n\n**3. Lupa aturan status**\n\n\"Pemilik boleh membatalkan\" tanpa memeriksa status membuat pesanan yang sudah dikirim bisa dibatalkan. Masukkan semua syarat ke method policy."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Budi bisa melihat pesanan Rina dengan mengganti angka di alamat. Celah ini disebut...",
+          "options": [
+            "IDOR",
+            "XSS",
+            "CSRF",
+            "Brute force"
+          ],
+          "answer": 0,
+          "explanation": "Insecure Direct Object Reference.",
+          "remedial": "- IDOR: membuka data orang lain dengan mengganti id; dicegah dengan memeriksa kepemilikan.\n- make:policy NamaPolicy --model=Model membuat class di app/Policies, ditemukan otomatis.\n- Satu method per aksi (view, update, delete) menerima User dan model, mengembalikan true/false.\n- $user->can('aksi', $model) memanggil method policy yang sesuai."
+        },
+        {
+          "question": "Policy dipakai untuk aturan yang...",
+          "options": [
+            "Berlaku sama persis untuk semua halaman",
+            "Hanya mengatur tampilan tombol di Blade",
+            "Bergantung pada data model yang dibuka",
+            "Mengatur koneksi aplikasi ke database"
+          ],
+          "answer": 2,
+          "explanation": "Satu policy untuk satu model.",
+          "remedial": "- IDOR: membuka data orang lain dengan mengganti id; dicegah dengan memeriksa kepemilikan.\n- make:policy NamaPolicy --model=Model membuat class di app/Policies, ditemukan otomatis.\n- Satu method per aksi (view, update, delete) menerima User dan model, mengembalikan true/false.\n- $user->can('aksi', $model) memanggil method policy yang sesuai."
+        },
+        {
+          "question": "$user->can('update', $order) memanggil...",
+          "options": [
+            "Method update di OrderController",
+            "Method update di OrderPolicy",
+            "Gate bernama update-order",
+            "Route bernama orders.update"
+          ],
+          "answer": 1,
+          "explanation": "Nama aksi sama dengan nama method policy.",
+          "remedial": "- IDOR: membuka data orang lain dengan mengganti id; dicegah dengan memeriksa kepemilikan.\n- make:policy NamaPolicy --model=Model membuat class di app/Policies, ditemukan otomatis.\n- Satu method per aksi (view, update, delete) menerima User dan model, mengembalikan true/false.\n- $user->can('aksi', $model) memanggil method policy yang sesuai."
+        },
+        {
+          "question": "OrderPolicy di app/Policies dipakai untuk model Order karena...",
+          "options": [
+            "Laravel menemukannya otomatis dari namanya",
+            "Harus didaftarkan manual di routes/web.php",
+            "Didaftarkan lewat baris POLICY= di file .env",
+            "Laravel memilih policy yang cocok secara acak"
+          ],
+          "answer": 0,
+          "explanation": "Konvensi nama: Model + Policy.",
+          "remedial": "- IDOR: membuka data orang lain dengan mengganti id; dicegah dengan memeriksa kepemilikan.\n- make:policy NamaPolicy --model=Model membuat class di app/Policies, ditemukan otomatis.\n- Satu method per aksi (view, update, delete) menerima User dan model, mengembalikan true/false.\n- $user->can('aksi', $model) memanggil method policy yang sesuai."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Aturan \"pemilik boleh membatalkan pesanan yang belum dikirim\" ditulis di policy sebagai...",
+      "options": [
+        "$user->id === $order->user_id && $order->status === 'baru'",
+        "$user->id === $order->user_id || $order->status === 'baru'",
+        "$order->status === 'dikirim' && $user->id === $order->user_id",
+        "$user->is_admin && $order->status === 'baru' && $order->total > 0"
+      ],
+      "answer": 0,
+      "explanation": "Semua syarat dimasukkan."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Pesanan milik sendiri",
+      "pembuka": "Buat policy pesanan.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan fitur masuk (modul Autentikasi)",
+        "Tabel orders dengan user_id (materi 1)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat model Order (dengan relasi user) dan policy.",
+          "kode": "php artisan make:policy OrderPolicy --model=Order"
+        },
+        {
+          "teks": "Isi method view, update, delete seperti di teori."
+        },
+        {
+          "teks": "Di tinker, periksa izin dua pengguna berbeda terhadap pesanan yang sama.",
+          "kode": "php artisan tinker\n> User::find(2)->can('view', Order::find(1))\n> User::find(3)->can('view', Order::find(1))",
+          "hasil": "= true\n= false"
+        },
+        {
+          "teks": "Ubah status pesanan menjadi dikirim lalu periksa izin update lagi.",
+          "hasil": "= false"
+        }
+      ],
+      "penutup": "Policy (make:policy --model=...) berisi method per aksi yang memeriksa pengguna dan model; ditemukan otomatis dari nama."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi aturan policy: hanya pemilik yang boleh melihat pesanan.",
+      "code": "public function ___(User $user, Order $order): bool\n{\n    return $user->id ___ $order->user_id;\n}",
+      "answers": [
+        "view",
+        "==="
+      ],
+      "hasil": "Pemilik -> boleh; pengguna lain -> tidak boleh",
+      "kenapa": "Method view dipanggil untuk aksi melihat, dan perbandingan === memastikan id pengguna sama persis dengan pemilik pesanan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "IDOR: membuka data orang lain dengan mengganti id; dicegah dengan memeriksa kepemilikan.",
+        "make:policy NamaPolicy --model=Model membuat class di app/Policies, ditemukan otomatis.",
+        "Satu method per aksi (view, update, delete) menerima User dan model, mengembalikan true/false.",
+        "$user->can('aksi', $model) memanggil method policy yang sesuai."
+      ]
+    }
+  ]
+}

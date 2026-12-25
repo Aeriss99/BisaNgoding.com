@@ -1,0 +1,140 @@
+{
+  "id": "lv-controller-05",
+  "moduleId": "lv-controller",
+  "order": 5,
+  "title": "Controller Satu Aksi dan Dependency Injection",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Rumus ongkos kirim toko Ani dipakai di tiga tempat: halaman cek ongkir, keranjang, dan aplikasi kasir. Kalau rumusnya disalin ke tiga controller, setiap perubahan tarif harus diubah di tiga tempat, dan pasti ada yang lupa.\n\nSolusinya: taruh rumus di **class terpisah** (sering disebut *service*), lalu minta class itu di controller. Laravel akan membuatkan objeknya otomatis dan memberikannya ke method. Cara ini disebut **dependency injection**: kebutuhan (*dependency*) disuntikkan dari luar, bukan dibuat sendiri di dalam.\n\nUntuk halaman yang hanya punya **satu aksi** (seperti cek ongkir), controller bisa dibuat dengan satu method khusus `__invoke`.\n\nIbarat koki yang butuh timbangan: ia tidak membuat timbangan sendiri setiap kali memasak, cukup meminta, dan dapur menyediakannya. Semua koki memakai timbangan yang sama, jadi hasilnya seragam."
+    },
+    {
+      "type": "theory",
+      "content": "### Class service\n\n`app/Services/ShippingCalculator.php` (folder `Services` dibuat sendiri):\n\n```php\n<?php\n\nnamespace App\\Services;\n\nclass ShippingCalculator\n{\n    public function cost(int $weight, bool $express = false): int\n    {\n        $base = match (true) {\n            $weight <= 1000 => 10000,\n            $weight <= 3000 => 18000,\n            default => 25000,\n        };\n\n        return $express ? $base * 2 : $base;\n    }\n}\n```\n\n### Controller satu aksi\n\n`app/Http/Controllers/ShippingController.php`:\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Services\\ShippingCalculator;\nuse Illuminate\\Http\\Request;\n\nclass ShippingController extends Controller\n{\n    public function __invoke(Request $request, ShippingCalculator $calculator)\n    {\n        $weight = (int) $request->query('berat', 500);\n        $express = $request->boolean('kilat');\n\n        return [\n            'berat' => $weight,\n            'kilat' => $express,\n            'ongkir' => $calculator->cost($weight, $express),\n        ];\n    }\n}\n```\n\nRoute cukup menyebut class-nya, tanpa nama method:\n\n```php\nRoute::get('/ongkir', ShippingController::class)->name('ongkir');\n```\n\nMembuka `/ongkir?berat=2500` lalu `/ongkir?berat=800&kilat=1`:\n\n```text\n{\"berat\":2500,\"kilat\":false,\"ongkir\":18000}\n{\"berat\":800,\"kilat\":true,\"ongkir\":20000}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n- `__invoke` adalah method yang dipanggil saat objek \"dipanggil\" seperti fungsi. Route `Route::get('/ongkir', ShippingController::class)` otomatis menjalankannya.\n- Di parameter `__invoke`, ada `ShippingCalculator $calculator`. Laravel melihat tipenya, membuat objek `ShippingCalculator`, dan memberikannya. Proses ini dikerjakan **service container** Laravel.\n- `$request->boolean('kilat')` mengubah `1`, `true`, `on`, `yes` menjadi `true`, dan selain itu `false`.\n\nMembuat controller satu aksi dengan Artisan:\n\n```bash\nphp artisan make:controller CetakStrukController --invokable\n```\n\n```text\n   INFO  Controller [app/Http/Controllers/CetakStrukController.php] created successfully.\n```\n\n### Kenapa memisahkan service?\n\n| Rumus di controller | Rumus di service |\n|---|---|\n| disalin ke beberapa controller | ditulis sekali, dipakai di mana saja |\n| sulit diuji tanpa membuka halaman | bisa diuji langsung |\n| controller membengkak | controller tetap ringkas |\n\nController sebaiknya **tipis**: membaca request, memanggil service atau model, lalu mengembalikan response."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Membuat objek dengan new di setiap controller**\n\n`new ShippingCalculator()` di banyak tempat menyulitkan saat class itu butuh pengaturan atau diganti tiruan di test. Minta lewat parameter.\n\n**2. Route ke controller invokable dengan nama method**\n\n`[ShippingController::class, '__invoke']` bisa, tapi cukup `ShippingController::class`.\n\n**3. Namespace service tidak sesuai folder**\n\nFile `app/Services/ShippingCalculator.php` harus memakai `namespace App\\Services;`, supaya autoload PSR-4 menemukannya."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Dependency injection di controller artinya...",
+          "options": [
+            "Kebutuhan seperti service diberikan Laravel lewat parameter",
+            "Controller membuat semua objek sendiri dengan kata new",
+            "Kode disalin dari satu controller ke controller lainnya",
+            "Data disuntikkan langsung ke database tanpa melewati model"
+          ],
+          "answer": 0,
+          "explanation": "Laravel membuatkan objek berdasarkan tipe parameter.",
+          "remedial": "- Controller satu aksi memakai __invoke; route cukup menyebut class-nya (make:controller --invokable).\n- Dependency injection: tulis tipe class di parameter, Laravel (service container) membuatkan objeknya.\n- Pisahkan rumus ke service di app/Services supaya ditulis sekali dan mudah diuji.\n- Controller tipis: baca request, panggil service/model, kembalikan response."
+        },
+        {
+          "question": "Controller dengan method __invoke didaftarkan di route dengan...",
+          "options": [
+            "Route::get('/ongkir', [ShippingController::class])",
+            "Route::get('/ongkir', ShippingController::class)",
+            "Route::invoke('/ongkir', 'ShippingController')",
+            "Route::get('/ongkir', 'invoke')"
+          ],
+          "answer": 1,
+          "explanation": "Cukup nama class.",
+          "remedial": "- Controller satu aksi memakai __invoke; route cukup menyebut class-nya (make:controller --invokable).\n- Dependency injection: tulis tipe class di parameter, Laravel (service container) membuatkan objeknya.\n- Pisahkan rumus ke service di app/Services supaya ditulis sekali dan mudah diuji.\n- Controller tipis: baca request, panggil service/model, kembalikan response."
+        },
+        {
+          "question": "$request->boolean('kilat') dengan nilai 1 menghasilkan...",
+          "options": [
+            "false",
+            "true",
+            "1 sebagai teks",
+            "null"
+          ],
+          "answer": 1,
+          "explanation": "boolean mengenali 1, true, on, yes.",
+          "remedial": "- Controller satu aksi memakai __invoke; route cukup menyebut class-nya (make:controller --invokable).\n- Dependency injection: tulis tipe class di parameter, Laravel (service container) membuatkan objeknya.\n- Pisahkan rumus ke service di app/Services supaya ditulis sekali dan mudah diuji.\n- Controller tipis: baca request, panggil service/model, kembalikan response."
+        },
+        {
+          "question": "Alasan memindahkan rumus ongkir ke class service adalah...",
+          "options": [
+            "Ditulis sekali dan dipakai di banyak tempat",
+            "Supaya rumus berjalan di browser milik pembeli",
+            "Supaya controller tidak perlu memakai namespace",
+            "Supaya route tidak perlu ditulis lagi di web.php"
+          ],
+          "answer": 0,
+          "explanation": "Satu sumber kebenaran untuk rumus.",
+          "remedial": "- Controller satu aksi memakai __invoke; route cukup menyebut class-nya (make:controller --invokable).\n- Dependency injection: tulis tipe class di parameter, Laravel (service container) membuatkan objeknya.\n- Pisahkan rumus ke service di app/Services supaya ditulis sekali dan mudah diuji.\n- Controller tipis: baca request, panggil service/model, kembalikan response."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Perintah untuk membuat controller satu aksi adalah...",
+      "options": [
+        "php artisan make:controller NamaController --resource",
+        "php artisan make:service NamaController --single",
+        "php artisan make:invoke NamaController --action",
+        "php artisan make:controller NamaController --invokable"
+      ],
+      "answer": 3,
+      "explanation": "--invokable membuat method __invoke."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Cek ongkir",
+      "pembuka": "Buat service dan controller satu aksi.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan php artisan serve menyala"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat folder app/Services dan file ShippingCalculator.php seperti di teori."
+        },
+        {
+          "teks": "Buat controller satu aksi, isi seperti di teori, dan tambahkan route /ongkir.",
+          "kode": "php artisan make:controller ShippingController --invokable"
+        },
+        {
+          "teks": "Buka /ongkir?berat=2500 dan /ongkir?berat=800&kilat=1.",
+          "hasil": "{\"berat\":2500,\"kilat\":false,\"ongkir\":18000}\n{\"berat\":800,\"kilat\":true,\"ongkir\":20000}"
+        },
+        {
+          "teks": "Ubah tarif dasar di ShippingCalculator menjadi 12000 dan muat ulang. Semua yang memakai service ikut berubah."
+        }
+      ],
+      "penutup": "Pisahkan rumus ke service, minta lewat parameter (dependency injection), dan pakai __invoke untuk controller satu aksi."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "minta ShippingCalculator di controller lain dan hitung ongkir 1500 gram.",
+      "code": "public function __invoke(___ $calculator)\n{\n    return ['ongkir' => $calculator->___(1500)];\n}",
+      "answers": [
+        "ShippingCalculator",
+        "cost"
+      ],
+      "hasil": "{\"ongkir\":18000}",
+      "kenapa": "Menulis tipe ShippingCalculator di parameter membuat Laravel menyuntikkan objeknya, lalu method cost menghitung ongkir untuk berat 1500 gram."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Controller satu aksi memakai __invoke; route cukup menyebut class-nya (make:controller --invokable).",
+        "Dependency injection: tulis tipe class di parameter, Laravel (service container) membuatkan objeknya.",
+        "Pisahkan rumus ke service di app/Services supaya ditulis sekali dan mudah diuji.",
+        "Controller tipis: baca request, panggil service/model, kembalikan response."
+      ]
+    }
+  ]
+}

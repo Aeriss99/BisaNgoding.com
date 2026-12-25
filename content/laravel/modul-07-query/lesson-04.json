@@ -1,0 +1,143 @@
+{
+  "id": "lv-query-04",
+  "moduleId": "lv-query",
+  "order": 4,
+  "title": "Menambah, Mengubah, dan Menghapus",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Toko Ani setiap hari menerima buku baru, mengubah harga, mengurangi stok saat ada pembelian, dan menghapus buku yang tidak dijual lagi. Semua itu adalah perubahan data: **insert**, **update**, dan **delete**.\n\nSaat pembelian, ada dua langkah: stok berkurang dan pesanan tercatat. Kalau langkah kedua gagal (misalnya listrik padam), stok sudah terlanjur berkurang padahal pesanan tidak tercatat. Untuk itu ada **transaksi**: beberapa perubahan yang harus berhasil semua, atau dibatalkan semua.\n\nIbarat transfer bank: saldo pengirim berkurang dan saldo penerima bertambah harus terjadi bersama. Kalau salah satu gagal, bank membatalkan keduanya, tidak ada uang yang hilang di tengah jalan."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```php\nuse Illuminate\\Support\\Facades\\DB;\n\n$id = DB::table('books')->insertGetId([\n    'category_id' => 1,\n    'title' => 'Negeri 5 Menara',\n    'author' => 'A. Fuadi',\n    'price' => 79000,\n    'stock' => 3,\n    'created_at' => now(),\n    'updated_at' => now(),\n]);\necho \"Buku baru id {$id}\" . PHP_EOL;\n\n$berubah = DB::table('books')->where('author', 'Tere Liye')->update(['price' => 99000, 'updated_at' => now()]);\necho \"Harga diubah: {$berubah} buku\" . PHP_EOL;\n\nDB::table('books')->where('id', 1)->decrement('stock', 2);\nDB::table('books')->where('id', 2)->increment('stock', 10);\necho 'Stok id 1: ' . DB::table('books')->where('id', 1)->value('stock') . PHP_EOL;\necho 'Stok id 2: ' . DB::table('books')->where('id', 2)->value('stock') . PHP_EOL;\n\n$terhapus = DB::table('books')->where('stock', '>', 10)->delete();\necho \"Dihapus: {$terhapus} buku\" . PHP_EOL;\necho 'Sisa: ' . DB::table('books')->count() . ' buku' . PHP_EOL;\n```\n\n```text\nBuku baru id 7\nHarga diubah: 2 buku\nStok id 1: 2\nStok id 2: 10\nDihapus: 1 buku\nSisa: 6 buku\n```\n\n- `insert([...])` menambah baris; `insertGetId([...])` sekaligus mengembalikan `id` baru.\n- `update([...])` mengubah **semua baris yang cocok dengan where**, dan mengembalikan jumlah baris yang berubah.\n- `increment('stock', 10)` / `decrement('stock', 2)` menambah/mengurangi angka langsung di database, aman walau dua orang membeli bersamaan.\n- `delete()` menghapus semua baris yang cocok dengan where.\n- Query Builder tidak mengisi `created_at` dan `updated_at` otomatis, jadi diisi sendiri dengan `now()`. Eloquent mengisinya otomatis."
+    },
+    {
+      "type": "theory",
+      "content": "### Transaksi\n\n```php\nuse Illuminate\\Support\\Facades\\DB;\n\ntry {\n    DB::transaction(function () {\n        DB::table('books')->where('id', 3)->decrement('stock', 1);\n        DB::table('orders_tidak_ada')->insert(['book_id' => 3]);\n    });\n} catch (Throwable $e) {\n    echo 'Gagal, semua dibatalkan.' . PHP_EOL;\n}\n\necho 'Stok id 3: ' . DB::table('books')->where('id', 3)->value('stock') . PHP_EOL;\n```\n\n```text\nGagal, semua dibatalkan.\nStok id 3: 7\n```\n\nStok buku id 3 tetap 7: pengurangan stok **dibatalkan** karena perintah kedua gagal (tabelnya tidak ada). `DB::transaction(function () { ... })` menjalankan semua perintah di dalamnya sebagai satu kesatuan: kalau ada error, semua perubahan di dalamnya dikembalikan (*rollback*), lalu errornya diteruskan.\n\n### Bahaya update dan delete tanpa where\n\n```php\nDB::table('books')->update(['price' => 0]);   // SEMUA buku jadi gratis\nDB::table('books')->delete();                 // SEMUA buku terhapus\n```\n\nSelalu periksa `where` sebelum menjalankan `update` atau `delete`. Coba dulu dengan `get()` atau `count()` memakai where yang sama untuk melihat baris mana yang akan terkena."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. update atau delete tanpa where**\n\nSemua baris terkena. Biasakan menulis `where` lebih dulu, lalu periksa dengan `count()`.\n\n**2. Mengurangi stok dengan membaca lalu menulis**\n\n`$stok = ...->value('stock'); update(['stock' => $stok - 1])` bisa salah saat dua pembeli membeli bersamaan. Pakai `decrement`.\n\n**3. Beberapa perubahan terkait tanpa transaksi**\n\nKalau salah satu langkah gagal, data menjadi setengah jadi. Bungkus dengan `DB::transaction`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "DB::table('books')->where('author', 'Tere Liye')->update(['price' => 99000]) akan...",
+          "options": [
+            "Mengubah harga satu buku Tere Liye yang paling pertama saja",
+            "Menambah satu buku baru karya Tere Liye ke dalam tabel",
+            "Mengubah harga semua buku Tere Liye dan mengembalikan jumlahnya",
+            "Menghapus semua buku Tere Liye lalu membuatnya ulang"
+          ],
+          "answer": 2,
+          "explanation": "update mengenai semua baris yang cocok.",
+          "remedial": "- insert dan insertGetId menambah; update dan delete mengenai semua baris yang cocok dengan where.\n- increment dan decrement mengubah angka langsung di database dengan aman.\n- DB::transaction: semua berhasil atau semua dibatalkan.\n- Query Builder tidak mengisi timestamps otomatis; jangan update/delete tanpa where."
+        },
+        {
+          "question": "Cara paling aman mengurangi stok 1 saat pembelian adalah...",
+          "options": [
+            "Membaca stok lalu update stok - 1",
+            "update(['stock' => 0])",
+            "delete('stock')",
+            "decrement('stock')"
+          ],
+          "answer": 3,
+          "explanation": "decrement dikerjakan langsung di database.",
+          "remedial": "- insert dan insertGetId menambah; update dan delete mengenai semua baris yang cocok dengan where.\n- increment dan decrement mengubah angka langsung di database dengan aman.\n- DB::transaction: semua berhasil atau semua dibatalkan.\n- Query Builder tidak mengisi timestamps otomatis; jangan update/delete tanpa where."
+        },
+        {
+          "question": "Dua perubahan harus berhasil bersama atau batal bersama. Alat yang dipakai adalah...",
+          "options": [
+            "DB::table()->get()",
+            "DB::transaction",
+            "paginate",
+            "pluck"
+          ],
+          "answer": 1,
+          "explanation": "Transaksi mengembalikan semua perubahan kalau ada error.",
+          "remedial": "- insert dan insertGetId menambah; update dan delete mengenai semua baris yang cocok dengan where.\n- increment dan decrement mengubah angka langsung di database dengan aman.\n- DB::transaction: semua berhasil atau semua dibatalkan.\n- Query Builder tidak mengisi timestamps otomatis; jangan update/delete tanpa where."
+        },
+        {
+          "question": "DB::table('books')->delete() tanpa where akan...",
+          "options": [
+            "Menghapus buku terakhir saja",
+            "Memberi error karena where wajib",
+            "Tidak menghapus apa pun",
+            "Menghapus semua buku"
+          ],
+          "answer": 3,
+          "explanation": "Tanpa where, semua baris terkena.",
+          "remedial": "- insert dan insertGetId menambah; update dan delete mengenai semua baris yang cocok dengan where.\n- increment dan decrement mengubah angka langsung di database dengan aman.\n- DB::transaction: semua berhasil atau semua dibatalkan.\n- Query Builder tidak mengisi timestamps otomatis; jangan update/delete tanpa where."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Method yang menambah baris dan langsung mengembalikan id barunya adalah...",
+      "options": [
+        "insertGetId",
+        "insert",
+        "createReturnId",
+        "saveAndGet"
+      ],
+      "answer": 0,
+      "explanation": "insertGetId mengembalikan id."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Ubah data buku",
+      "pembuka": "Tambah, ubah, kurangi stok, dan hapus.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Database)"
+      ],
+      "langkah": [
+        {
+          "teks": "Di tinker, tambahkan buku Negeri 5 Menara dengan insertGetId seperti di teori.",
+          "kode": "php artisan tinker"
+        },
+        {
+          "teks": "Kurangi stok buku id 1 sebanyak 2, lalu baca stoknya.",
+          "kode": "> DB::table('books')->where('id', 1)->decrement('stock', 2)\n> DB::table('books')->where('id', 1)->value('stock')",
+          "hasil": "= 2"
+        },
+        {
+          "teks": "Sebelum menghapus, periksa dulu berapa buku yang stoknya lebih dari 10.",
+          "kode": "> DB::table('books')->where('stock', '>', 10)->count()"
+        },
+        {
+          "teks": "Coba contoh transaksi di teori, lalu pastikan stok buku id 3 tidak berubah.",
+          "hasil": "Gagal, semua dibatalkan.\nStok id 3: 7"
+        }
+      ],
+      "penutup": "insert/insertGetId, update, increment/decrement, delete mengubah data; periksa where dan bungkus langkah terkait dengan transaksi."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "kurangi stok buku dan catat pesanan dalam satu transaksi.",
+      "code": "DB::___(function () use ($bookId) {\n    DB::table('books')->where('id', $bookId)->___('stock');\n    DB::table('orders')->insert(['book_id' => $bookId, 'created_at' => now()]);\n});",
+      "answers": [
+        "transaction",
+        "decrement"
+      ],
+      "hasil": "Stok berkurang 1 dan pesanan tercatat, atau keduanya batal",
+      "kenapa": "DB::transaction menjadikan kedua perintah satu kesatuan yang dibatalkan bersama kalau ada error, dan decrement mengurangi stok langsung di database."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "insert dan insertGetId menambah; update dan delete mengenai semua baris yang cocok dengan where.",
+        "increment dan decrement mengubah angka langsung di database dengan aman.",
+        "DB::transaction: semua berhasil atau semua dibatalkan.",
+        "Query Builder tidak mengisi timestamps otomatis; jangan update/delete tanpa where."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "id": "lv-auth-03",
+  "moduleId": "lv-auth",
+  "order": 3,
+  "title": "Masuk dan Keluar",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Pembeli yang sudah punya akun harus bisa masuk dengan email dan kata sandi, tetap masuk saat berpindah halaman, dan keluar dengan aman, terutama kalau memakai komputer warnet. Kalau email atau kata sandinya salah, pesannya tidak boleh membocorkan mana yang salah.\n\nLaravel mengurus semua itu dengan facade **`Auth`**:\n\n- `Auth::attempt($credentials)` mencari pengguna berdasarkan email, mencocokkan hash kata sandi, lalu menyimpan status masuk di **sesi**;\n- `Auth::logout()` mengeluarkan pengguna.\n\nIbarat gelang tanda masuk di taman bermain: setelah tiket diperiksa sekali di loket, pengunjung memakai gelang sehingga bisa masuk ke wahana mana saja tanpa memperlihatkan tiket lagi. Saat pulang, gelangnya digunting."
+    },
+    {
+      "type": "theory",
+      "content": "### Masuk\n\n```php\n    public function login(Request $request)\n    {\n        $credentials = $request->validate([\n            'email' => ['required', 'email'],\n            'password' => ['required'],\n        ]);\n\n        if (! Auth::attempt($credentials, $request->boolean('remember'))) {\n            return back()\n                ->withErrors(['email' => 'Email atau kata sandi salah.'])\n                ->onlyInput('email');\n        }\n\n        $request->session()->regenerate();\n\n        return redirect()->intended(route('akun'));\n    }\n```\n\n- `Auth::attempt(['email' => ..., 'password' => ...])` bernilai `true` kalau cocok. Kata sandi dicocokkan dengan hash secara otomatis.\n- Pesan \"Email atau kata sandi salah.\" sengaja tidak menyebut mana yang salah, supaya penyerang tidak bisa menebak email mana yang terdaftar.\n- `onlyInput('email')` mengembalikan email yang diketik, tapi **tidak** kata sandinya.\n- Argumen kedua `attempt` (*remember*) membuat pengguna tetap masuk walau browser ditutup, dengan cookie khusus.\n- `redirect()->intended(...)` mengembalikan pengguna ke halaman yang tadi ingin ia buka sebelum diminta masuk."
+    },
+    {
+      "type": "theory",
+      "content": "### View formulir masuk\n\n```blade\n<x-layout>\n    <h1>Masuk</h1>\n    <form method=\"POST\" action=\"{{ route('login') }}\">\n        @csrf\n        <input name=\"email\" type=\"email\" value=\"{{ old('email') }}\" placeholder=\"Email\">\n        <input name=\"password\" type=\"password\" placeholder=\"Kata sandi\">\n        <label><input type=\"checkbox\" name=\"remember\"> Ingat saya</label>\n        @error('email') <p>{{ $message }}</p> @enderror\n        <button type=\"submit\">Masuk</button>\n    </form>\n</x-layout>\n```\n\n### Keluar\n\n```php\n    public function logout(Request $request)\n    {\n        Auth::logout();\n\n        $request->session()->invalidate();\n        $request->session()->regenerateToken();\n\n        return redirect('/')->with('status', 'Kamu sudah keluar.');\n    }\n```\n\n- `invalidate()` menghapus seluruh data sesi, dan `regenerateToken()` membuat token CSRF baru.\n- Keluar dilakukan lewat **POST** (formulir dengan `@csrf`), bukan tautan GET, supaya situs lain tidak bisa mengeluarkan pengguna diam-diam.\n\n### Membaca pengguna yang sedang masuk\n\n| Kode | Hasil |\n|---|---|\n| `auth()->user()` atau `Auth::user()` | objek `User`, atau `null` |\n| `auth()->id()` | id pengguna |\n| `auth()->check()` | `true` kalau sudah masuk |\n| `$request->user()` | sama dengan `auth()->user()` di controller |\n\nDi Blade: `@auth ... @endauth` untuk yang sudah masuk, `@guest ... @endguest` untuk tamu, seperti di layout contoh."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Pesan yang membocorkan**\n\n\"Email tidak terdaftar\" dan \"Kata sandi salah\" sebagai pesan terpisah memberi tahu penyerang email mana yang ada. Gabungkan menjadi satu pesan.\n\n**2. Tidak regenerate sesi setelah masuk**\n\nID sesi lama bisa dimanfaatkan penyerang (*session fixation*). Selalu `regenerate()` setelah masuk.\n\n**3. Keluar lewat tautan GET**\n\n`<a href=\"/keluar\">` bisa dipicu dari situs lain atau oleh pemuat tautan. Pakai formulir POST dengan `@csrf`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Auth::attempt($credentials) bernilai true artinya...",
+          "options": [
+            "Akun baru berhasil dibuat di tabel users",
+            "Email pengguna sudah dikonfirmasi lewat tautan",
+            "Email ditemukan dan kata sandi cocok, pengguna masuk",
+            "Kata sandi pengguna berhasil diganti yang baru"
+          ],
+          "answer": 2,
+          "explanation": "attempt memeriksa dan memasukkan.",
+          "remedial": "- Auth::attempt(kredensial, remember) mencocokkan dan memasukkan; satu pesan gagal untuk email/kata sandi.\n- Setelah masuk: session()->regenerate(); redirect()->intended(...).\n- Keluar: Auth::logout(), invalidate(), regenerateToken(), lewat POST + @csrf.\n- auth()->user(), auth()->id(), auth()->check(); @auth dan @guest di Blade."
+        },
+        {
+          "question": "Kenapa pesan gagal masuk sebaiknya \"Email atau kata sandi salah\"?",
+          "options": [
+            "Supaya pesannya lebih singkat di layar HP pengguna",
+            "Supaya penyerang tidak tahu email mana yang terdaftar",
+            "Karena Laravel memang tidak tahu mana yang salah",
+            "Supaya pengguna bisa mencoba lagi dengan lebih cepat"
+          ],
+          "answer": 1,
+          "explanation": "Jangan membocorkan informasi akun.",
+          "remedial": "- Auth::attempt(kredensial, remember) mencocokkan dan memasukkan; satu pesan gagal untuk email/kata sandi.\n- Setelah masuk: session()->regenerate(); redirect()->intended(...).\n- Keluar: Auth::logout(), invalidate(), regenerateToken(), lewat POST + @csrf.\n- auth()->user(), auth()->id(), auth()->check(); @auth dan @guest di Blade."
+        },
+        {
+          "question": "redirect()->intended(route(\"akun\")) gunanya...",
+          "options": [
+            "Selalu menuju halaman akun apa pun yang sebelumnya dibuka",
+            "Kembali ke halaman yang tadi ingin dibuka sebelum diminta masuk",
+            "Mengulang seluruh proses masuk dari langkah pertama",
+            "Mengirim pengguna ke halaman daftar akun yang baru"
+          ],
+          "answer": 1,
+          "explanation": "Halaman tujuan disimpan saat diminta masuk.",
+          "remedial": "- Auth::attempt(kredensial, remember) mencocokkan dan memasukkan; satu pesan gagal untuk email/kata sandi.\n- Setelah masuk: session()->regenerate(); redirect()->intended(...).\n- Keluar: Auth::logout(), invalidate(), regenerateToken(), lewat POST + @csrf.\n- auth()->user(), auth()->id(), auth()->check(); @auth dan @guest di Blade."
+        },
+        {
+          "question": "Keluar sebaiknya dilakukan dengan...",
+          "options": [
+            "Tautan GET ke /keluar",
+            "Formulir POST dengan @csrf",
+            "Menutup tab browser saja",
+            "Menghapus cookie lewat JavaScript"
+          ],
+          "answer": 1,
+          "explanation": "Mencegah situs lain mengeluarkan pengguna.",
+          "remedial": "- Auth::attempt(kredensial, remember) mencocokkan dan memasukkan; satu pesan gagal untuk email/kata sandi.\n- Setelah masuk: session()->regenerate(); redirect()->intended(...).\n- Keluar: Auth::logout(), invalidate(), regenerateToken(), lewat POST + @csrf.\n- auth()->user(), auth()->id(), auth()->check(); @auth dan @guest di Blade."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Menampilkan tombol Keluar hanya untuk pengguna yang sudah masuk di Blade memakai...",
+      "options": [
+        "@guest ... @endguest",
+        "@can('login')",
+        "@if (session)",
+        "@auth ... @endauth"
+      ],
+      "answer": 3,
+      "explanation": "@auth untuk yang sudah masuk."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Masuk dan keluar",
+      "pembuka": "Lengkapi login dan logout.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku (tabel users sudah ada dari migration bawaan)",
+        "Pendaftaran dari materi 2"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan method showLogin, login, logout, view auth/login.blade.php, dan route /masuk serta /keluar seperti di teori."
+        },
+        {
+          "teks": "Keluar, lalu masuk dengan kata sandi salah.",
+          "hasil": "Email atau kata sandi salah."
+        },
+        {
+          "teks": "Masuk dengan benar. Layout menampilkan nama dan tombol Keluar.",
+          "hasil": "Halo, Rina"
+        },
+        {
+          "teks": "Tekan Keluar.",
+          "hasil": "Kamu sudah keluar."
+        }
+      ],
+      "penutup": "Auth::attempt untuk masuk, regenerate sesi, intended untuk kembali; Auth::logout + invalidate + regenerateToken untuk keluar."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi proses masuk.",
+      "code": "if (! Auth::___($credentials, $request->boolean('remember'))) {\n    return back()->withErrors(['email' => 'Email atau kata sandi salah.'])->onlyInput('email');\n}\n\n$request->session()->___();",
+      "answers": [
+        "attempt",
+        "regenerate"
+      ],
+      "hasil": "Benar -> masuk dengan sesi baru; salah -> kembali dengan pesan",
+      "kenapa": "Auth::attempt mencocokkan email dan hash kata sandi lalu memasukkan pengguna, dan regenerate membuat ID sesi baru untuk mencegah session fixation."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Auth::attempt(kredensial, remember) mencocokkan dan memasukkan; satu pesan gagal untuk email/kata sandi.",
+        "Setelah masuk: session()->regenerate(); redirect()->intended(...).",
+        "Keluar: Auth::logout(), invalidate(), regenerateToken(), lewat POST + @csrf.",
+        "auth()->user(), auth()->id(), auth()->check(); @auth dan @guest di Blade."
+      ]
+    }
+  ]
+}

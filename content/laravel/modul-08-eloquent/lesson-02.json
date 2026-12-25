@@ -1,0 +1,140 @@
+{
+  "id": "lv-eloquent-02",
+  "moduleId": "lv-eloquent",
+  "order": 2,
+  "title": "Membuat, Mengubah, dan Menghapus",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Admin toko Ani butuh formulir untuk menambah buku, mengubah harga dan stok, dan menghapus buku. Dengan Eloquent, semua itu dilakukan lewat objek model: buat objek, isi propertinya, lalu `save()`. Kolom `created_at` dan `updated_at` terisi sendiri.\n\nAda satu jebakan keamanan: kalau seluruh isian formulir langsung disimpan, pembeli iseng bisa menambahkan isian tersembunyi seperti `is_admin=1`. Laravel mencegahnya dengan **mass assignment protection**: hanya kolom yang diizinkan (**fillable**) yang boleh diisi sekaligus lewat array.\n\nIbarat formulir pendaftaran sekolah: kolom yang boleh diisi orang tua sudah ditentukan. Kalau ada yang menulis \"naik kelas otomatis\" di pinggir kertas, petugas mengabaikannya."
+    },
+    {
+      "type": "theory",
+      "content": "### Kolom yang boleh diisi\n\nLaravel 13 memakai atribut `#[Fillable]` di atas class model:\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Model;\n\n#[Fillable(['category_id', 'title', 'author', 'price', 'stock', 'year'])]\nclass Book extends Model\n{\n    //\n}\n```\n\nDi proyek yang lebih lama, aturan yang sama ditulis sebagai properti `protected $fillable = [...];`.\n\nTanpa daftar fillable, `Book::create([...])` ditolak:\n\n```text\nMassAssignmentException: Add [title] to fillable property to allow mass assignment on [App\\Models\\Book].\n```\n\n### Contoh lengkap\n\n```php\nuse App\\Models\\Book;\n\n$baru = Book::create([\n    'category_id' => 1,\n    'title' => 'Negeri 5 Menara',\n    'author' => 'A. Fuadi',\n    'price' => 79000,\n    'stock' => 3,\n]);\necho \"Dibuat id {$baru->id}, created_at terisi: \" . ($baru->created_at ? 'ya' : 'tidak') . PHP_EOL;\n\n$buku = new Book();\n$buku->title = 'Ranah 3 Warna';\n$buku->author = 'A. Fuadi';\n$buku->price = 85000;\n$buku->save();\necho \"Dibuat lewat save(), id {$buku->id}\" . PHP_EOL;\n\n$bumi = Book::find(2);\n$bumi->stock = 15;\n$bumi->save();\necho 'Stok Bumi: ' . Book::find(2)->stock . PHP_EOL;\n\nBook::find(3)->update(['price' => 110000]);\necho 'Harga Pulang: ' . Book::find(3)->price . PHP_EOL;\n\nBook::find(5)->delete();\necho 'Sisa buku: ' . Book::count() . PHP_EOL;\n\ntry {\n    Book::create(['title' => 'Coba', 'author' => 'X', 'price' => 1000, 'is_featured' => true]);\n    echo 'Kolom is_featured diabaikan karena tidak ada di Fillable' . PHP_EOL;\n} catch (Throwable $e) {\n    echo class_basename($e) . PHP_EOL;\n}\n```\n\n```text\nDibuat id 7, created_at terisi: ya\nDibuat lewat save(), id 8\nStok Bumi: 15\nHarga Pulang: 110000\nSisa buku: 7\nKolom is_featured diabaikan karena tidak ada di Fillable\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n| Kode | Arti |\n|---|---|\n| `Book::create([...])` | buat dan simpan sekaligus (hanya kolom fillable) |\n| `new Book()` + isi properti + `save()` | buat dan simpan satu per satu |\n| ubah properti + `save()` | simpan perubahan |\n| `$book->update([...])` | ubah beberapa kolom sekaligus (hanya fillable) |\n| `$book->delete()` | hapus baris |\n| `Book::destroy([1, 2])` | hapus berdasarkan id |\n\n- `save()` tahu sendiri apakah harus `INSERT` (objek baru) atau `UPDATE` (objek dari database).\n- `created_at` diisi saat dibuat; `updated_at` diperbarui setiap kali disimpan.\n- Kolom `is_featured` yang tidak ada di fillable **diabaikan diam-diam** oleh `create`, sehingga tidak bisa diselundupkan lewat formulir.\n\n### Di controller\n\n```php\npublic function store(Request $request)\n{\n    Book::create($request->only(['title', 'author', 'price', 'stock']));\n\n    return redirect()->route('books.index')->with('status', 'Buku ditambahkan');\n}\n```\n\nDi modul Form dan Validasi, isian ini akan diperiksa dulu sebelum disimpan."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa mendaftarkan kolom di Fillable**\n\n`create` gagal dengan *MassAssignmentException*, atau kolom baru tidak ikut tersimpan. Tambahkan kolomnya ke `#[Fillable]`.\n\n**2. Memakai #[Unguarded] atau $guarded = [] agar praktis**\n\nSemua kolom jadi bisa diisi dari formulir, termasuk kolom sensitif. Daftarkan kolom yang memang boleh saja.\n\n**3. Mengubah properti tanpa save()**\n\n`$book->stock = 15;` saja tidak mengubah database. Panggil `save()`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Gunanya #[Fillable([...])] di model adalah...",
+          "options": [
+            "Menentukan kolom yang boleh diisi sekaligus lewat array",
+            "Menentukan kolom yang wajib diisi oleh setiap pengguna",
+            "Membuat kolom baru di tabel database secara otomatis",
+            "Menyembunyikan kolom dari halaman web dan JSON"
+          ],
+          "answer": 0,
+          "explanation": "Mass assignment protection.",
+          "remedial": "- Book::create([...]), new + save(), $book->update([...]), $book->delete(), Book::destroy([...]).\n- #[Fillable([...])] (atau $fillable) menentukan kolom yang boleh diisi lewat array.\n- Kolom di luar fillable diabaikan; tanpa fillable sama sekali, create ditolak.\n- save() memilih INSERT atau UPDATE sendiri; created_at/updated_at terisi otomatis."
+        },
+        {
+          "question": "Book::create dengan kolom is_featured yang tidak ada di Fillable akan...",
+          "options": [
+            "Menyimpan buku tetapi mengabaikan is_featured",
+            "Menyimpan is_featured ke kolom baru otomatis",
+            "Membatalkan seluruh penyimpanan buku itu",
+            "Mengubah semua buku lain menjadi featured"
+          ],
+          "answer": 0,
+          "explanation": "Kolom di luar fillable diabaikan.",
+          "remedial": "- Book::create([...]), new + save(), $book->update([...]), $book->delete(), Book::destroy([...]).\n- #[Fillable([...])] (atau $fillable) menentukan kolom yang boleh diisi lewat array.\n- Kolom di luar fillable diabaikan; tanpa fillable sama sekali, create ditolak.\n- save() memilih INSERT atau UPDATE sendiri; created_at/updated_at terisi otomatis."
+        },
+        {
+          "question": "Setelah $book->stock = 15;, agar database berubah perlu memanggil...",
+          "options": [
+            "$book->fresh()",
+            "$book->refresh()",
+            "Book::all()",
+            "$book->save()"
+          ],
+          "answer": 3,
+          "explanation": "Mengubah properti saja belum menyimpan.",
+          "remedial": "- Book::create([...]), new + save(), $book->update([...]), $book->delete(), Book::destroy([...]).\n- #[Fillable([...])] (atau $fillable) menentukan kolom yang boleh diisi lewat array.\n- Kolom di luar fillable diabaikan; tanpa fillable sama sekali, create ditolak.\n- save() memilih INSERT atau UPDATE sendiri; created_at/updated_at terisi otomatis."
+        },
+        {
+          "question": "Kolom created_at saat Book::create(...) dijalankan...",
+          "options": [
+            "Harus diisi manual dengan now()",
+            "Tetap kosong sampai diubah",
+            "Diisi tanggal 1 Januari",
+            "Terisi otomatis oleh Eloquent"
+          ],
+          "answer": 3,
+          "explanation": "Eloquent mengisi timestamps otomatis.",
+          "remedial": "- Book::create([...]), new + save(), $book->update([...]), $book->delete(), Book::destroy([...]).\n- #[Fillable([...])] (atau $fillable) menentukan kolom yang boleh diisi lewat array.\n- Kolom di luar fillable diabaikan; tanpa fillable sama sekali, create ditolak.\n- save() memilih INSERT atau UPDATE sendiri; created_at/updated_at terisi otomatis."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Model tanpa daftar fillable dipakai Book::create([...]). Yang terjadi adalah...",
+      "options": [
+        "Buku tersimpan lengkap dengan semua kolomnya",
+        "MassAssignmentException karena kolom tidak diizinkan",
+        "Buku tersimpan tanpa kolom apa pun di dalamnya",
+        "Laravel otomatis membuatkan daftar fillable sendiri"
+      ],
+      "answer": 1,
+      "explanation": "Laravel menolak pengisian massal yang tidak diizinkan."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Kelola buku",
+      "pembuka": "Buat, ubah, dan hapus dengan Eloquent.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Query Builder)",
+        "Model Book dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan #[Fillable([...])] ke model Book seperti di teori."
+        },
+        {
+          "teks": "Di tinker, buat buku dengan Book::create([...]) lalu lihat id dan created_at-nya.",
+          "kode": "php artisan tinker"
+        },
+        {
+          "teks": "Ubah stok Bumi: $b = Book::find(2); $b->stock = 15; $b->save();"
+        },
+        {
+          "teks": "Hapus kolom price dari Fillable, coba create lagi, dan perhatikan price tidak tersimpan (atau error karena price wajib). Kembalikan lagi."
+        }
+      ],
+      "penutup": "create, save, update, delete mengubah data; Fillable menjaga kolom yang boleh diisi lewat array."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ubah harga dan stok buku id 6 sekaligus.",
+      "code": "$book = Book::find(6);\n$book->___(['price' => 92000, 'stock' => 5]);\n\nBook::find(1)->___();",
+      "answers": [
+        "update",
+        "delete"
+      ],
+      "hasil": "Hujan: price 92000, stock 5; buku id 1 terhapus",
+      "kenapa": "update mengubah beberapa kolom fillable sekaligus lalu menyimpannya, dan delete menghapus baris buku id 1 dari tabel."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Book::create([...]), new + save(), $book->update([...]), $book->delete(), Book::destroy([...]).",
+        "#[Fillable([...])] (atau $fillable) menentukan kolom yang boleh diisi lewat array.",
+        "Kolom di luar fillable diabaikan; tanpa fillable sama sekali, create ditolak.",
+        "save() memilih INSERT atau UPDATE sendiri; created_at/updated_at terisi otomatis."
+      ]
+    }
+  ]
+}

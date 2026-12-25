@@ -1,0 +1,142 @@
+{
+  "id": "lv-eloquent-05",
+  "moduleId": "lv-eloquent",
+  "order": 5,
+  "title": "Soft Delete dan Collection",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Admin toko Ani tidak sengaja menghapus buku \"Bumi\" beserta datanya. Riwayat penjualan buku itu ikut kehilangan judulnya. Ani ingin buku yang dihapus masuk \"tempat sampah\" dulu, bisa dikembalikan, dan tidak hilang dari laporan lama.\n\nEloquent punya **soft delete**: saat dihapus, baris tidak benar-benar dibuang, hanya diberi tanggal di kolom `deleted_at`. Query biasa otomatis menyembunyikannya, tapi datanya masih bisa dilihat dan dikembalikan.\n\nSetelah data diambil, hasilnya berupa **Collection** yang bisa diolah lebih lanjut dengan method seperti `sum`, `map`, `where`, dan `sortBy`, tanpa query baru.\n\nIbarat tempat sampah di komputer: file yang dihapus masuk ke sana dulu, tidak tampil di folder, tapi masih bisa dipulihkan sebelum tempat sampahnya dikosongkan."
+    },
+    {
+      "type": "theory",
+      "content": "### Menyiapkan soft delete\n\nMigration menambah kolom `deleted_at`:\n\n```php\nSchema::table('books', function (Blueprint $table) {\n    $table->softDeletes();\n});\n```\n\nModel memakai trait `SoftDeletes`:\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Model;\nuse Illuminate\\Database\\Eloquent\\SoftDeletes;\n\n#[Fillable(['category_id', 'title', 'author', 'price', 'stock', 'year'])]\nclass Book extends Model\n{\n    use SoftDeletes;\n}\n```\n\n### Mencoba\n\n```php\nuse App\\Models\\Book;\n\nBook::find(2)->delete();\necho 'Terlihat: ' . Book::count() . PHP_EOL;\necho 'Termasuk terhapus: ' . Book::withTrashed()->count() . PHP_EOL;\necho 'Di tempat sampah: ' . Book::onlyTrashed()->pluck('title')->implode(', ') . PHP_EOL;\n\nBook::withTrashed()->find(2)->restore();\necho 'Setelah restore: ' . Book::count() . PHP_EOL;\n\n$books = Book::all();\necho 'Total nilai stok: Rp' . number_format($books->sum(fn ($b) => $b->price * $b->stock), 0, ',', '.') . PHP_EOL;\necho 'Judul huruf besar: ' . $books->take(2)->map(fn ($b) => strtoupper($b->title))->implode(', ') . PHP_EOL;\necho 'Stok habis: ' . $books->where('stock', 0)->pluck('title')->implode(', ') . PHP_EOL;\necho 'Per penulis: ' . json_encode($books->countBy('author')->filter(fn ($n) => $n > 1)) . PHP_EOL;\necho 'Termahal: ' . $books->sortByDesc('price')->first()->title . PHP_EOL;\n```\n\n```text\nTerlihat: 5\nTermasuk terhapus: 6\nDi tempat sampah: Bumi\nSetelah restore: 6\nTotal nilai stok: Rp2.612.000\nJudul huruf besar: LASKAR PELANGI, BUMI\nStok habis: Bumi\nPer penulis: {\"Tere Liye\":2}\nTermahal: Sejarah Indonesia Modern\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Soft delete\n\n| Kode | Arti |\n|---|---|\n| `$book->delete()` | isi `deleted_at`, baris disembunyikan |\n| `Book::withTrashed()` | ikut menampilkan yang terhapus |\n| `Book::onlyTrashed()` | hanya yang terhapus |\n| `$book->restore()` | kembalikan (kosongkan `deleted_at`) |\n| `$book->forceDelete()` | hapus permanen |\n| `$book->trashed()` | `true` kalau sudah dihapus |\n\nRoute model binding juga menyembunyikan yang terhapus; tambahkan `->withTrashed()` di route kalau admin perlu membukanya.\n\n### Method Collection yang sering dipakai\n\n| Method | Hasil |\n|---|---|\n| `sum(fn ...)`, `avg`, `max` | rangkuman |\n| `map(fn ...)` | setiap item diubah |\n| `filter(fn ...)` | item yang memenuhi syarat |\n| `where('stock', 0)` | saring berdasarkan nilai kolom |\n| `sortBy`, `sortByDesc` | urutkan |\n| `take(2)`, `first()` | ambil sebagian |\n| `countBy('author')`, `groupBy('author')` | kelompokkan |\n| `pluck('title')->implode(', ')` | gabung menjadi teks |\n\nMethod Collection bekerja di **memori PHP** setelah data diambil. Untuk data besar, saring dan rangkum di query database (`where`, `sum`) supaya tidak mengambil semua baris."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa kolom deleted_at**\n\nMemakai `SoftDeletes` tanpa migration `softDeletes()` membuat error *no such column: deleted_at*.\n\n**2. Menghitung di Collection untuk data besar**\n\n`Book::all()->where('stock', 0)` mengambil semua buku dulu. Untuk ribuan baris, pakai `Book::where('stock', 0)->get()`.\n\n**3. Kaget data terhapus masih memenuhi aturan unique**\n\nBaris yang di-soft-delete masih ada di tabel, sehingga judul atau slug unik tetap dianggap terpakai."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Saat model dengan SoftDeletes dihapus, yang terjadi adalah...",
+          "options": [
+            "Baris langsung dibuang permanen dari tabel",
+            "Seluruh isi tabel books dikosongkan",
+            "Kolom title diubah menjadi teks kosong",
+            "Kolom deleted_at diisi dan baris disembunyikan"
+          ],
+          "answer": 3,
+          "explanation": "Soft delete seperti tempat sampah.",
+          "remedial": "- SoftDeletes + kolom deleted_at (softDeletes()) menyembunyikan baris yang dihapus.\n- withTrashed, onlyTrashed, restore, forceDelete, trashed.\n- Collection: sum, map, filter, where, sortBy, take, countBy, groupBy, pluck, implode.\n- Collection bekerja di memori; untuk data besar saring dan rangkum di query."
+        },
+        {
+          "question": "Mengembalikan buku yang sudah di-soft-delete memakai...",
+          "options": [
+            "restore()",
+            "undo()",
+            "save()",
+            "recover()"
+          ],
+          "answer": 0,
+          "explanation": "restore mengosongkan deleted_at.",
+          "remedial": "- SoftDeletes + kolom deleted_at (softDeletes()) menyembunyikan baris yang dihapus.\n- withTrashed, onlyTrashed, restore, forceDelete, trashed.\n- Collection: sum, map, filter, where, sortBy, take, countBy, groupBy, pluck, implode.\n- Collection bekerja di memori; untuk data besar saring dan rangkum di query."
+        },
+        {
+          "question": "Menampilkan buku termasuk yang terhapus memakai...",
+          "options": [
+            "Book::all()",
+            "Book::withTrashed()",
+            "Book::onlyActive()",
+            "Book::includeDeleted()"
+          ],
+          "answer": 1,
+          "explanation": "withTrashed ikut menampilkan yang terhapus.",
+          "remedial": "- SoftDeletes + kolom deleted_at (softDeletes()) menyembunyikan baris yang dihapus.\n- withTrashed, onlyTrashed, restore, forceDelete, trashed.\n- Collection: sum, map, filter, where, sortBy, take, countBy, groupBy, pluck, implode.\n- Collection bekerja di memori; untuk data besar saring dan rangkum di query."
+        },
+        {
+          "question": "Kenapa untuk ribuan baris lebih baik where di query daripada di Collection?",
+          "options": [
+            "Collection sama sekali tidak punya method where",
+            "Query database tidak bisa menyaring kolom angka",
+            "Collection otomatis menghapus data yang sudah lama",
+            "Collection bekerja setelah semua baris diambil ke memori"
+          ],
+          "answer": 3,
+          "explanation": "Saring di database supaya hemat.",
+          "remedial": "- SoftDeletes + kolom deleted_at (softDeletes()) menyembunyikan baris yang dihapus.\n- withTrashed, onlyTrashed, restore, forceDelete, trashed.\n- Collection: sum, map, filter, where, sortBy, take, countBy, groupBy, pluck, implode.\n- Collection bekerja di memori; untuk data besar saring dan rangkum di query."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "$books->sortByDesc('price')->first() menghasilkan...",
+      "options": [
+        "Buku dengan harga terendah",
+        "Buku pertama yang ditambahkan",
+        "Buku dengan harga tertinggi",
+        "Jumlah semua harga"
+      ],
+      "answer": 2,
+      "explanation": "Urutkan turun lalu ambil yang pertama."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Tempat sampah buku",
+      "pembuka": "Aktifkan soft delete dan olah Collection.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan data contoh (modul Query Builder)",
+        "Model Book"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat migration yang menambah softDeletes(), jalankan, lalu tambahkan use SoftDeletes di model.",
+          "kode": "php artisan make:migration add_deleted_at_to_books_table\nphp artisan migrate"
+        },
+        {
+          "teks": "Di tinker, hapus buku id 2 lalu bandingkan Book::count() dan Book::withTrashed()->count().",
+          "kode": "php artisan tinker",
+          "hasil": "= 5\n= 6"
+        },
+        {
+          "teks": "Kembalikan dengan Book::withTrashed()->find(2)->restore()."
+        },
+        {
+          "teks": "Coba method Collection di teori: sum, map, where, countBy, sortByDesc."
+        }
+      ],
+      "penutup": "SoftDeletes menyembunyikan baris lewat deleted_at; restore mengembalikan; Collection mengolah hasil di memori."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "tampilkan buku di tempat sampah lalu hitung rata-rata harga dari Collection.",
+      "code": "$sampah = Book::___()->get();\n\n$rata = Book::all()->___('price');",
+      "answers": [
+        "onlyTrashed",
+        "avg"
+      ],
+      "hasil": "Bumi (kalau sudah dihapus)\nrata-rata harga buku yang terlihat",
+      "kenapa": "onlyTrashed hanya mengambil buku yang sudah di-soft-delete, dan avg menghitung rata-rata kolom price dari Collection."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "SoftDeletes + kolom deleted_at (softDeletes()) menyembunyikan baris yang dihapus.",
+        "withTrashed, onlyTrashed, restore, forceDelete, trashed.",
+        "Collection: sum, map, filter, where, sortBy, take, countBy, groupBy, pluck, implode.",
+        "Collection bekerja di memori; untuk data besar saring dan rangkum di query."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "id": "lv-proyek-01",
+  "moduleId": "lv-proyek",
+  "order": 1,
+  "title": "Rencana Proyek dan Model Tugas",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di proyek akhir ini kamu membangun **Todolist**: aplikasi daftar tugas tempat setiap pengguna bisa mendaftar, masuk, lalu mencatat tugasnya sendiri. Semua yang dipelajari di kelas ini dipakai: migration, Eloquent, relasi, validasi, autentikasi, otorisasi, API, dan testing.\n\nFitur yang dibangun:\n\n1. Daftar akun, masuk, dan keluar.\n2. Tambah, ubah, tandai selesai, dan hapus tugas, hanya untuk tugas milik sendiri.\n3. Filter tugas (semua, belum, selesai), pencarian, halaman per 10 tugas, dan tanda tugas terlambat.\n4. API dengan token supaya tugas bisa dibuka dari aplikasi HP.\n5. Test otomatis untuk setiap fitur, lalu siap deploy.\n\nIbarat membangun rumah: denahnya ditentukan dulu (tabel dan relasi), baru kemudian dinding, pintu, dan kunci (fitur, halaman, dan izin)."
+    },
+    {
+      "type": "theory",
+      "content": "### Tabel tasks\n\n```bash\nphp artisan make:model Task -mf\n```\n\n```text\n   INFO  Model [app/Models/Task.php] created successfully.\n\n   INFO  Factory [database/factories/TaskFactory.php] created successfully.\n\n   INFO  Migration [database/migrations/2026_12_25_100000_create_tasks_table.php] created successfully.\n```\n\n`-mf` membuat model sekaligus migration dan factory. Isi migration:\n\n```php\n<?php\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\nuse Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n        Schema::create('tasks', function (Blueprint $table) {\n            $table->id();\n            $table->foreignId('user_id')->constrained()->cascadeOnDelete();\n            $table->string('title');\n            $table->text('description')->nullable();\n            $table->date('due_date')->nullable();\n            $table->boolean('done')->default(false);\n            $table->timestamps();\n        });\n    }\n\n    public function down(): void\n    {\n        Schema::dropIfExists('tasks');\n    }\n};\n```\n\n- `foreignId('user_id')->constrained()->cascadeOnDelete()`: setiap tugas milik satu pengguna; kalau akun dihapus, tugasnya ikut terhapus.\n- `due_date` (tenggat) dan `description` boleh kosong.\n- `done` bawaan `false`.\n\n### Model\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Factories\\HasFactory;\nuse Illuminate\\Database\\Eloquent\\Model;\nuse Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;\n\n#[Fillable(['title', 'description', 'due_date', 'done'])]\nclass Task extends Model\n{\n    use HasFactory;\n\n    protected $attributes = [\n        'done' => false,\n    ];\n\n    protected function casts(): array\n    {\n        return [\n            'due_date' => 'date',\n            'done' => 'boolean',\n        ];\n    }\n\n    public function user(): BelongsTo\n    {\n        return $this->belongsTo(User::class);\n    }\n}\n```\n\n`$attributes` memberi nilai awal `done = false` pada model baru, sama dengan nilai bawaan di database, sehingga tugas yang baru dibuat langsung bernilai `false`, bukan `null`.\n\n`user_id` sengaja **tidak** ada di `#[Fillable]`. Tugas selalu dibuat lewat relasi `$user->tasks()->create(...)`, sehingga pengguna tidak bisa mengirim `user_id` milik orang lain. Di model `User` ditambahkan relasi `tasks()` (`hasMany`)."
+    },
+    {
+      "type": "theory",
+      "content": "### Factory dan seeder\n\n```php\n<?php\n\nnamespace Database\\Factories;\n\nuse App\\Models\\User;\nuse Illuminate\\Database\\Eloquent\\Factories\\Factory;\n\nclass TaskFactory extends Factory\n{\n    public function definition(): array\n    {\n        return [\n            'user_id' => User::factory(),\n            'title' => fake()->sentence(4),\n            'description' => fake()->optional()->paragraph(),\n            'due_date' => fake()->optional()->dateTimeBetween('-1 week', '+2 weeks'),\n            'done' => false,\n        ];\n    }\n\n    public function selesai(): static\n    {\n        return $this->state(fn (array $attributes) => ['done' => true]);\n    }\n}\n```\n\nSeeder membuat dua pengguna, Rina dengan tiga tugas dan Budi dengan satu tugas:\n\n```php\n<?php\n\nnamespace Database\\Seeders;\n\nuse App\\Models\\User;\nuse Illuminate\\Database\\Seeder;\n\nclass DatabaseSeeder extends Seeder\n{\n    public function run(): void\n    {\n        $rina = User::factory()->create([\n            'name' => 'Rina',\n            'email' => 'rina@contoh.id',\n            'password' => 'rahasia123',\n        ]);\n\n        $rina->tasks()->createMany([\n            ['title' => 'Belajar migration', 'done' => true],\n            ['title' => 'Kerjakan latihan Eloquent', 'due_date' => now()->addDay()],\n            ['title' => 'Kirim laporan magang', 'due_date' => now()->subDays(2)],\n        ]);\n\n        User::factory()->create(['name' => 'Budi', 'email' => 'budi@contoh.id'])\n            ->tasks()->create(['title' => 'Rahasia Budi']);\n    }\n}\n```\n\n```bash\nphp artisan migrate:fresh --seed\n```\n\n```text\n  Dropping all tables ............................................ DONE\n\n   INFO  Preparing database.\n\n  Creating migration table ....................................... DONE\n\n   INFO  Running migrations.\n\n  0001_01_01_000000_create_users_table ........................... DONE\n  0001_01_01_000001_create_cache_table ........................... DONE\n  0001_01_01_000002_create_jobs_table ............................ DONE\n  2026_12_25_100000_create_tasks_table ........................... DONE\n\n\n   INFO  Seeding database.\n```\n\nMencoba relasi di tinker (tanggal menyesuaikan hari dijalankan):\n\n```php\nuse App\\Models\\User;\n\n$rina = User::where('email', 'rina@contoh.id')->first();\n\nforeach ($rina->tasks as $task) {\n    echo ($task->done ? '[x] ' : '[ ] ') . $task->title . ($task->due_date ? ' (tenggat ' . $task->due_date->format('d-m-Y') . ')' : '') . PHP_EOL;\n}\n\necho 'Belum selesai: ' . $rina->tasks()->where('done', false)->count() . PHP_EOL;\necho 'Semua tugas di database: ' . App\\Models\\Task::count() . PHP_EOL;\n```\n\n```text\n[x] Belajar migration\n[ ] Kerjakan latihan Eloquent (tenggat 26-12-2026)\n[ ] Kirim laporan magang (tenggat 23-12-2026)\nBelum selesai: 2\nSemua tugas di database: 4\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. user_id di Fillable**\n\nPengguna bisa mengirim `user_id=2` lewat formulir dan menambah tugas ke akun orang lain. Buat lewat relasi.\n\n**2. Lupa cast boolean dan date**\n\nTanpa cast, `done` dari SQLite bernilai `0`/`1` dan `due_date` berupa teks, sehingga `->format()` error. Cast mengubahnya menjadi `true`/`false` dan objek tanggal.\n\n**3. Menunda test sampai akhir**\n\nTest yang ditulis bersamaan dengan fitur jauh lebih mudah. Mulai sekarang setiap materi menambah test."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "php artisan make:model Task -mf membuat...",
+          "options": [
+            "Model, controller, dan view",
+            "Hanya migration dan seeder",
+            "Model, migration, dan factory",
+            "Model, policy, dan seeder baru"
+          ],
+          "answer": 2,
+          "explanation": "m untuk migration, f untuk factory.",
+          "remedial": "- Todolist: akun, CRUD tugas milik sendiri, filter dan paginasi, API, test, deploy.\n- make:model Task -mf; tabel tasks dengan user_id constrained cascadeOnDelete, due_date nullable, done default false.\n- Cast 'due_date' => 'date' dan 'done' => 'boolean'; user_id tidak di Fillable.\n- Relasi User hasMany Task; factory dengan state selesai; seeder untuk data contoh."
+        },
+        {
+          "question": "cascadeOnDelete() pada user_id artinya...",
+          "options": [
+            "Tugas ikut terhapus saat penggunanya dihapus",
+            "Pengguna ikut terhapus saat tugasnya dihapus",
+            "Tugas tidak bisa dihapus oleh siapa pun",
+            "Semua tugas terhapus otomatis setiap hari"
+          ],
+          "answer": 0,
+          "explanation": "Tidak ada tugas tanpa pemilik.",
+          "remedial": "- Todolist: akun, CRUD tugas milik sendiri, filter dan paginasi, API, test, deploy.\n- make:model Task -mf; tabel tasks dengan user_id constrained cascadeOnDelete, due_date nullable, done default false.\n- Cast 'due_date' => 'date' dan 'done' => 'boolean'; user_id tidak di Fillable.\n- Relasi User hasMany Task; factory dengan state selesai; seeder untuk data contoh."
+        },
+        {
+          "question": "Kenapa user_id tidak dimasukkan ke #[Fillable]?",
+          "options": [
+            "Karena kolom user_id memang tidak ada di tabel tasks sama sekali",
+            "Supaya tugas bisa disimpan tanpa pemilik untuk sementara waktu",
+            "Karena Laravel melarang kolom berisi angka ditulis di dalam Fillable",
+            "Supaya pengguna tidak bisa mengisi pemilik tugas sendiri lewat formulir"
+          ],
+          "answer": 3,
+          "explanation": "Tugas dibuat lewat relasi pengguna.",
+          "remedial": "- Todolist: akun, CRUD tugas milik sendiri, filter dan paginasi, API, test, deploy.\n- make:model Task -mf; tabel tasks dengan user_id constrained cascadeOnDelete, due_date nullable, done default false.\n- Cast 'due_date' => 'date' dan 'done' => 'boolean'; user_id tidak di Fillable.\n- Relasi User hasMany Task; factory dengan state selesai; seeder untuk data contoh."
+        },
+        {
+          "question": "Cast 'done' => 'boolean' membuat nilai done...",
+          "options": [
+            "Selalu bernilai true di PHP",
+            "Berupa teks selesai atau belum",
+            "Tidak bisa diubah setelah dibuat",
+            "Menjadi true atau false di PHP"
+          ],
+          "answer": 3,
+          "explanation": "SQLite menyimpan 0 dan 1.",
+          "remedial": "- Todolist: akun, CRUD tugas milik sendiri, filter dan paginasi, API, test, deploy.\n- make:model Task -mf; tabel tasks dengan user_id constrained cascadeOnDelete, due_date nullable, done default false.\n- Cast 'due_date' => 'date' dan 'done' => 'boolean'; user_id tidak di Fillable.\n- Relasi User hasMany Task; factory dengan state selesai; seeder untuk data contoh."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "$rina->tasks()->create([...]) mengisi kolom user_id dengan...",
+      "options": [
+        "Angka yang dikirim formulir",
+        "Nilai kosong",
+        "id pengguna terakhir di database",
+        "id milik Rina secara otomatis"
+      ],
+      "answer": 3,
+      "explanation": "Relasi hasMany mengisi kunci asingnya."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Fondasi Todolist",
+      "pembuka": "Siapkan tabel, model, factory, dan seeder.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek Laravel baru bernama todolist (laravel new todolist, atau composer create-project laravel/laravel todolist)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat proyek baru dan masuk ke foldernya.",
+          "kode": "composer create-project laravel/laravel todolist\ncd todolist"
+        },
+        {
+          "teks": "Buat model, migration, dan factory, lalu isi seperti di teori (termasuk relasi tasks() di User).",
+          "kode": "php artisan make:model Task -mf"
+        },
+        {
+          "teks": "Isi DatabaseSeeder, lalu jalankan.",
+          "kode": "php artisan migrate:fresh --seed",
+          "hasil": "INFO  Seeding database."
+        },
+        {
+          "teks": "Coba relasi di tinker.",
+          "kode": "php artisan tinker\n> App\\Models\\User::first()->tasks->pluck('title')",
+          "hasil": "Belajar migration\nKerjakan latihan Eloquent\nKirim laporan magang"
+        }
+      ],
+      "penutup": "Tabel tasks dengan user_id cascade, model dengan cast, relasi User hasMany Task, factory dengan state selesai, dan seeder dua pengguna."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi relasi dan cara membuat tugas milik pengguna.",
+      "code": "// app/Models/User.php\npublic function tasks(): HasMany\n{\n    return $this->___(Task::class);\n}\n\n// membuat tugas\n$user->___()->create(['title' => 'Belajar Laravel']);",
+      "answers": [
+        "hasMany",
+        "tasks"
+      ],
+      "hasil": "Tugas baru dengan user_id milik $user",
+      "kenapa": "hasMany menyatakan satu pengguna punya banyak tugas, dan membuat lewat tasks() mengisi user_id otomatis dengan id pengguna itu."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Todolist: akun, CRUD tugas milik sendiri, filter dan paginasi, API, test, deploy.",
+        "make:model Task -mf; tabel tasks dengan user_id constrained cascadeOnDelete, due_date nullable, done default false.",
+        "Cast 'due_date' => 'date' dan 'done' => 'boolean'; user_id tidak di Fillable.",
+        "Relasi User hasMany Task; factory dengan state selesai; seeder untuk data contoh."
+      ]
+    }
+  ]
+}

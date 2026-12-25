@@ -1,0 +1,141 @@
+{
+  "id": "lv-fitur-03",
+  "moduleId": "lv-fitur",
+  "order": 3,
+  "title": "Mengirim Email",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setelah memesan, pembeli toko Ani sering bertanya lewat WhatsApp: \"pesanan saya sudah masuk belum?\". Toko yang rapi mengirim **email konfirmasi** otomatis berisi ringkasan pesanan.\n\nDi Laravel, satu jenis email ditulis sebagai class **Mailable**: subjek, isi (view Blade), dan data yang dibutuhkan. Cara pengirimannya (SMTP, layanan seperti Mailgun/Resend/Amazon SES, atau hanya dicatat di log) diatur di `.env`, sehingga kode tidak perlu berubah saat pindah layanan.\n\nIbarat template surat di kantor: isi surat sudah disiapkan, tinggal diisi nama dan data. Apakah surat dikirim lewat pos, kurir, atau hanya diarsipkan, itu urusan bagian pengiriman."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat Mailable\n\n```bash\nphp artisan make:mail PesananDiterima\n```\n\n```text\n   INFO  Mailable [app/Mail/PesananDiterima.php] created successfully.\n```\n\n```php\n<?php\n\nnamespace App\\Mail;\n\nuse App\\Models\\Book;\nuse Illuminate\\Bus\\Queueable;\nuse Illuminate\\Mail\\Mailable;\nuse Illuminate\\Mail\\Mailables\\Content;\nuse Illuminate\\Mail\\Mailables\\Envelope;\nuse Illuminate\\Queue\\SerializesModels;\n\nclass PesananDiterima extends Mailable\n{\n    use Queueable, SerializesModels;\n\n    public function __construct(\n        public string $nama,\n        public Book $book,\n        public int $jumlah,\n    ) {}\n\n    public function envelope(): Envelope\n    {\n        return new Envelope(subject: 'Pesanan kamu sudah kami terima');\n    }\n\n    public function content(): Content\n    {\n        return new Content(view: 'mail.pesanan-diterima');\n    }\n}\n```\n\nProperti `public` di constructor otomatis bisa dipakai di view. View `resources/views/mail/pesanan-diterima.blade.php`:\n\n```blade\n<h1>Halo, {{ $nama }}!</h1>\n<p>Terima kasih sudah berbelanja di Toko Buku Ani.</p>\n<p>{{ $jumlah }} x {{ $book->title }} = Rp{{ number_format($book->price * $jumlah, 0, ',', '.') }}</p>\n<p>Pesanan akan kami kirim dalam 1-2 hari kerja.</p>\n```\n\n### Mengirim dari controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Mail\\PesananDiterima;\nuse App\\Models\\Book;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Mail;\n\nclass OrderController extends Controller\n{\n    public function store(Request $request)\n    {\n        $data = $request->validate([\n            'nama' => ['required', 'string', 'max:100'],\n            'email' => ['required', 'email'],\n            'book_id' => ['required', 'exists:books,id'],\n            'jumlah' => ['required', 'integer', 'min:1'],\n        ]);\n\n        $book = Book::find($data['book_id']);\n\n        Mail::to($data['email'])->send(new PesananDiterima($data['nama'], $book, $data['jumlah']));\n\n        return back()->with('status', 'Pesanan diterima. Cek email kamu.');\n    }\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Pengaturan di .env\n\nSaat belajar, email tidak benar-benar dikirim. `MAIL_MAILER=log` (bawaan proyek baru) menulis email ke `storage/logs/laravel.log`:\n\n```text\nMAIL_MAILER=log\nMAIL_FROM_ADDRESS=\"toko@bukuani.id\"\nMAIL_FROM_NAME=\"Toko Buku Ani\"\n```\n\nSetelah satu pesanan, isi log (sebagian; baris pertama di log diawali tanggal dan `local.DEBUG:`):\n\n```text\nFrom: Toko Buku Ani <toko@bukuani.id>\nTo: rina@contoh.id\nSubject: Pesanan kamu sudah kami terima\n<h1>Halo, Rina!</h1>\n<p>Terima kasih sudah berbelanja di Toko Buku Ani.</p>\n<p>2 x Laskar Pelangi = Rp178.000</p>\n<p>Pesanan akan kami kirim dalam 1-2 hari kerja.</p>\n```\n\nDi server, ganti `MAIL_MAILER` menjadi `smtp` (isi `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) atau layanan pengiriman email lain. Kodenya tetap sama.\n\n### Menguji\n\n```php\npublic function test_email_terkirim(): void\n{\n    Mail::fake();\n    $this->seed();\n\n    $this->post('/pesan', ['nama' => 'Rina', 'email' => 'rina@contoh.id', 'book_id' => 1, 'jumlah' => 2])\n        ->assertSessionHas('status');\n\n    Mail::assertSent(PesananDiterima::class, function (PesananDiterima $mail) {\n        return $mail->hasTo('rina@contoh.id') && $mail->jumlah === 2;\n    });\n}\n\npublic function test_isi_email(): void\n{\n    $this->seed();\n\n    $mail = new PesananDiterima('Rina', Book::find(1), 2);\n\n    $mail->assertHasSubject('Pesanan kamu sudah kami terima');\n    $mail->assertSeeInHtml('2 x Laskar Pelangi = Rp178.000');\n}\n```\n\n```text\n PASS  Tests\\Feature\\EmailTest\n✓ email terkirim                                                       0.11s\n✓ isi email                                                            0.01s\nTests:    2 passed (4 assertions)\n```\n\n`Mail::fake()` mencegah email terkirim dan mencatat setiap Mailable, sehingga bisa diperiksa dengan `Mail::assertSent`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menulis kata sandi email di kode**\n\nKata sandi SMTP ditulis di `.env`, bukan di `config/mail.php` atau controller, dan `.env` tidak masuk Git.\n\n**2. Mengirim email sungguhan saat test**\n\nTanpa `Mail::fake()`, test bisa mengirim email ke alamat asli. `phpunit.xml` bawaan sudah memakai `MAIL_MAILER=array`, tapi tetap pakai `Mail::fake()` untuk memeriksa isinya.\n\n**3. Pengunjung menunggu email terkirim**\n\nMengirim lewat SMTP bisa makan beberapa detik. Selama itu halaman tidak merespons. Solusinya antrean (queue), materi berikutnya."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Satu jenis email di Laravel ditulis sebagai class...",
+          "options": [
+            "Middleware",
+            "Mailable",
+            "Seeder",
+            "Policy"
+          ],
+          "answer": 1,
+          "explanation": "Dibuat dengan make:mail.",
+          "remedial": "- make:mail membuat Mailable: envelope() untuk subjek, content() untuk view.\n- Properti public di constructor tersedia di view email.\n- Mail::to($email)->send(new NamaMailable(...)); cara kirim diatur di .env (log, smtp, layanan lain).\n- Uji dengan Mail::fake() dan Mail::assertSent; periksa isi dengan assertSeeInHtml."
+        },
+        {
+          "question": "MAIL_MAILER=log membuat email...",
+          "options": [
+            "Ditulis ke storage/logs/laravel.log tanpa dikirim",
+            "Dikirim lewat SMTP Gmail milik pemilik toko buku",
+            "Ditampilkan langsung di halaman web milik pembeli",
+            "Dihapus begitu selesai dibuat tanpa dicatat di mana pun"
+          ],
+          "answer": 0,
+          "explanation": "Cocok untuk belajar di laptop.",
+          "remedial": "- make:mail membuat Mailable: envelope() untuk subjek, content() untuk view.\n- Properti public di constructor tersedia di view email.\n- Mail::to($email)->send(new NamaMailable(...)); cara kirim diatur di .env (log, smtp, layanan lain).\n- Uji dengan Mail::fake() dan Mail::assertSent; periksa isi dengan assertSeeInHtml."
+        },
+        {
+          "question": "Properti public di constructor Mailable...",
+          "options": [
+            "Otomatis bisa dipakai di view email",
+            "Dikirim sebagai lampiran file email",
+            "Disimpan otomatis ke tabel database",
+            "Hanya bisa dibaca di dalam controller"
+          ],
+          "answer": 0,
+          "explanation": "Misalnya $nama dan $book.",
+          "remedial": "- make:mail membuat Mailable: envelope() untuk subjek, content() untuk view.\n- Properti public di constructor tersedia di view email.\n- Mail::to($email)->send(new NamaMailable(...)); cara kirim diatur di .env (log, smtp, layanan lain).\n- Uji dengan Mail::fake() dan Mail::assertSent; periksa isi dengan assertSeeInHtml."
+        },
+        {
+          "question": "Mail::fake() di test gunanya...",
+          "options": [
+            "Mengirim email ke alamat palsu yang ada di internet",
+            "Mencegah email terkirim dan mencatatnya untuk diperiksa",
+            "Membuat akun email baru untuk setiap pengguna di test",
+            "Mempercepat pengiriman email lewat server SMTP sungguhan"
+          ],
+          "answer": 1,
+          "explanation": "Diperiksa dengan Mail::assertSent.",
+          "remedial": "- make:mail membuat Mailable: envelope() untuk subjek, content() untuk view.\n- Properti public di constructor tersedia di view email.\n- Mail::to($email)->send(new NamaMailable(...)); cara kirim diatur di .env (log, smtp, layanan lain).\n- Uji dengan Mail::fake() dan Mail::assertSent; periksa isi dengan assertSeeInHtml."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Toko pindah dari SMTP ke layanan pengiriman email lain. Yang perlu diubah...",
+      "options": [
+        "Semua class Mailable dan isinya ditulis ulang dari awal",
+        "Semua view email harus diganti mengikuti layanan baru",
+        "Route pesanan dan controller-nya diubah ke layanan baru",
+        "Pengaturan MAIL_ di .env, bukan class Mailable"
+      ],
+      "answer": 3,
+      "explanation": "Cara kirim terpisah dari isi email."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Email konfirmasi",
+      "pembuka": "Kirim email saat pesanan masuk.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books (modul Database)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat Mailable dan view email seperti di teori.",
+          "kode": "php artisan make:mail PesananDiterima"
+        },
+        {
+          "teks": "Pastikan .env memakai MAIL_MAILER=log, lalu ubah MAIL_FROM_ADDRESS dan MAIL_FROM_NAME."
+        },
+        {
+          "teks": "Kirim satu email dari tinker.",
+          "kode": "php artisan tinker\n> Mail::to('rina@contoh.id')->send(new App\\Mail\\PesananDiterima('Rina', App\\Models\\Book::find(1), 2))"
+        },
+        {
+          "teks": "Buka storage/logs/laravel.log dan cari subjeknya.",
+          "hasil": "Subject: Pesanan kamu sudah kami terima"
+        }
+      ],
+      "penutup": "Mailable berisi subjek dan view; Mail::to()->send() mengirim; cara kirim diatur di .env; uji dengan Mail::fake."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "kirim email konfirmasi ke pembeli.",
+      "code": "Mail::___($data['email'])->___(new PesananDiterima($data['nama'], $book, $data['jumlah']));",
+      "answers": [
+        "to",
+        "send"
+      ],
+      "hasil": "Email tercatat di storage/logs/laravel.log",
+      "kenapa": "to menentukan alamat penerima, dan send mengirim Mailable PesananDiterima lewat mailer yang diatur di .env."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "make:mail membuat Mailable: envelope() untuk subjek, content() untuk view.",
+        "Properti public di constructor tersedia di view email.",
+        "Mail::to($email)->send(new NamaMailable(...)); cara kirim diatur di .env (log, smtp, layanan lain).",
+        "Uji dengan Mail::fake() dan Mail::assertSent; periksa isi dengan assertSeeInHtml."
+      ]
+    }
+  ]
+}

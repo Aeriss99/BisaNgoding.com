@@ -1,0 +1,143 @@
+{
+  "id": "lv-fitur-01",
+  "moduleId": "lv-fitur",
+  "order": 1,
+  "title": "Mengunggah File",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Katalog toko Ani masih berupa teks. Pembeli ingin melihat **sampul buku**. Admin perlu mengunggah gambar dari laptopnya, lalu gambar itu disimpan di server dan ditampilkan di halaman buku.\n\nMengunggah file butuh tiga hal:\n\n1. Formulir dengan `enctype=\"multipart/form-data\"` supaya isi file ikut terkirim, bukan hanya namanya.\n2. Validasi: hanya gambar, dengan ukuran yang wajar.\n3. Menyimpan file di tempat yang aman dengan nama yang tidak bisa ditebak, lalu mencatat lokasinya (path) di database.\n\nIbarat menitipkan barang di loket penitipan: barang disimpan di rak, kamu diberi nomor tiket. Database hanya menyimpan \"nomor tiket\" (path file), bukan barangnya."
+    },
+    {
+      "type": "theory",
+      "content": "### Kolom untuk path\n\nMigration menambah kolom `cover_path` (teks, boleh kosong) di tabel `books`, dan `cover_path` ditambahkan ke `#[Fillable]` model `Book`.\n\n### Formulir\n\n```blade\n<x-layout>\n    <h1>Sampul: {{ $book->title }}</h1>\n\n    <form method=\"POST\" action=\"{{ route('books.cover.update', $book) }}\" enctype=\"multipart/form-data\">\n        @csrf\n        @method('PUT')\n        <input type=\"file\" name=\"cover\" accept=\"image/*\">\n        @error('cover') <p>{{ $message }}</p> @enderror\n        <button>Unggah</button>\n    </form>\n</x-layout>\n```\n\nTanpa `enctype=\"multipart/form-data\"`, `$request->file('cover')` bernilai `null`.\n\n### Controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\Book;\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Storage;\n\nclass BookCoverController extends Controller\n{\n    public function edit(Book $book)\n    {\n        return view('books.cover', ['book' => $book]);\n    }\n\n    public function update(Request $request, Book $book)\n    {\n        $request->validate([\n            'cover' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],\n        ]);\n\n        if ($book->cover_path) {\n            Storage::disk('public')->delete($book->cover_path);\n        }\n\n        $path = $request->file('cover')->store('covers', 'public');\n\n        $book->update(['cover_path' => $path]);\n\n        return back()->with('status', 'Sampul diperbarui.');\n    }\n}\n```\n\n```php\nRoute::get('/buku/{book}/sampul', [BookCoverController::class, 'edit'])->name('books.cover.edit');\nRoute::put('/buku/{book}/sampul', [BookCoverController::class, 'update'])->name('books.cover.update');\n```\n\n- `image` dan `mimes:...` memeriksa isi file, bukan hanya akhiran namanya. `max:2048` berarti maksimal 2048 KB (2 MB).\n- `store('covers', 'public')` menyimpan ke folder `covers` di disk `public` dengan **nama acak** dan mengembalikan path-nya.\n- Sampul lama dihapus supaya tidak menumpuk."
+    },
+    {
+      "type": "theory",
+      "content": "### Hasilnya\n\nPath yang tersimpan di kolom `cover_path` (nama berbeda setiap unggahan):\n\n```text\ncovers/qlfDBYe1wAtVHIp6xZeDG9GnsyPvxFmAUJ62BAqa.jpg\n```\n\nMengunggah file PDF:\n\n```text\nThe cover field must be an image.\nThe cover field must be a file of type: jpg, jpeg, png, webp.\n```\n\nMengunggah gambar 3 MB:\n\n```text\nThe cover field must not be greater than 2048 kilobytes.\n```\n\n(Pesan bisa diterjemahkan seperti di modul Validasi.)\n\n### Menguji tanpa file sungguhan\n\n```php\npublic function test_unggah_sampul(): void\n{\n    Storage::fake('public');\n    $this->seed();\n\n    $this->put('/buku/1/sampul', [\n        'cover' => UploadedFile::fake()->image('laskar.jpg', 600, 900),\n    ])->assertRedirect();\n\n    $path = Book::find(1)->cover_path;\n    Storage::disk('public')->assertExists($path);\n    $this->assertStringStartsWith('covers/', $path);\n}\n\npublic function test_bukan_gambar_ditolak(): void\n{\n    Storage::fake('public');\n    $this->seed();\n\n    $this->put('/buku/1/sampul', [\n        'cover' => UploadedFile::fake()->create('katalog.pdf', 100, 'application/pdf'),\n    ])->assertSessionHasErrors('cover');\n\n    $this->put('/buku/1/sampul', [\n        'cover' => UploadedFile::fake()->image('besar.jpg')->size(3000),\n    ])->assertSessionHasErrors('cover');\n}\n```\n\n```text\n PASS  Tests\\Feature\\SampulTest\n✓ unggah sampul                                                        0.01s\n✓ bukan gambar ditolak                                                 0.01s\n```\n\n- `Storage::fake('public')` mengganti disk dengan folder sementara, sehingga test tidak mengotori folder asli.\n- `UploadedFile::fake()->image(...)` membuat gambar palsu; `->size(3000)` membuatnya seolah berukuran 3000 KB."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Memakai nama asli file**\n\n`getClientOriginalName()` bisa berisi nama yang sama dengan file lain (tertimpa) atau karakter aneh. `store()` memberi nama acak yang aman.\n\n**2. Hanya memeriksa akhiran nama**\n\nFile berbahaya bisa diberi nama `sampul.jpg`. Aturan `image`/`mimes` memeriksa isi file.\n\n**3. Batas ukuran di PHP**\n\nKalau file besar langsung gagal sebelum sampai validasi, periksa `upload_max_filesize` dan `post_max_size` di `php.ini` (bawaan sering 2 MB dan 8 MB)."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Formulir unggah file wajib memakai...",
+          "options": [
+            "method=\"GET\" pada tag form",
+            "enctype=\"text/plain\" pada form",
+            "enctype=\"multipart/form-data\"",
+            "accept=\"file/*\" pada tombol"
+          ],
+          "answer": 2,
+          "explanation": "Tanpa itu isi file tidak terkirim.",
+          "remedial": "- Formulir unggah memakai enctype=\"multipart/form-data\".\n- Validasi file: image, mimes:jpg,png,..., max:KB.\n- $request->file('cover')->store('folder', 'public') menyimpan dengan nama acak dan mengembalikan path.\n- Simpan path di database; hapus file lama; uji dengan Storage::fake dan UploadedFile::fake."
+        },
+        {
+          "question": "$request->file('cover')->store('covers', 'public') mengembalikan...",
+          "options": [
+            "Path file dengan nama acak di folder covers",
+            "Isi file gambar dalam bentuk teks panjang",
+            "Nama asli file dari laptop admin toko",
+            "Alamat lengkap file di situs penyimpanan lain"
+          ],
+          "answer": 0,
+          "explanation": "Path itu disimpan di database.",
+          "remedial": "- Formulir unggah memakai enctype=\"multipart/form-data\".\n- Validasi file: image, mimes:jpg,png,..., max:KB.\n- $request->file('cover')->store('folder', 'public') menyimpan dengan nama acak dan mengembalikan path.\n- Simpan path di database; hapus file lama; uji dengan Storage::fake dan UploadedFile::fake."
+        },
+        {
+          "question": "Aturan 'max:2048' untuk file berarti...",
+          "options": [
+            "Maksimal 2048 piksel",
+            "Maksimal 2048 KB",
+            "Maksimal 2048 karakter nama",
+            "Maksimal 2048 file"
+          ],
+          "answer": 1,
+          "explanation": "Untuk file, angkanya dalam kilobyte.",
+          "remedial": "- Formulir unggah memakai enctype=\"multipart/form-data\".\n- Validasi file: image, mimes:jpg,png,..., max:KB.\n- $request->file('cover')->store('folder', 'public') menyimpan dengan nama acak dan mengembalikan path.\n- Simpan path di database; hapus file lama; uji dengan Storage::fake dan UploadedFile::fake."
+        },
+        {
+          "question": "Storage::fake('public') di test gunanya...",
+          "options": [
+            "Memakai disk sementara supaya folder asli tidak terisi",
+            "Menghapus semua file asli di folder storage aplikasi",
+            "Membuat gambar palsu berukuran besar untuk diunggah",
+            "Mematikan semua aturan validasi file di controller"
+          ],
+          "answer": 0,
+          "explanation": "Gambar palsu dibuat dengan UploadedFile::fake().",
+          "remedial": "- Formulir unggah memakai enctype=\"multipart/form-data\".\n- Validasi file: image, mimes:jpg,png,..., max:KB.\n- $request->file('cover')->store('folder', 'public') menyimpan dengan nama acak dan mengembalikan path.\n- Simpan path di database; hapus file lama; uji dengan Storage::fake dan UploadedFile::fake."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kenapa database menyimpan path file, bukan isi file?",
+      "options": [
+        "Database sama sekali tidak bisa menyimpan data berupa teks",
+        "Isi file disimpan di disk; database cukup mencatat lokasinya",
+        "Supaya file bisa dibuka langsung tanpa perlu menyalakan server",
+        "Karena menyimpan path lebih aman daripada memvalidasi file"
+      ],
+      "answer": 1,
+      "explanation": "Seperti nomor tiket penitipan barang."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Sampul buku",
+      "pembuka": "Unggah sampul untuk satu buku.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books (modul Database)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat migration kolom cover_path, tambahkan ke Fillable model Book, lalu migrate.",
+          "kode": "php artisan make:migration add_cover_path_to_books_table\nphp artisan migrate"
+        },
+        {
+          "teks": "Buat BookCoverController, view books/cover.blade.php, dan route seperti di teori.",
+          "kode": "php artisan make:controller BookCoverController"
+        },
+        {
+          "teks": "Buka /buku/1/sampul dan unggah gambar JPG kecil.",
+          "hasil": "Sampul diperbarui."
+        },
+        {
+          "teks": "Lihat file yang tersimpan, lalu coba unggah file PDF.",
+          "kode": "ls storage/app/public/covers",
+          "hasil": "The cover field must be an image."
+        }
+      ],
+      "penutup": "Formulir multipart, validasi image/mimes/max, store() dengan nama acak, simpan path di database, uji dengan Storage::fake."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "simpan sampul di disk public dan catat path-nya.",
+      "code": "$path = $request->file('cover')->___('covers', '___');\n\n$book->update(['cover_path' => $path]);",
+      "answers": [
+        "store",
+        "public"
+      ],
+      "hasil": "File tersimpan di storage/app/public/covers dengan nama acak",
+      "kenapa": "store menyimpan file dengan nama acak di folder covers pada disk public, lalu mengembalikan path yang dicatat di kolom cover_path."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Formulir unggah memakai enctype=\"multipart/form-data\".",
+        "Validasi file: image, mimes:jpg,png,..., max:KB.",
+        "$request->file('cover')->store('folder', 'public') menyimpan dengan nama acak dan mengembalikan path.",
+        "Simpan path di database; hapus file lama; uji dengan Storage::fake dan UploadedFile::fake."
+      ]
+    }
+  ]
+}
