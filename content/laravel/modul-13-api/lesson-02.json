@@ -1,0 +1,145 @@
+{
+  "id": "lv-api-02",
+  "moduleId": "lv-api",
+  "order": 2,
+  "title": "Controller API dan apiResource",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Aplikasi HP Ani tidak hanya membaca daftar buku. Admin juga ingin menambah buku, mengubah stok, dan menghapus buku langsung dari HP. Menulis tiap route satu per satu di `routes/api.php` dengan closure akan cepat berantakan.\n\nAPI yang rapi mengikuti pola **REST**: satu alamat untuk satu jenis data (`/api/books`), dan **metode HTTP** menentukan aksinya:\n\n| Metode | Alamat | Aksi |\n|---|---|---|\n| GET | /api/books | daftar buku |\n| POST | /api/books | tambah buku |\n| GET | /api/books/1 | satu buku |\n| PUT/PATCH | /api/books/1 | ubah buku |\n| DELETE | /api/books/1 | hapus buku |\n\nIbarat loket di kantor pos: alamat loketnya sama, tapi formulir yang kamu bawa (kirim, ambil, ubah, batalkan) menentukan apa yang dikerjakan petugas."
+    },
+    {
+      "type": "theory",
+      "content": "### Controller API\n\n```bash\nphp artisan make:controller Api/BookController --api --model=Book\n```\n\n```text\n   INFO  Controller [app/Http/Controllers/Api/BookController.php] created successfully.\n```\n\nOpsi `--api` membuat lima method tanpa `create` dan `edit`, karena API tidak menampilkan formulir:\n\n```text\n14:    public function index()\n22:    public function store(Request $request)\n30:    public function show(Book $book)\n38:    public function update(Request $request, Book $book)\n46:    public function destroy(Book $book)\n```\n\nIsi controller:\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers\\Api;\n\nuse App\\Http\\Controllers\\Controller;\nuse App\\Models\\Book;\nuse Illuminate\\Http\\Request;\n\nclass BookController extends Controller\n{\n    public function index()\n    {\n        return Book::orderBy('title')->get();\n    }\n\n    public function store(Request $request)\n    {\n        $data = $request->validate([\n            'title' => ['required', 'string', 'max:150'],\n            'author' => ['required', 'string', 'max:100'],\n            'price' => ['required', 'integer', 'min:1000'],\n            'category_id' => ['nullable', 'exists:categories,id'],\n        ]);\n\n        return Book::create($data);\n    }\n\n    public function show(Book $book)\n    {\n        return $book;\n    }\n\n    public function update(Request $request, Book $book)\n    {\n        $data = $request->validate([\n            'price' => ['sometimes', 'integer', 'min:1000'],\n            'stock' => ['sometimes', 'integer', 'min:0'],\n        ]);\n\n        $book->update($data);\n\n        return $book;\n    }\n\n    public function destroy(Book $book)\n    {\n        $book->delete();\n\n        return response()->noContent();\n    }\n}\n```\n\n- `store` mengembalikan model baru. Laravel otomatis memberi kode **201 Created** karena model itu baru dibuat.\n- `destroy` mengembalikan `response()->noContent()`, yaitu **204 No Content** tanpa isi."
+    },
+    {
+      "type": "theory",
+      "content": "### Satu baris untuk lima route\n\n```php\nRoute::apiResource('books', BookController::class);\n```\n\n```text\n  GET|HEAD        api/books ........... books.index › Api\\BookController@index\n  POST            api/books ........... books.store › Api\\BookController@store\n  GET|HEAD        api/books/{book} ...... books.show › Api\\BookController@show\n  PUT|PATCH       api/books/{book} .. books.update › Api\\BookController@update\n  DELETE          api/books/{book} books.destroy › Api\\BookController@destroy\n\n                                                            Showing [5] routes\n```\n\n### Mencoba\n\nMenambah buku:\n\n```bash\ncurl -X POST http://127.0.0.1:8000/api/books \\\n  -H 'Accept: application/json' -H 'Content-Type: application/json' \\\n  -d '{\"title\":\"Negeri 5 Menara\",\"author\":\"Ahmad Fuadi\",\"price\":79000,\"category_id\":1}'\n```\n\n```text\n{\"title\":\"Negeri 5 Menara\",\"author\":\"Ahmad Fuadi\",\"price\":79000,\"category_id\":1,\"updated_at\":\"2026-12-25T09:52:51.000000Z\",\"created_at\":\"2026-12-25T09:52:51.000000Z\",\"id\":7}\nstatus: 201\n```\n\nMengubah stok buku nomor 2 (PATCH hanya mengirim kolom yang berubah):\n\n```text\n{\"id\":2,\"category_id\":1,\"title\":\"Bumi\",\"author\":\"Tere Liye\",\"price\":95000,\"stock\":5,\"year\":2014,\"created_at\":null,\"updated_at\":\"2026-12-25T09:52:53.000000Z\"}\nstatus: 200\n```\n\nMenghapus buku nomor 5:\n\n```text\nstatus: 204\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Memakai Route::resource untuk API**\n\n`resource` membuat juga route `create` dan `edit` yang menampilkan formulir. Untuk API pakai `apiResource`.\n\n**2. Lupa header Content-Type**\n\nTanpa `Content-Type: application/json`, isi `-d` tidak dibaca sebagai JSON dan validasi gagal karena semua kolom dianggap kosong.\n\n**3. Mengembalikan 200 untuk semua hal**\n\nKode status adalah bagian dari jawaban: 201 untuk data baru, 204 untuk hapus, 404 untuk tidak ada, 422 untuk isian salah. Aplikasi HP membaca kode ini untuk menentukan tampilan."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Menambah buku baru di API REST memakai...",
+          "options": [
+            "GET /api/books/tambah",
+            "PUT /api/books",
+            "POST /api/books",
+            "DELETE /api/books"
+          ],
+          "answer": 2,
+          "explanation": "POST ke alamat koleksi.",
+          "remedial": "- REST: GET daftar/satu, POST tambah, PUT/PATCH ubah, DELETE hapus pada alamat yang sama.\n- make:controller Api/BookController --api --model=Book: lima method tanpa create/edit.\n- Route::apiResource('books', ...) mendaftarkan lima route.\n- Model baru dari store -> 201; response()->noContent() -> 204."
+        },
+        {
+          "question": "Opsi --api di make:controller membuat controller tanpa method...",
+          "options": [
+            "create dan edit",
+            "index dan show",
+            "store dan update",
+            "destroy"
+          ],
+          "answer": 0,
+          "explanation": "API tidak menampilkan formulir.",
+          "remedial": "- REST: GET daftar/satu, POST tambah, PUT/PATCH ubah, DELETE hapus pada alamat yang sama.\n- make:controller Api/BookController --api --model=Book: lima method tanpa create/edit.\n- Route::apiResource('books', ...) mendaftarkan lima route.\n- Model baru dari store -> 201; response()->noContent() -> 204."
+        },
+        {
+          "question": "Route::apiResource('books', BookController::class) membuat...",
+          "options": [
+            "Lima route REST untuk buku",
+            "Tujuh route termasuk formulir",
+            "Satu route GET saja",
+            "Halaman admin buku"
+          ],
+          "answer": 0,
+          "explanation": "index, store, show, update, destroy.",
+          "remedial": "- REST: GET daftar/satu, POST tambah, PUT/PATCH ubah, DELETE hapus pada alamat yang sama.\n- make:controller Api/BookController --api --model=Book: lima method tanpa create/edit.\n- Route::apiResource('books', ...) mendaftarkan lima route.\n- Model baru dari store -> 201; response()->noContent() -> 204."
+        },
+        {
+          "question": "Kode status saat store mengembalikan model yang baru dibuat adalah...",
+          "options": [
+            "200 OK",
+            "201 Created",
+            "204 No Content",
+            "302 Found"
+          ],
+          "answer": 1,
+          "explanation": "Laravel memberi 201 untuk model baru.",
+          "remedial": "- REST: GET daftar/satu, POST tambah, PUT/PATCH ubah, DELETE hapus pada alamat yang sama.\n- make:controller Api/BookController --api --model=Book: lima method tanpa create/edit.\n- Route::apiResource('books', ...) mendaftarkan lima route.\n- Model baru dari store -> 201; response()->noContent() -> 204."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "response()->noContent() di destroy menghasilkan...",
+      "options": [
+        "200 dengan model yang dihapus",
+        "204 tanpa isi",
+        "404 Not Found",
+        "201 Created"
+      ],
+      "answer": 1,
+      "explanation": "Hapus berhasil tanpa isi balasan."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: CRUD lewat API",
+      "pembuka": "Buat controller API lengkap untuk buku.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "curl (sudah ada di Windows 10+, macOS, dan Linux) atau aplikasi seperti Postman/Bruno",
+        "routes/api.php dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat controller API dan isi seperti di teori.",
+          "kode": "php artisan make:controller Api/BookController --api --model=Book"
+        },
+        {
+          "teks": "Ganti isi routes/api.php dengan Route::apiResource('books', BookController::class) lalu lihat daftarnya.",
+          "kode": "php artisan route:list --path=api"
+        },
+        {
+          "teks": "Tambah buku dengan curl (perintah di teori).",
+          "hasil": "status: 201"
+        },
+        {
+          "teks": "Ubah stok buku nomor 2, lalu hapus buku nomor 5.",
+          "kode": "curl -X PATCH http://127.0.0.1:8000/api/books/2 -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{\"stock\":5}'\ncurl -i -X DELETE http://127.0.0.1:8000/api/books/5 -H 'Accept: application/json'",
+          "hasil": "HTTP/1.1 204 No Content"
+        }
+      ],
+      "penutup": "REST: satu alamat per jenis data, metode HTTP menentukan aksi; apiResource membuat lima route; kode status 201/204 ikut menjawab."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "daftarkan lima route API buku dan balas hapus dengan 204.",
+      "code": "// routes/api.php\nRoute::___('books', BookController::class);\n\n// destroy()\nreturn response()->___();",
+      "answers": [
+        "apiResource",
+        "noContent"
+      ],
+      "hasil": "Lima route REST; DELETE -> 204",
+      "kenapa": "apiResource mendaftarkan index, store, show, update, dan destroy tanpa route formulir, dan noContent membalas hapus dengan 204 tanpa isi."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "REST: GET daftar/satu, POST tambah, PUT/PATCH ubah, DELETE hapus pada alamat yang sama.",
+        "make:controller Api/BookController --api --model=Book: lima method tanpa create/edit.",
+        "Route::apiResource('books', ...) mendaftarkan lima route.",
+        "Model baru dari store -> 201; response()->noContent() -> 204."
+      ]
+    }
+  ]
+}

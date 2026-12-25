@@ -1,0 +1,144 @@
+{
+  "id": "lv-api-04",
+  "moduleId": "lv-api",
+  "order": 4,
+  "title": "Validasi dan Error di API",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di halaman web, kalau isian salah, Laravel mengembalikan pengguna ke formulir dengan pesan error (modul Validasi). Aplikasi HP tidak punya \"halaman sebelumnya\" untuk dikembalikan. Ia butuh jawaban JSON yang menjelaskan **kolom mana yang salah dan kenapa**, supaya bisa menampilkan tanda merah di kolom yang tepat.\n\nKabar baiknya, aturan validasi yang sama tetap dipakai. Laravel melihat bahwa klien meminta JSON (alamat `api/*` atau header `Accept: application/json`) lalu otomatis menjawab dengan kode **422 Unprocessable Content** dan daftar error per kolom.\n\nIbarat formulir pengiriman yang dikembalikan petugas lewat pesan singkat: \"kolom alamat kosong, kode pos salah\", sehingga kamu tahu persis bagian mana yang harus diperbaiki."
+    },
+    {
+      "type": "theory",
+      "content": "### Form Request untuk API\n\n```php\n<?php\n\nnamespace App\\Http\\Requests;\n\nuse Illuminate\\Foundation\\Http\\FormRequest;\n\nclass StoreBookRequest extends FormRequest\n{\n    public function authorize(): bool\n    {\n        return true;\n    }\n\n    public function rules(): array\n    {\n        return [\n            'title' => ['required', 'string', 'max:150'],\n            'author' => ['required', 'string', 'max:100'],\n            'price' => ['required', 'integer', 'min:1000'],\n            'category_id' => ['nullable', 'exists:categories,id'],\n        ];\n    }\n\n    public function messages(): array\n    {\n        return [\n            'required' => ':attribute wajib diisi.',\n            'integer' => ':attribute harus berupa angka bulat.',\n            'min' => ':attribute minimal :min.',\n            'exists' => ':attribute tidak ditemukan.',\n        ];\n    }\n\n    public function attributes(): array\n    {\n        return ['title' => 'Judul', 'author' => 'Penulis', 'price' => 'Harga', 'category_id' => 'Kategori'];\n    }\n}\n```\n\nDi controller:\n\n```php\npublic function store(StoreBookRequest $request)\n{\n    $book = Book::create($request->validated());\n\n    return (new BookResource($book))->response()->setStatusCode(201);\n}\n```\n\n`$request->validated()` hanya berisi kolom yang lolos aturan, sehingga kolom lain yang dikirim aplikasi (misalnya `stock` atau `id`) tidak ikut tersimpan."
+    },
+    {
+      "type": "theory",
+      "content": "### Jawaban 422\n\nMengirim judul kosong, harga \"mahal\", dan kategori yang tidak ada:\n\n```bash\ncurl -X POST http://127.0.0.1:8000/api/books \\\n  -H 'Accept: application/json' -H 'Content-Type: application/json' \\\n  -d '{\"author\":\"Tere Liye\",\"price\":\"mahal\",\"category_id\":9}'\n```\n\n```text\n{\n    \"message\": \"Judul wajib diisi. (and 3 more errors)\",\n    \"errors\": {\n        \"title\": [\n            \"Judul wajib diisi.\"\n        ],\n        \"price\": [\n            \"Harga harus berupa angka bulat.\",\n            \"Harga minimal 1000.\"\n        ],\n        \"category_id\": [\n            \"Kategori tidak ditemukan.\"\n        ]\n    }\n}\nstatus: 422\n```\n\n- `message`: ringkasan (pesan pertama, ditambah jumlah error lainnya).\n- `errors`: setiap kolom berisi daftar pesan. Aplikasi HP menampilkan `errors.title[0]` di bawah kolom judul.\n\nUntuk route di `api/*`, jawaban tetap JSON walau header `Accept` lupa dikirim:\n\n```text\nstatus: 422\n```\n\n### Kode status yang perlu dikenal klien API\n\n| Kode | Arti |\n|---|---|\n| 200 / 201 / 204 | berhasil / data baru dibuat / berhasil tanpa isi |\n| 401 | belum masuk (token tidak ada atau salah) |\n| 403 | sudah masuk tapi tidak boleh |\n| 404 | data tidak ditemukan |\n| 422 | isian tidak valid, lihat `errors` |\n| 429 | terlalu banyak permintaan |\n| 500 | error di server |"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Memakai $request->all() untuk menyimpan**\n\nSemua kolom yang dikirim aplikasi ikut tersimpan kalau model mengizinkan. Pakai `$request->validated()`.\n\n**2. Mengembalikan 200 dengan pesan error**\n\n`return ['error' => 'judul kosong']` dengan kode 200 membuat aplikasi HP mengira berhasil. Biarkan validasi Laravel menjawab 422.\n\n**3. Menampilkan detail error server ke klien**\n\nDi produksi, `APP_DEBUG=false` supaya error 500 hanya berisi \"Server Error\", bukan isi kode dan konfigurasi."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Validasi gagal di route API menghasilkan kode...",
+          "options": [
+            "422",
+            "302",
+            "200",
+            "500"
+          ],
+          "answer": 0,
+          "explanation": "Unprocessable Content dengan daftar error.",
+          "remedial": "- Validasi di API menjawab 422 dengan message dan errors per kolom, bukan redirect.\n- Laravel menjawab JSON untuk api/* atau header Accept: application/json.\n- Pakai Form Request dan $request->validated() supaya hanya kolom valid yang tersimpan.\n- Kenali kode: 200/201/204, 401, 403, 404, 422, 429, 500."
+        },
+        {
+          "question": "Pesan error untuk kolom title di jawaban 422 ada di...",
+          "options": [
+            "errors.title",
+            "message.title",
+            "data.title",
+            "meta.errors"
+          ],
+          "answer": 0,
+          "explanation": "Setiap kolom berisi daftar pesan.",
+          "remedial": "- Validasi di API menjawab 422 dengan message dan errors per kolom, bukan redirect.\n- Laravel menjawab JSON untuk api/* atau header Accept: application/json.\n- Pakai Form Request dan $request->validated() supaya hanya kolom valid yang tersimpan.\n- Kenali kode: 200/201/204, 401, 403, 404, 422, 429, 500."
+        },
+        {
+          "question": "Di route web, validasi gagal biasanya me-redirect. Di API tidak karena...",
+          "options": [
+            "Klien meminta JSON sehingga Laravel menjawab 422",
+            "API tidak bisa memakai aturan validasi sama sekali",
+            "Route API tidak punya controller untuk dikembalikan",
+            "Redirect memang dilarang di semua aplikasi PHP"
+          ],
+          "answer": 0,
+          "explanation": "Laravel melihat api/* atau Accept: application/json.",
+          "remedial": "- Validasi di API menjawab 422 dengan message dan errors per kolom, bukan redirect.\n- Laravel menjawab JSON untuk api/* atau header Accept: application/json.\n- Pakai Form Request dan $request->validated() supaya hanya kolom valid yang tersimpan.\n- Kenali kode: 200/201/204, 401, 403, 404, 422, 429, 500."
+        },
+        {
+          "question": "$request->validated() berisi...",
+          "options": [
+            "Hanya kolom yang lolos aturan validasi",
+            "Semua kolom yang dikirim oleh aplikasi",
+            "Hanya kolom yang gagal aturan validasi",
+            "Data lama buku itu dari database"
+          ],
+          "answer": 0,
+          "explanation": "Kolom lain tidak ikut tersimpan.",
+          "remedial": "- Validasi di API menjawab 422 dengan message dan errors per kolom, bukan redirect.\n- Laravel menjawab JSON untuk api/* atau header Accept: application/json.\n- Pakai Form Request dan $request->validated() supaya hanya kolom valid yang tersimpan.\n- Kenali kode: 200/201/204, 401, 403, 404, 422, 429, 500."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Aplikasi HP mendapat kode 401 dari API. Artinya...",
+      "options": [
+        "Data yang diminta tidak ditemukan",
+        "Isian formulir tidak lolos validasi",
+        "Server sedang error dan perlu diperbaiki",
+        "Belum masuk atau token tidak valid"
+      ],
+      "answer": 3,
+      "explanation": "403 berarti sudah masuk tapi tidak boleh."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Error yang jelas",
+      "pembuka": "Validasi API dengan Form Request.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "curl (sudah ada di Windows 10+, macOS, dan Linux) atau aplikasi seperti Postman/Bruno",
+        "Api/BookController dan BookResource dari materi 3"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat Form Request dan isi seperti di teori.",
+          "kode": "php artisan make:request StoreBookRequest"
+        },
+        {
+          "teks": "Ubah store di BookController memakai StoreBookRequest dan validated()."
+        },
+        {
+          "teks": "Kirim data yang salah dengan curl (perintah di teori).",
+          "hasil": "\"title\": [\n    \"Judul wajib diisi.\"\n]\nstatus: 422"
+        },
+        {
+          "teks": "Kirim data yang benar.",
+          "kode": "curl -X POST http://127.0.0.1:8000/api/books -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{\"title\":\"Negeri 5 Menara\",\"author\":\"Ahmad Fuadi\",\"price\":79000}'",
+          "hasil": "{\"data\":{\"id\":7,\"judul\":\"Negeri 5 Menara\",...}}"
+        }
+      ],
+      "penutup": "Aturan validasi yang sama menghasilkan 422 dengan errors per kolom di API; simpan dengan validated()."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "pakai Form Request di store dan simpan hanya kolom yang valid.",
+      "code": "public function store(___ $request)\n{\n    $book = Book::create($request->___());\n\n    return (new BookResource($book))->response()->setStatusCode(201);\n}",
+      "answers": [
+        "StoreBookRequest",
+        "validated"
+      ],
+      "hasil": "Isian salah -> 422; isian benar -> 201",
+      "kenapa": "StoreBookRequest menjalankan aturan sebelum method dijalankan dan menjawab 422 kalau gagal, lalu validated() hanya mengambil kolom yang lolos aturan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Validasi di API menjawab 422 dengan message dan errors per kolom, bukan redirect.",
+        "Laravel menjawab JSON untuk api/* atau header Accept: application/json.",
+        "Pakai Form Request dan $request->validated() supaya hanya kolom valid yang tersimpan.",
+        "Kenali kode: 200/201/204, 401, 403, 404, 422, 429, 500."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "id": "lv-otorisasi-01",
+  "moduleId": "lv-otorisasi",
+  "order": 1,
+  "title": "Autentikasi dan Otorisasi",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Sekarang semua pengguna toko Ani bisa masuk. Masalah baru muncul: Rina, seorang pembeli, iseng mengetik `/admin/laporan` di alamat browser dan berhasil melihat total penjualan toko. Halaman itu memang dilindungi middleware `auth`, tapi Rina **memang sudah masuk**.\n\nAda dua pertanyaan yang berbeda:\n\n- **Autentikasi**: *siapa kamu?* (sudah masuk atau belum) - modul sebelumnya.\n- **Otorisasi**: *apa yang boleh kamu lakukan?* (boleh melihat laporan? boleh mengubah pesanan ini?) - modul ini.\n\nLaravel menyediakan dua alat otorisasi: **Gate** untuk aturan umum (misalnya \"boleh melihat laporan\"), dan **Policy** untuk aturan yang terkait satu model (misalnya \"boleh mengubah pesanan ini\").\n\nIbarat kartu karyawan di kantor: kartu membuktikan kamu karyawan (autentikasi), tapi tidak semua karyawan boleh masuk ruang server (otorisasi)."
+    },
+    {
+      "type": "theory",
+      "content": "### Kolom peran\n\nMigration menambah kolom `is_admin` di tabel `users` (bawaan `false`). Ani adalah admin; Rina dan Budi pembeli biasa. Di model `User`, tambahkan cast `'is_admin' => 'boolean'` di method `casts()`.\n\n### Mendefinisikan Gate\n\nDi `app/Providers/AppServiceProvider.php`:\n\n```php\n<?php\n\nnamespace App\\Providers;\n\nuse App\\Models\\User;\nuse Illuminate\\Support\\Facades\\Gate;\nuse Illuminate\\Support\\ServiceProvider;\n\nclass AppServiceProvider extends ServiceProvider\n{\n    public function boot(): void\n    {\n        Gate::define('lihat-laporan', function (User $user) {\n            return $user->is_admin;\n        });\n    }\n}\n```\n\nGate adalah fungsi bernama yang menerima pengguna (dan data lain kalau perlu), lalu mengembalikan `true` (boleh) atau `false` (tidak boleh).\n\n### Memeriksa\n\n```php\nuse App\\Models\\User;\nuse Illuminate\\Support\\Facades\\Gate;\n\n$ani = User::where('email', 'ani@toko.id')->first();\n$rina = User::where('email', 'rina@contoh.id')->first();\n\necho 'Ani boleh lihat laporan: ' . (Gate::forUser($ani)->allows('lihat-laporan') ? 'ya' : 'tidak') . PHP_EOL;\necho 'Rina boleh lihat laporan: ' . (Gate::forUser($rina)->allows('lihat-laporan') ? 'ya' : 'tidak') . PHP_EOL;\necho 'Rina dengan can(): ' . ($rina->can('lihat-laporan') ? 'ya' : 'tidak') . PHP_EOL;\n```\n\n```text\nAni boleh lihat laporan: ya\nRina boleh lihat laporan: tidak\nRina dengan can(): tidak\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Menolak di controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\Order;\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ReportController extends Controller\n{\n    public function __invoke()\n    {\n        Gate::authorize('lihat-laporan');\n\n        return 'Total penjualan: Rp' . number_format(Order::sum('total'), 0, ',', '.');\n    }\n}\n```\n\n```php\nRoute::get('/admin/laporan', ReportController::class)->middleware('auth');\n```\n\n`Gate::authorize('lihat-laporan')` menghentikan proses dengan **403 Forbidden** kalau pengguna tidak boleh. Ani melihat \"Total penjualan: Rp314.000\"; Rina mendapat 403.\n\n### Cara memeriksa Gate\n\n| Kode | Hasil |\n|---|---|\n| `Gate::allows('nama')` / `Gate::denies('nama')` | `true`/`false` untuk pengguna yang masuk |\n| `Gate::authorize('nama')` | lanjut, atau 403 |\n| `$user->can('nama')` / `$user->cannot('nama')` | untuk pengguna tertentu |\n| `->middleware('can:nama')` di route | 403 sebelum controller |\n| `@can('nama') ... @endcan` di Blade | tampilkan bagian kalau boleh |\n\nMenyembunyikan tombol di Blade dengan `@can` **tidak cukup**: alamatnya tetap bisa diketik. Pemeriksaan di controller atau route tetap wajib."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengira middleware auth sudah cukup**\n\n`auth` hanya memastikan pengguna masuk. Setiap halaman khusus admin perlu pemeriksaan izin juga.\n\n**2. Hanya menyembunyikan tombol**\n\nTombol tersembunyi di Blade bisa dilewati dengan mengetik alamatnya langsung. Periksa izin di server.\n\n**3. Memeriksa peran dengan if di mana-mana**\n\n`if (auth()->user()->is_admin)` tersebar di banyak controller sulit diubah saat aturan berubah. Satukan di Gate atau Policy."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Perbedaan autentikasi dan otorisasi adalah...",
+          "options": [
+            "Autentikasi khusus untuk admin, otorisasi khusus untuk pembeli biasa di toko",
+            "Keduanya sama saja, hanya namanya yang berbeda di dokumentasi Laravel",
+            "Autentikasi berjalan di server, otorisasi berjalan di browser pengguna",
+            "Autentikasi memeriksa siapa pengguna, otorisasi memeriksa apa yang boleh ia lakukan"
+          ],
+          "answer": 3,
+          "explanation": "Siapa kamu dan boleh apa.",
+          "remedial": "- Autentikasi = siapa kamu; otorisasi = apa yang boleh kamu lakukan.\n- Gate::define(nama, fn (User $user) => ...) di AppServiceProvider untuk aturan umum.\n- Gate::authorize (403), Gate::allows, $user->can, middleware can:..., @can di Blade.\n- Menyembunyikan tombol tidak cukup; periksa izin di server."
+        },
+        {
+          "question": "Gate::authorize('lihat-laporan') untuk pengguna yang tidak boleh menghasilkan...",
+          "options": [
+            "404 Not Found",
+            "Dialihkan ke halaman masuk",
+            "200 dengan halaman kosong",
+            "403 Forbidden"
+          ],
+          "answer": 3,
+          "explanation": "authorize menolak dengan 403.",
+          "remedial": "- Autentikasi = siapa kamu; otorisasi = apa yang boleh kamu lakukan.\n- Gate::define(nama, fn (User $user) => ...) di AppServiceProvider untuk aturan umum.\n- Gate::authorize (403), Gate::allows, $user->can, middleware can:..., @can di Blade.\n- Menyembunyikan tombol tidak cukup; periksa izin di server."
+        },
+        {
+          "question": "Gate biasanya didefinisikan di...",
+          "options": [
+            "routes/web.php dengan Route::gate",
+            "AppServiceProvider dengan Gate::define",
+            "File .env dengan baris GATE=nama",
+            "Migration tabel users dengan kolom gate"
+          ],
+          "answer": 1,
+          "explanation": "Di method boot().",
+          "remedial": "- Autentikasi = siapa kamu; otorisasi = apa yang boleh kamu lakukan.\n- Gate::define(nama, fn (User $user) => ...) di AppServiceProvider untuk aturan umum.\n- Gate::authorize (403), Gate::allows, $user->can, middleware can:..., @can di Blade.\n- Menyembunyikan tombol tidak cukup; periksa izin di server."
+        },
+        {
+          "question": "Kenapa menyembunyikan tombol dengan @can saja tidak cukup?",
+          "options": [
+            "@can tidak bekerja di dalam komponen layout",
+            "Tombolnya tetap terlihat saat dibuka di HP",
+            "Alamat halamannya masih bisa diketik langsung",
+            "@can membuat halaman dimuat jauh lebih lambat"
+          ],
+          "answer": 2,
+          "explanation": "Periksa izin di server juga.",
+          "remedial": "- Autentikasi = siapa kamu; otorisasi = apa yang boleh kamu lakukan.\n- Gate::define(nama, fn (User $user) => ...) di AppServiceProvider untuk aturan umum.\n- Gate::authorize (403), Gate::allows, $user->can, middleware can:..., @can di Blade.\n- Menyembunyikan tombol tidak cukup; periksa izin di server."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "$rina->can('lihat-laporan') bernilai false karena...",
+      "options": [
+        "Gate mengembalikan is_admin Rina yang bernilai false",
+        "Rina belum pernah membuat pesanan di toko buku",
+        "Rina belum masuk ke aplikasi dengan akunnya",
+        "Laporan penjualan hanya bisa dibuka setiap hari Senin"
+      ],
+      "answer": 0,
+      "explanation": "Gate memeriksa kolom is_admin."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Laporan khusus admin",
+      "pembuka": "Batasi halaman dengan Gate.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan fitur masuk (modul Autentikasi)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat migration yang menambah is_admin ke users (dan tabel orders seperti di teori), lalu migrate.",
+          "kode": "php artisan make:migration add_is_admin_to_users_table\nphp artisan migrate"
+        },
+        {
+          "teks": "Jadikan akunmu admin lewat tinker.",
+          "kode": "php artisan tinker\n> User::where('email', 'emailmu@contoh.id')->update(['is_admin' => true])"
+        },
+        {
+          "teks": "Definisikan Gate lihat-laporan di AppServiceProvider dan buat ReportController dengan Gate::authorize.",
+          "kode": "php artisan make:controller ReportController --invokable"
+        },
+        {
+          "teks": "Buka /admin/laporan sebagai admin, lalu sebagai pengguna biasa.",
+          "hasil": "Total penjualan: Rp...\n403 | Forbidden"
+        }
+      ],
+      "penutup": "Autentikasi: siapa; otorisasi: boleh apa. Gate::define untuk aturan umum, Gate::authorize untuk menolak dengan 403."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "definisikan gate kelola-buku untuk admin dan periksa di controller.",
+      "code": "Gate::___('kelola-buku', fn (User $user) => $user->is_admin);\n\n// di controller\nGate::___('kelola-buku');",
+      "answers": [
+        "define",
+        "authorize"
+      ],
+      "hasil": "Admin boleh; pembeli biasa mendapat 403",
+      "kenapa": "Gate::define mendaftarkan aturan bernama kelola-buku, dan Gate::authorize di controller menolak pengguna yang tidak memenuhi aturan dengan 403."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Autentikasi = siapa kamu; otorisasi = apa yang boleh kamu lakukan.",
+        "Gate::define(nama, fn (User $user) => ...) di AppServiceProvider untuk aturan umum.",
+        "Gate::authorize (403), Gate::allows, $user->can, middleware can:..., @can di Blade.",
+        "Menyembunyikan tombol tidak cukup; periksa izin di server."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "id": "lv-api-03",
+  "moduleId": "lv-api",
+  "order": 3,
+  "title": "API Resource dan Paginasi",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Tim aplikasi HP Ani mengeluh: JSON buku berisi `created_at`, `updated_at`, dan `category_id` yang tidak mereka butuhkan, sementara yang mereka butuhkan (harga yang sudah diformat, nama kategori, apakah buku tersedia) harus dihitung sendiri di HP. Selain itu, saat toko punya ribuan buku, `GET /api/books` mengirim semuanya sekaligus dan aplikasi menjadi lambat.\n\nDua alat Laravel menyelesaikan ini:\n\n- **API Resource**: class yang menentukan bentuk JSON sebuah model (kolom apa yang dikirim, dengan nama apa).\n- **Paginasi**: mengirim data per halaman lengkap dengan informasi halaman.\n\nIbarat etalase toko: tidak semua isi gudang dipajang. Barang ditata rapi, diberi label harga, dan dipajang beberapa sekaligus; sisanya ada di rak berikutnya."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat resource\n\n```bash\nphp artisan make:resource BookResource\n```\n\n```text\n   INFO  Resource [app/Http/Resources/BookResource.php] created successfully.\n```\n\n```php\n<?php\n\nnamespace App\\Http\\Resources;\n\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Http\\Resources\\Json\\JsonResource;\n\nclass BookResource extends JsonResource\n{\n    public function toArray(Request $request): array\n    {\n        return [\n            'id' => $this->id,\n            'judul' => $this->title,\n            'penulis' => $this->author,\n            'harga' => $this->price,\n            'harga_teks' => 'Rp' . number_format($this->price, 0, ',', '.'),\n            'tersedia' => $this->stock > 0,\n            'kategori' => $this->whenLoaded('category', fn () => $this->category->name),\n        ];\n    }\n}\n```\n\n- `$this` di dalam resource mengarah ke model `Book`.\n- Nama kunci JSON bebas dipilih; tidak harus sama dengan nama kolom.\n- `whenLoaded('category', ...)` hanya mengirim kategori kalau relasinya sudah dimuat dengan `with()`. Ini mencegah query N+1 tanpa sengaja.\n\n### Memakai di controller\n\n```php\npublic function index()\n{\n    return BookResource::collection(\n        Book::with('category')->orderBy('title')->paginate(2)\n    );\n}\n\npublic function show(Book $book)\n{\n    return new BookResource($book);\n}\n```\n\n```bash\ncurl http://127.0.0.1:8000/api/books/2 -H 'Accept: application/json'\n```\n\n```json\n{\n    \"data\": {\n        \"id\": 2,\n        \"judul\": \"Bumi\",\n        \"penulis\": \"Tere Liye\",\n        \"harga\": 95000,\n        \"harga_teks\": \"Rp95.000\",\n        \"tersedia\": false\n    }\n}\n```\n\nData dibungkus `data`. Kunci `kategori` tidak muncul karena relasi tidak dimuat di `show`."
+    },
+    {
+      "type": "theory",
+      "content": "### Paginasi\n\n`paginate(2)` mengambil 2 buku per halaman. Halaman diatur lewat `?page=`:\n\n```bash\ncurl 'http://127.0.0.1:8000/api/books?page=2' -H 'Accept: application/json'\n```\n\n```json\n{\n    \"data\": [\n        {\n            \"id\": 5,\n            \"judul\": \"Kancil yang Cerdik\",\n            \"penulis\": \"Tim Kancil\",\n            \"harga\": 35000,\n            \"harga_teks\": \"Rp35.000\",\n            \"tersedia\": true,\n            \"kategori\": \"Anak\"\n        },\n        {\n            \"id\": 1,\n            \"judul\": \"Laskar Pelangi\",\n            \"penulis\": \"Andrea Hirata\",\n            \"harga\": 89000,\n            \"harga_teks\": \"Rp89.000\",\n            \"tersedia\": true,\n            \"kategori\": \"Novel\"\n        }\n    ],\n    \"links\": {\n        \"first\": \"http://127.0.0.1:8000/api/books?page=1\",\n        \"last\": \"http://127.0.0.1:8000/api/books?page=3\",\n        \"prev\": \"http://127.0.0.1:8000/api/books?page=1\",\n        \"next\": \"http://127.0.0.1:8000/api/books?page=3\"\n    },\n    \"meta\": {\n        \"current_page\": 2,\n        \"from\": 3,\n        \"last_page\": 3,\n        \"links\": [ ... ],\n        \"path\": \"http://127.0.0.1:8000/api/books\",\n        \"per_page\": 2,\n        \"to\": 4,\n        \"total\": 6\n    }\n}\n```\n\n- `data`: buku di halaman ini (sudah memakai bentuk dari `BookResource`, termasuk `kategori` karena dimuat dengan `with`).\n- `links`: alamat halaman pertama, terakhir, sebelum, dan sesudahnya.\n- `meta`: nomor halaman, jumlah per halaman, total data (`total`), dan halaman terakhir (`last_page`).\n\nAplikasi HP cukup memanggil `links.next` sampai bernilai `null` untuk memuat buku berikutnya saat pengguna menggulir layar. Untuk data yang sangat banyak, `cursorPaginate()` lebih ringan karena tidak menghitung total."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengirim model mentah**\n\nKolom yang ditambahkan nanti (misalnya kolom internal) ikut terkirim tanpa sadar. Resource membuat bentuk JSON jelas dan stabil.\n\n**2. Memanggil relasi langsung di resource**\n\n`'kategori' => $this->category->name` di daftar buku menjalankan satu query per buku (N+1). Pakai `whenLoaded` dan muat dengan `with`.\n\n**3. Mengirim semua data tanpa paginasi**\n\nRibuan baris sekaligus membuat server dan HP lambat. Daftar data selalu dipaginasi."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "API Resource gunanya...",
+          "options": [
+            "Membuat tabel baru di database toko",
+            "Menyimpan file gambar sampul buku",
+            "Mengganti semua route di routes/api.php",
+            "Menentukan bentuk JSON sebuah model"
+          ],
+          "answer": 3,
+          "explanation": "Kolom apa yang dikirim dan namanya.",
+          "remedial": "- make:resource BookResource; toArray() menentukan kunci dan nilai JSON.\n- new BookResource($book) untuk satu, BookResource::collection(...) untuk banyak; dibungkus data.\n- whenLoaded('relasi', ...) hanya mengirim relasi yang sudah dimuat dengan with().\n- paginate(n) menambah links dan meta; aplikasi memuat links.next sampai null."
+        },
+        {
+          "question": "'kategori' => $this->whenLoaded('category', ...) mengirim kategori...",
+          "options": [
+            "Selalu, walau relasinya tidak dimuat",
+            "Hanya kalau relasi category sudah dimuat",
+            "Tidak pernah, karena relasi tidak boleh dikirim",
+            "Hanya untuk pengguna yang berstatus admin"
+          ],
+          "answer": 1,
+          "explanation": "Mencegah query N+1 tanpa sengaja.",
+          "remedial": "- make:resource BookResource; toArray() menentukan kunci dan nilai JSON.\n- new BookResource($book) untuk satu, BookResource::collection(...) untuk banyak; dibungkus data.\n- whenLoaded('relasi', ...) hanya mengirim relasi yang sudah dimuat dengan with().\n- paginate(n) menambah links dan meta; aplikasi memuat links.next sampai null."
+        },
+        {
+          "question": "BookResource::collection($books) dipakai untuk...",
+          "options": [
+            "Satu buku saja",
+            "Menghapus banyak buku",
+            "Banyak buku sekaligus",
+            "Membuat buku baru"
+          ],
+          "answer": 2,
+          "explanation": "new BookResource($book) untuk satu buku.",
+          "remedial": "- make:resource BookResource; toArray() menentukan kunci dan nilai JSON.\n- new BookResource($book) untuk satu, BookResource::collection(...) untuk banyak; dibungkus data.\n- whenLoaded('relasi', ...) hanya mengirim relasi yang sudah dimuat dengan with().\n- paginate(n) menambah links dan meta; aplikasi memuat links.next sampai null."
+        },
+        {
+          "question": "Di hasil paginasi, jumlah seluruh buku ada di...",
+          "options": [
+            "links.next",
+            "meta.total",
+            "data.0",
+            "meta.path"
+          ],
+          "answer": 1,
+          "explanation": "meta berisi informasi halaman.",
+          "remedial": "- make:resource BookResource; toArray() menentukan kunci dan nilai JSON.\n- new BookResource($book) untuk satu, BookResource::collection(...) untuk banyak; dibungkus data.\n- whenLoaded('relasi', ...) hanya mengirim relasi yang sudah dimuat dengan with().\n- paginate(n) menambah links dan meta; aplikasi memuat links.next sampai null."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Aplikasi HP ingin memuat halaman berikutnya. Alamatnya diambil dari...",
+      "options": [
+        "meta.total pada jawaban paginasi",
+        "data.0.id pada jawaban paginasi",
+        "links.next pada jawaban paginasi",
+        "Kunci kategori di setiap buku"
+      ],
+      "answer": 2,
+      "explanation": "links.next null berarti sudah halaman terakhir."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: JSON yang rapi",
+      "pembuka": "Bentuk JSON buku dengan resource dan paginasi.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel books dan categories (modul Relasi)",
+        "curl (sudah ada di Windows 10+, macOS, dan Linux) atau aplikasi seperti Postman/Bruno",
+        "Api/BookController dari materi 2"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat resource dan isi seperti di teori.",
+          "kode": "php artisan make:resource BookResource"
+        },
+        {
+          "teks": "Ubah index dan show di BookController memakai BookResource dan paginate(2)."
+        },
+        {
+          "teks": "Ambil satu buku.",
+          "kode": "curl http://127.0.0.1:8000/api/books/2 -H 'Accept: application/json'",
+          "hasil": "{\"data\":{\"id\":2,\"judul\":\"Bumi\",...,\"tersedia\":false}}"
+        },
+        {
+          "teks": "Ambil halaman 2 daftar buku dan cari meta.total.",
+          "kode": "curl 'http://127.0.0.1:8000/api/books?page=2' -H 'Accept: application/json'",
+          "hasil": "\"total\": 6"
+        }
+      ],
+      "penutup": "make:resource menentukan bentuk JSON; whenLoaded untuk relasi; paginate() mengirim data, links, dan meta."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "kirim daftar buku per 10 dengan bentuk dari BookResource.",
+      "code": "return BookResource::___(\n    Book::orderBy('title')->___(10)\n);",
+      "answers": [
+        "collection",
+        "paginate"
+      ],
+      "hasil": "JSON berisi data (10 buku), links, dan meta",
+      "kenapa": "collection membungkus banyak model dengan BookResource, dan paginate(10) membatasi 10 buku per halaman sambil menambahkan links dan meta."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "make:resource BookResource; toArray() menentukan kunci dan nilai JSON.",
+        "new BookResource($book) untuk satu, BookResource::collection(...) untuk banyak; dibungkus data.",
+        "whenLoaded('relasi', ...) hanya mengirim relasi yang sudah dimuat dengan with().",
+        "paginate(n) menambah links dan meta; aplikasi memuat links.next sampai null."
+      ]
+    }
+  ]
+}
