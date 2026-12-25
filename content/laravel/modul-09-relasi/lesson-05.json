@@ -1,0 +1,144 @@
+{
+  "id": "lv-relasi-05",
+  "moduleId": "lv-relasi",
+  "order": 5,
+  "title": "Menghitung dan Menyaring Lewat Relasi",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di halaman daftar kategori, Ani ingin menampilkan jumlah buku setiap kategori: \"Novel (4)\". Ia juga butuh daftar kategori yang belum punya buku (untuk dibersihkan), dan kategori yang punya buku dengan stok habis (untuk dipesan ulang).\n\nMemuat semua buku hanya untuk menghitungnya boros. Eloquent punya cara yang dikerjakan langsung di database:\n\n- **`withCount`**, **`withSum`**, **`withAvg`**: menambah kolom hitungan relasi.\n- **`has`** dan **`doesntHave`**: menyaring berdasarkan ada atau tidaknya relasi.\n- **`whereHas`** dan **`whereRelation`**: menyaring berdasarkan isi relasi.\n\nIbarat petugas yang menghitung isi setiap rak lalu menempel angkanya di label rak: kamu cukup membaca labelnya, tidak perlu mengeluarkan semua buku untuk dihitung."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```php\nuse App\\Models\\Book;\nuse App\\Models\\Category;\n\nforeach (Category::withCount('books')->orderByDesc('books_count')->get() as $c) {\n    echo \"{$c->name}: {$c->books_count} buku\" . PHP_EOL;\n}\n\n$kosong = Category::create(['name' => 'Komik']);\necho 'Kategori tanpa buku: ' . Category::doesntHave('books')->pluck('name')->implode(', ') . PHP_EOL;\necho 'Kategori punya buku: ' . Category::has('books')->count() . PHP_EOL;\n\n$adaStokHabis = Category::whereHas('books', fn ($q) => $q->where('stock', 0))->pluck('name');\necho 'Kategori dengan buku habis: ' . $adaStokHabis->implode(', ') . PHP_EOL;\n\n$novelMurah = Book::whereRelation('category', 'name', 'Novel')->where('price', '<', 100000)->pluck('title');\necho 'Novel di bawah 100 ribu: ' . $novelMurah->implode(', ') . PHP_EOL;\n\n$stats = Category::withSum('books', 'stock')->withAvg('books', 'price')->where('name', 'Novel')->first();\necho \"Novel: stok {$stats->books_sum_stock}, rata-rata harga \" . round($stats->books_avg_price) . PHP_EOL;\n```\n\n```text\nNovel: 4 buku\nSejarah: 1 buku\nAnak: 1 buku\nKategori tanpa buku: Komik\nKategori punya buku: 3\nKategori dengan buku habis: Novel\nNovel di bawah 100 ribu: Laskar Pelangi, Bumi, Hujan\nNovel: stok 20, rata-rata harga 94500\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n| Kode | Hasil |\n|---|---|\n| `withCount('books')` | kolom tambahan `books_count` |\n| `withSum('books', 'stock')` | kolom `books_sum_stock` |\n| `withAvg('books', 'price')` | kolom `books_avg_price` |\n| `has('books')` | yang punya minimal satu buku |\n| `doesntHave('books')` | yang tidak punya buku |\n| `whereHas('books', fn ($q) => ...)` | yang punya buku dengan syarat tertentu |\n| `whereRelation('category', 'name', 'Novel')` | singkatan whereHas dengan satu syarat |\n\n- Nama kolom tambahan mengikuti pola `relasi_count`, `relasi_sum_kolom`, `relasi_avg_kolom`.\n- Semua dihitung di database dengan subquery, jadi buku-bukunya tidak perlu diambil.\n- `whereHas` menerima closure berisi syarat untuk relasi, persis seperti query biasa.\n\nDi Blade halaman kategori:\n\n```blade\n@foreach ($categories as $category)\n    <li>{{ $category->name }} ({{ $category->books_count }})</li>\n@endforeach\n```\n\ndengan controller `Category::withCount('books')->orderBy('name')->get()`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menghitung dengan $category->books->count() di perulangan**\n\nMenyebabkan N+1 dan mengambil semua buku. Pakai `withCount('books')`.\n\n**2. Salah menulis nama kolom hitungan**\n\n`withCount('books')` menghasilkan `books_count`, bukan `book_count` atau `count_books`.\n\n**3. Memakai whereHas untuk ambil relasi**\n\n`whereHas` hanya menyaring induknya; relasinya tidak ikut dimuat. Kalau relasi juga dibutuhkan, tambahkan `with()`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Category::withCount('books') menambahkan kolom...",
+          "options": [
+            "count",
+            "books_count",
+            "book_total",
+            "count_books"
+          ],
+          "answer": 1,
+          "explanation": "Pola relasi_count.",
+          "remedial": "- withCount, withSum, withAvg menambah kolom relasi_count, relasi_sum_kolom, relasi_avg_kolom.\n- has dan doesntHave menyaring berdasarkan ada tidaknya relasi.\n- whereHas (dengan closure) dan whereRelation menyaring berdasarkan isi relasi.\n- Semua dihitung di database; jangan menghitung $model->relasi->count() di perulangan."
+        },
+        {
+          "question": "Mencari kategori yang belum punya buku memakai...",
+          "options": [
+            "has('books', 0)",
+            "withCount('books')",
+            "whereNull('books_id')",
+            "doesntHave('books')"
+          ],
+          "answer": 3,
+          "explanation": "doesntHave untuk relasi yang kosong.",
+          "remedial": "- withCount, withSum, withAvg menambah kolom relasi_count, relasi_sum_kolom, relasi_avg_kolom.\n- has dan doesntHave menyaring berdasarkan ada tidaknya relasi.\n- whereHas (dengan closure) dan whereRelation menyaring berdasarkan isi relasi.\n- Semua dihitung di database; jangan menghitung $model->relasi->count() di perulangan."
+        },
+        {
+          "question": "Mencari kategori yang punya buku dengan stok 0 memakai...",
+          "options": [
+            "where('books.stock', 0)->with('books')",
+            "has('books', fn ($q) => $q->stock == 0)",
+            "withCount('books', fn ($q) => $q->where('stock'))",
+            "whereHas('books', fn ($q) => $q->where('stock', 0))"
+          ],
+          "answer": 3,
+          "explanation": "whereHas dengan syarat pada relasi.",
+          "remedial": "- withCount, withSum, withAvg menambah kolom relasi_count, relasi_sum_kolom, relasi_avg_kolom.\n- has dan doesntHave menyaring berdasarkan ada tidaknya relasi.\n- whereHas (dengan closure) dan whereRelation menyaring berdasarkan isi relasi.\n- Semua dihitung di database; jangan menghitung $model->relasi->count() di perulangan."
+        },
+        {
+          "question": "Keuntungan withCount dibanding $category->books->count() di perulangan adalah...",
+          "options": [
+            "Hasilnya selalu lebih besar dan lebih akurat",
+            "withCount otomatis menghapus kategori yang kosong",
+            "withCount tidak membutuhkan relasi di model",
+            "Dihitung di database tanpa mengambil semua buku"
+          ],
+          "answer": 3,
+          "explanation": "Hemat dan menghindari N+1.",
+          "remedial": "- withCount, withSum, withAvg menambah kolom relasi_count, relasi_sum_kolom, relasi_avg_kolom.\n- has dan doesntHave menyaring berdasarkan ada tidaknya relasi.\n- whereHas (dengan closure) dan whereRelation menyaring berdasarkan isi relasi.\n- Semua dihitung di database; jangan menghitung $model->relasi->count() di perulangan."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Book::whereRelation('category', 'name', 'Novel') sama artinya dengan...",
+      "options": [
+        "where('category', 'Novel')->with('category')->get()",
+        "with('category')->where('name', 'Novel')->first()",
+        "whereHas('category', fn ($q) => $q->where('name', 'Novel'))",
+        "has('category', fn ($q) => $q->name === 'Novel')"
+      ],
+      "answer": 2,
+      "explanation": "whereRelation adalah singkatan whereHas."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Label jumlah buku",
+      "pembuka": "Hitung dan saring lewat relasi.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel categories dan books (modul Query Builder)",
+        "Relasi kategori dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Di tinker, tampilkan jumlah buku per kategori.",
+          "kode": "php artisan tinker\n> Category::withCount('books')->get()->pluck('books_count', 'name')"
+        },
+        {
+          "teks": "Buat kategori Komik, lalu cari kategori tanpa buku.",
+          "kode": "> Category::create(['name' => 'Komik'])\n> Category::doesntHave('books')->pluck('name')",
+          "hasil": "= [\"Komik\"]"
+        },
+        {
+          "teks": "Buat halaman /kategori yang menampilkan nama dan jumlah buku setiap kategori dengan withCount, diurutkan berdasarkan nama.",
+          "hasil": "Anak (1)\nKomik (0)\nNovel (4)\nSejarah (1)"
+        },
+        {
+          "teks": "Tambahkan pencarian kategori yang punya buku stok habis dengan whereHas.",
+          "hasil": "Novel"
+        }
+      ],
+      "penutup": "withCount, withSum, withAvg menghitung di database; has, doesntHave, whereHas, whereRelation menyaring lewat relasi."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "tampilkan kategori beserta jumlah bukunya, dan cari buku yang punya tag terlaris.",
+      "code": "Category::___('books')->get();\n\nBook::___('tags', fn ($q) => $q->where('name', 'terlaris'))->get();",
+      "answers": [
+        "withCount",
+        "whereHas"
+      ],
+      "hasil": "Novel books_count 4 ...\nbuku yang bertag terlaris",
+      "kenapa": "withCount menambahkan kolom books_count dari database, dan whereHas menyaring buku yang punya tag bernama terlaris."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "withCount, withSum, withAvg menambah kolom relasi_count, relasi_sum_kolom, relasi_avg_kolom.",
+        "has dan doesntHave menyaring berdasarkan ada tidaknya relasi.",
+        "whereHas (dengan closure) dan whereRelation menyaring berdasarkan isi relasi.",
+        "Semua dihitung di database; jangan menghitung $model->relasi->count() di perulangan."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "id": "lv-relasi-03",
+  "moduleId": "lv-relasi",
+  "order": 3,
+  "title": "Banyak ke Banyak: belongsToMany",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Ani ingin memberi label pada buku: \"terlaris\", \"baru\", \"diskon\", \"sastra\". Satu buku bisa punya beberapa label, dan satu label dipakai banyak buku. Ini berbeda dengan kategori: tidak bisa diselesaikan dengan satu kolom `tag_id` di tabel `books`, karena satu buku butuh banyak tag.\n\nHubungan **banyak ke banyak** (*many to many*) memakai **tabel perantara** (*pivot*) yang berisi pasangan `book_id` dan `tag_id`. Di Eloquent, kedua model memakai `belongsToMany`.\n\nIbarat daftar hadir ekstrakurikuler: satu siswa bisa ikut beberapa ekskul, satu ekskul punya banyak siswa. Daftar hadirnya berisi baris \"siswa X ikut ekskul Y\", bukan kolom ekskul di data siswa."
+    },
+    {
+      "type": "theory",
+      "content": "### Tabel tags dan tabel perantara\n\n```php\n<?php\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\nuse Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n        Schema::create('tags', function (Blueprint $table) {\n            $table->id();\n            $table->string('name')->unique();\n            $table->timestamps();\n        });\n\n        Schema::create('book_tag', function (Blueprint $table) {\n            $table->foreignId('book_id')->constrained()->cascadeOnDelete();\n            $table->foreignId('tag_id')->constrained()->cascadeOnDelete();\n            $table->primary(['book_id', 'tag_id']);\n        });\n    }\n\n    public function down(): void\n    {\n        Schema::dropIfExists('book_tag');\n        Schema::dropIfExists('tags');\n    }\n};\n```\n\nNama tabel perantara mengikuti **konvensi**: dua nama model tunggal, urut abjad, digabung garis bawah: `book` + `tag` menjadi `book_tag`. `primary([...])` membuat pasangan yang sama tidak bisa tercatat dua kali.\n\n### Relasi di model\n\n`app/Models/Tag.php`:\n\n```php\n<?php\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Attributes\\Fillable;\nuse Illuminate\\Database\\Eloquent\\Model;\nuse Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany;\n\n#[Fillable(['name'])]\nclass Tag extends Model\n{\n    public function books(): BelongsToMany\n    {\n        return $this->belongsToMany(Book::class);\n    }\n}\n```\n\nDi model `Book`, tambahkan:\n\n```php\npublic function tags(): BelongsToMany\n{\n    return $this->belongsToMany(Tag::class);\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Menghubungkan dan memutus\n\n```php\nuse App\\Models\\Book;\nuse App\\Models\\Tag;\n\nforeach (['terlaris', 'baru', 'diskon', 'sastra'] as $nama) {\n    Tag::create(['name' => $nama]);\n}\n\n$bumi = Book::find(2);\n$bumi->tags()->attach([1, 3]);\necho 'Bumi: ' . $bumi->tags->pluck('name')->implode(', ') . PHP_EOL;\n\n$bumi->tags()->attach(4);\n$bumi->tags()->detach(3);\necho 'Bumi setelah attach/detach: ' . $bumi->fresh()->tags->pluck('name')->implode(', ') . PHP_EOL;\n\n$bumi->tags()->sync([2, 4]);\necho 'Bumi setelah sync: ' . $bumi->fresh()->tags->pluck('name')->implode(', ') . PHP_EOL;\n\nBook::find(6)->tags()->sync([1, 4]);\necho 'Tag sastra dipakai: ' . Tag::where('name', 'sastra')->first()->books->pluck('title')->implode(', ') . PHP_EOL;\necho 'Isi tabel book_tag: ' . DB::table('book_tag')->count() . ' baris' . PHP_EOL;\n```\n\n```text\nBumi: terlaris, diskon\nBumi setelah attach/detach: terlaris, sastra\nBumi setelah sync: baru, sastra\nTag sastra dipakai: Bumi, Hujan\nIsi tabel book_tag: 4 baris\n```\n\n| Method | Arti |\n|---|---|\n| `attach([1, 3])` | tambahkan pasangan |\n| `detach(3)` | hapus pasangan (`detach()` tanpa argumen menghapus semua) |\n| `sync([2, 4])` | jadikan **persis** daftar ini: yang tidak ada dibuang, yang baru ditambah |\n| `toggle([1])` | tambahkan kalau belum ada, buang kalau sudah ada |\n\n`sync` paling praktis untuk formulir dengan banyak kotak centang tag: kirim daftar tag yang dicentang, dan Laravel mengurus sisanya.\n\nTabel perantara bisa punya kolom tambahan (misalnya tanggal ditandai). Kolom itu diambil dengan `->withPivot('kolom')` di relasi dan dibaca lewat `$tag->pivot->kolom`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Nama tabel perantara tidak sesuai konvensi**\n\nTabel `tag_book` atau `books_tags` tidak ditemukan Laravel. Ikuti `book_tag` (tunggal, urut abjad), atau sebutkan namanya: `belongsToMany(Tag::class, 'label_buku')`.\n\n**2. attach berulang membuat pasangan ganda**\n\nTanpa primary key gabungan, `attach(1)` dua kali mencatat dua baris yang sama. Pakai `primary([...])` di migration, atau `syncWithoutDetaching`.\n\n**3. Menyimpan banyak id di satu kolom teks**\n\nKolom `tags` berisi \"1,3,4\" sulit dicari dan tidak dijaga database. Pakai tabel perantara."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Nama tabel perantara bawaan untuk model Book dan Tag adalah...",
+          "options": [
+            "books_tags",
+            "tag_book",
+            "book_tags",
+            "book_tag"
+          ],
+          "answer": 3,
+          "explanation": "Tunggal, urut abjad, garis bawah.",
+          "remedial": "- Banyak ke banyak memakai tabel perantara (book_tag) dan belongsToMany di kedua model.\n- Konvensi nama tabel: dua nama tunggal, urut abjad; atau sebutkan di argumen kedua.\n- attach, detach, sync (samakan daftar), toggle; withPivot untuk kolom tambahan.\n- primary gabungan mencegah pasangan ganda; jangan simpan banyak id di satu kolom."
+        },
+        {
+          "question": "$bumi->tags()->sync([2, 4]) membuat tag Bumi menjadi...",
+          "options": [
+            "Tag lama ditambah 2 dan 4",
+            "Persis tag 2 dan 4",
+            "Semua tag kecuali 2 dan 4",
+            "Kosong tanpa tag"
+          ],
+          "answer": 1,
+          "explanation": "sync menyamakan daftar.",
+          "remedial": "- Banyak ke banyak memakai tabel perantara (book_tag) dan belongsToMany di kedua model.\n- Konvensi nama tabel: dua nama tunggal, urut abjad; atau sebutkan di argumen kedua.\n- attach, detach, sync (samakan daftar), toggle; withPivot untuk kolom tambahan.\n- primary gabungan mencegah pasangan ganda; jangan simpan banyak id di satu kolom."
+        },
+        {
+          "question": "Satu buku punya banyak tag dan satu tag dipakai banyak buku. Relasinya memakai...",
+          "options": [
+            "hasMany di kedua model",
+            "belongsTo di kedua model",
+            "hasOne di model Book saja",
+            "belongsToMany di kedua model"
+          ],
+          "answer": 3,
+          "explanation": "Many to many dengan tabel perantara.",
+          "remedial": "- Banyak ke banyak memakai tabel perantara (book_tag) dan belongsToMany di kedua model.\n- Konvensi nama tabel: dua nama tunggal, urut abjad; atau sebutkan di argumen kedua.\n- attach, detach, sync (samakan daftar), toggle; withPivot untuk kolom tambahan.\n- primary gabungan mencegah pasangan ganda; jangan simpan banyak id di satu kolom."
+        },
+        {
+          "question": "Kenapa tabel book_tag diberi primary gabungan book_id dan tag_id?",
+          "options": [
+            "Supaya tag otomatis diurutkan sesuai abjad",
+            "Supaya setiap buku hanya bisa punya satu tag",
+            "Supaya pasangan yang sama tidak tercatat dua kali",
+            "Supaya tabel book_tag bisa dihapus lebih cepat"
+          ],
+          "answer": 2,
+          "explanation": "Mencegah pasangan ganda.",
+          "remedial": "- Banyak ke banyak memakai tabel perantara (book_tag) dan belongsToMany di kedua model.\n- Konvensi nama tabel: dua nama tunggal, urut abjad; atau sebutkan di argumen kedua.\n- attach, detach, sync (samakan daftar), toggle; withPivot untuk kolom tambahan.\n- primary gabungan mencegah pasangan ganda; jangan simpan banyak id di satu kolom."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Formulir dengan kotak centang tag sebaiknya disimpan dengan...",
+      "options": [
+        "attach setiap kali formulir dikirim",
+        "sync dengan daftar tag yang dicentang",
+        "detach lalu tidak menambah apa pun",
+        "Menyimpan teks \"1,3,4\" di kolom books"
+      ],
+      "answer": 1,
+      "explanation": "sync menambah yang baru dan membuang yang tidak dicentang."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Label buku",
+      "pembuka": "Buat relasi banyak ke banyak.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan tabel categories dan books (modul Query Builder)",
+        "Relasi kategori dari materi 1"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat model Tag dengan migration, isi migration seperti di teori (tags dan book_tag), lalu migrate.",
+          "kode": "php artisan make:model Tag -m\nphp artisan migrate"
+        },
+        {
+          "teks": "Tambahkan relasi tags() di Book dan books() di Tag."
+        },
+        {
+          "teks": "Di tinker, buat empat tag lalu jalankan contoh attach, detach, dan sync di teori.",
+          "kode": "php artisan tinker",
+          "hasil": "Bumi setelah sync: baru, sastra"
+        },
+        {
+          "teks": "Tampilkan tag di halaman detail buku dengan @foreach ($book->tags as $tag)."
+        }
+      ],
+      "penutup": "belongsToMany di kedua model dengan tabel perantara book_tag; attach, detach, sync, toggle mengatur pasangan."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "beri buku tag 1 dan 2, lalu jadikan persis tag 3 saja.",
+      "code": "$book->tags()->___([1, 2]);\n$book->tags()->___([3]);",
+      "answers": [
+        "attach",
+        "sync"
+      ],
+      "hasil": "Akhirnya buku hanya punya tag 3",
+      "kenapa": "attach menambahkan pasangan tag 1 dan 2, lalu sync membuang tag yang tidak ada di daftar dan menyisakan tag 3 saja."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Banyak ke banyak memakai tabel perantara (book_tag) dan belongsToMany di kedua model.",
+        "Konvensi nama tabel: dua nama tunggal, urut abjad; atau sebutkan di argumen kedua.",
+        "attach, detach, sync (samakan daftar), toggle; withPivot untuk kolom tambahan.",
+        "primary gabungan mencegah pasangan ganda; jangan simpan banyak id di satu kolom."
+      ]
+    }
+  ]
+}
