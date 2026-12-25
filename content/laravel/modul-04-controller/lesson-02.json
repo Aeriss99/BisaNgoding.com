@@ -1,0 +1,140 @@
+{
+  "id": "lv-controller-02",
+  "moduleId": "lv-controller",
+  "order": 2,
+  "title": "Membaca Request",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Pembeli ingin mencari buku: mengetik \"bu\" di kotak pencarian, atau membatasi harga maksimal. Lalu ada formulir pemesanan yang mengirim nama, judul, dan jumlah. Controller Ani harus bisa **membaca apa yang dikirim** pembeli.\n\nSemua yang dikirim browser (alamat, isian formulir, cookie, header) dikumpulkan Laravel dalam objek **Request**. Cukup tulis `Request $request` sebagai parameter method, dan Laravel otomatis memberikannya.\n\nIbarat amplop surat pesanan: di luar amplop tertulis alamat dan cap pos (alamat dan header), di dalamnya ada formulir yang diisi pembeli (data input). Controller tinggal membuka amplop dan membaca bagian yang ia butuhkan."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh controller\n\n```php\n<?php\n\nnamespace App\\Http\\Controllers;\n\nuse Illuminate\\Http\\Request;\n\nclass SearchController extends Controller\n{\n\n    private array $books = [\n        1 => ['title' => 'Laskar Pelangi', 'author' => 'Andrea Hirata', 'price' => 89000],\n        2 => ['title' => 'Bumi', 'author' => 'Tere Liye', 'price' => 95000],\n        3 => ['title' => 'Pulang', 'author' => 'Leila S. Chudori', 'price' => 105000],\n    ];\n\n    public function index(Request $request)\n    {\n        $cari = $request->query('cari', '');\n        $maks = (int) $request->query('maks', 1000000);\n\n        $hasil = array_filter(\n            $this->books,\n            fn ($b) => str_contains(strtolower($b['title']), strtolower($cari)) && $b['price'] <= $maks\n        );\n\n        return [\n            'cari' => $cari,\n            'jumlah' => count($hasil),\n            'judul' => array_values(array_column($hasil, 'title')),\n        ];\n    }\n\n    public function store(Request $request)\n    {\n        $data = $request->only(['nama', 'judul', 'jumlah']);\n\n        if (! $request->filled('nama')) {\n            return 'Nama pemesan wajib diisi';\n        }\n\n        return \"Pesanan {$data['jumlah']} x {$data['judul']} atas nama {$data['nama']} dicatat\";\n    }\n}\n```\n\nRoute:\n\n```php\nRoute::get('/cari', [SearchController::class, 'index']);\nRoute::post('/pesan', [SearchController::class, 'store']);\n```\n\nMembuka `/cari?cari=bu` lalu `/cari?cari=&maks=95000`:\n\n```text\n{\"cari\":\"bu\",\"jumlah\":1,\"judul\":[\"Bumi\"]}\n{\"cari\":\"\",\"jumlah\":2,\"judul\":[\"Laskar Pelangi\",\"Bumi\"]}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara membaca request\n\n| Kode | Membaca |\n|---|---|\n| `$request->query('cari', '')` | query string di alamat (`?cari=bu`), dengan nilai bawaan |\n| `$request->input('nama')` | input dari formulir atau query string |\n| `$request->all()` | semua input sebagai array |\n| `$request->only(['nama', 'judul'])` | hanya kunci tertentu |\n| `$request->except(['_token'])` | semua kecuali kunci tertentu |\n| `$request->has('nama')` | apakah kuncinya dikirim |\n| `$request->filled('nama')` | apakah dikirim **dan tidak kosong** |\n| `$request->method()` | metode HTTP (`GET`, `POST`, ...) |\n\nPada `store`, pembeli iseng mengirim tambahan `admin=1`. Karena memakai `only(['nama', 'judul', 'jumlah'])`, kunci `admin` tidak ikut terbaca. Kebiasaan mengambil **hanya yang dibutuhkan** ini penting untuk keamanan saat menyimpan ke database nanti.\n\n### Request dan parameter route bersama\n\nKalau route punya parameter, tulis keduanya: `public function update(Request $request, int $id)`. Laravel mengisi `$request` berdasarkan tipenya dan `$id` dari alamat.\n\nCara membaca yang lebih lengkap dengan aturan (wajib diisi, angka, minimal sekian) dibahas di modul Form dan Validasi."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Memakai $_GET dan $_POST**\n\nBisa jalan, tapi melewati fitur Laravel seperti pembersihan spasi dan test otomatis. Pakai `$request`.\n\n**2. Memakai has untuk memeriksa isian wajib**\n\n`has('nama')` bernilai true walau isinya kosong. Untuk isian wajib, pakai `filled('nama')` (atau validasi).\n\n**3. Menyimpan $request->all() langsung**\n\nSemua kunci ikut, termasuk yang tidak diharapkan seperti `admin=1`. Ambil dengan `only([...])` atau dari hasil validasi."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Cara membaca ?cari=bu dari alamat dengan nilai bawaan teks kosong adalah...",
+          "options": [
+            "$request->header('cari')",
+            "$request->route('cari', '')",
+            "$request->cookie('cari')",
+            "$request->query('cari', '')"
+          ],
+          "answer": 3,
+          "explanation": "query membaca query string.",
+          "remedial": "- Tulis Request $request sebagai parameter; Laravel mengisinya otomatis.\n- query() untuk query string, input() untuk formulir, all/only/except untuk banyak kunci.\n- has() memeriksa ada; filled() memeriksa ada dan tidak kosong.\n- Ambil hanya yang dibutuhkan dengan only(); validasi lengkap dibahas di modul Form dan Validasi."
+        },
+        {
+          "question": "Isian nama dikirim tetapi kosong. Hasil has(\"nama\") dan filled(\"nama\") adalah...",
+          "options": [
+            "false dan true",
+            "true dan true",
+            "false dan false",
+            "true dan false"
+          ],
+          "answer": 3,
+          "explanation": "filled juga memeriksa isinya tidak kosong.",
+          "remedial": "- Tulis Request $request sebagai parameter; Laravel mengisinya otomatis.\n- query() untuk query string, input() untuk formulir, all/only/except untuk banyak kunci.\n- has() memeriksa ada; filled() memeriksa ada dan tidak kosong.\n- Ambil hanya yang dibutuhkan dengan only(); validasi lengkap dibahas di modul Form dan Validasi."
+        },
+        {
+          "question": "Kenapa only(['nama', 'judul', 'jumlah']) lebih aman daripada all()?",
+          "options": [
+            "only membuat semua data otomatis terenkripsi",
+            "all hanya bisa membaca query string di alamat",
+            "only menyimpan data langsung ke dalam database",
+            "Kunci tambahan seperti admin tidak ikut terbaca"
+          ],
+          "answer": 3,
+          "explanation": "Ambil hanya yang dibutuhkan.",
+          "remedial": "- Tulis Request $request sebagai parameter; Laravel mengisinya otomatis.\n- query() untuk query string, input() untuk formulir, all/only/except untuk banyak kunci.\n- has() memeriksa ada; filled() memeriksa ada dan tidak kosong.\n- Ambil hanya yang dibutuhkan dengan only(); validasi lengkap dibahas di modul Form dan Validasi."
+        },
+        {
+          "question": "Laravel mengisi parameter Request $request secara otomatis karena...",
+          "options": [
+            "Nama variabelnya harus $request",
+            "Route menulis $request di alamatnya",
+            "Request disimpan di file .env",
+            "Laravel melihat tipe parameternya"
+          ],
+          "answer": 3,
+          "explanation": "Dependency injection berdasarkan tipe.",
+          "remedial": "- Tulis Request $request sebagai parameter; Laravel mengisinya otomatis.\n- query() untuk query string, input() untuk formulir, all/only/except untuk banyak kunci.\n- has() memeriksa ada; filled() memeriksa ada dan tidak kosong.\n- Ambil hanya yang dibutuhkan dengan only(); validasi lengkap dibahas di modul Form dan Validasi."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Method untuk route PUT /buku/{id} yang butuh isian formulir dan id ditulis...",
+      "options": [
+        "update(int $request, Request $id)",
+        "update() lalu membaca $_POST",
+        "update(Request $request, int $id)",
+        "update(string $all)"
+      ],
+      "answer": 2,
+      "explanation": "Request dari tipenya, id dari alamat."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Pencarian buku",
+      "pembuka": "Baca query string dari alamat.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku dengan php artisan serve menyala"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat SearchController dengan make:controller, isi seperti di teori, lalu tambahkan dua route-nya.",
+          "kode": "php artisan make:controller SearchController"
+        },
+        {
+          "teks": "Buka /cari?cari=bu.",
+          "hasil": "{\"cari\":\"bu\",\"jumlah\":1,\"judul\":[\"Bumi\"]}"
+        },
+        {
+          "teks": "Buka /cari?maks=95000, lalu /cari?cari=la&maks=90000."
+        },
+        {
+          "teks": "Tambahkan kunci baru minimal ke hasil yang berisi harga termurah dari $hasil (pakai min dan array_column)."
+        }
+      ],
+      "penutup": "Request berisi semua yang dikirim browser; baca dengan query, input, only, filled."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "baca kategori dari query string dan periksa nama pemesan tidak kosong.",
+      "code": "$kategori = $request->___('kategori', 'semua');\n\nif (! $request->___('nama')) {\n    return 'Nama pemesan wajib diisi';\n}",
+      "answers": [
+        "query",
+        "filled"
+      ],
+      "hasil": "/cari?kategori=novel -> kategori novel\nnama kosong -> Nama pemesan wajib diisi",
+      "kenapa": "query membaca nilai kategori dari alamat dengan nilai bawaan semua, dan filled memastikan nama dikirim sekaligus tidak kosong."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Tulis Request $request sebagai parameter; Laravel mengisinya otomatis.",
+        "query() untuk query string, input() untuk formulir, all/only/except untuk banyak kunci.",
+        "has() memeriksa ada; filled() memeriksa ada dan tidak kosong.",
+        "Ambil hanya yang dibutuhkan dengan only(); validasi lengkap dibahas di modul Form dan Validasi."
+      ]
+    }
+  ]
+}
