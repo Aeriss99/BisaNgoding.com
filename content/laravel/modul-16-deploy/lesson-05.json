@@ -1,0 +1,145 @@
+{
+  "id": "lv-deploy-05",
+  "moduleId": "lv-deploy",
+  "order": 5,
+  "title": "Worker, Jadwal, Log, dan Pilihan Hosting",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Situs Ani sudah online, tapi ada tiga hal yang belum berjalan: email konfirmasi tidak pernah terkirim (tidak ada worker antrean), laporan stok pagi tidak muncul (scheduler tidak jalan), dan saat ada keluhan, Ani tidak tahu harus melihat ke mana.\n\nDi server, proses pendukung harus **selalu hidup** tanpa ada yang membuka terminal:\n\n- **Worker antrean** dijaga oleh **Supervisor**: kalau worker berhenti atau server restart, Supervisor menyalakannya lagi.\n- **Scheduler** dijalankan oleh **cron** setiap menit.\n- **Log** harian dan alamat `/up` membantu memantau kesehatan aplikasi.\n\nIbarat petugas jaga malam: ia memastikan mesin-mesin tetap menyala, menyalakan ulang yang mati, dan mencatat semua kejadian di buku jaga."
+    },
+    {
+      "type": "theory",
+      "content": "### Supervisor untuk worker\n\nPasang dengan `sudo apt install supervisor`, lalu buat `/etc/supervisor/conf.d/toko-buku-worker.conf`:\n\n```ini\n[program:toko-buku-worker]\nprocess_name=%(program_name)s_%(process_num)02d\ncommand=php /var/www/toko-buku/artisan queue:work --sleep=3 --tries=3 --max-time=3600\nuser=www-data\nnumprocs=2\nautostart=true\nautorestart=true\nstopasgroup=true\nkillasgroup=true\nredirect_stderr=true\nstdout_logfile=/var/www/toko-buku/storage/logs/worker.log\nstopwaitsecs=3600\n```\n\n- `numprocs=2`: dua worker berjalan bersamaan.\n- `user=www-data`: sama dengan pengguna PHP-FPM, supaya izin file cocok.\n- `--max-time=3600`: worker berhenti sendiri setiap jam lalu dinyalakan ulang Supervisor, mencegah memori menumpuk.\n\n```bash\nsudo supervisorctl reread\nsudo supervisorctl update\nsudo supervisorctl status\n```\n\n```text\ntoko-buku-worker:toko-buku-worker_00   RUNNING   pid ..., uptime 0:00:04\ntoko-buku-worker:toko-buku-worker_01   RUNNING   pid ..., uptime 0:00:04\n```\n\nSaat ada pesanan, job langsung dikerjakan (dari `storage/logs/worker.log`):\n\n```text\n  2026-12-25 11:20:05 App\\Jobs\\KurangiStok ........................... RUNNING\n  2026-12-25 11:20:05 App\\Jobs\\KurangiStok ....................... 9.12ms DONE\n```\n\nDan peringatan dari `Log::warning()` di dalam job (stok tinggal 3 atau kurang):\n\n```text\nproduction.WARNING: Stok Laskar Pelangi tinggal 3\n```\n\nSkrip deploy memanggil `php artisan queue:restart`, sehingga worker selesai dengan job yang sedang berjalan lalu dinyalakan ulang Supervisor dengan kode terbaru."
+    },
+    {
+      "type": "theory",
+      "content": "### Cron untuk scheduler\n\nBuka `sudo crontab -u www-data -e` dan tambahkan satu baris:\n\n```text\n* * * * * cd /var/www/toko-buku && php artisan schedule:run >> /dev/null 2>&1\n```\n\n### Log dan pemantauan\n\nDengan `LOG_STACK=daily`, log dibuat per hari dan yang lama dihapus otomatis (bawaan 14 hari):\n\n```text\nlaravel-2026-12-25.log\nworker.log\n```\n\nAlamat `/up` (sudah ada di `bootstrap/app.php`) menjawab 200 kalau aplikasi hidup. Layanan pemantau seperti UptimeRobot bisa memeriksanya setiap beberapa menit dan mengirim peringatan kalau gagal:\n\n```text\nstatus: 200\n```\n\nJangan lupa **cadangan (backup)** database dan folder `storage/app` secara berkala, disimpan di tempat lain dari server.\n\n### Pilihan hosting\n\n| Pilihan | Cocok untuk |\n|---|---|\n| VPS sendiri (seperti di modul ini) | belajar dan kendali penuh, semua diurus sendiri |\n| Laravel Forge | mengurus VPS (Nginx, PHP, deploy, SSL, worker) lewat dasbor |\n| Laravel Cloud | platform resmi Laravel: deploy dari GitHub tanpa mengurus server |\n| Shared hosting dengan SSH | situs kecil; pastikan PHP 8.3+, Composer, dan document root bisa diarahkan ke `public/` |"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Menjalankan queue:work di terminal SSH**\n\nWorker mati begitu terminal ditutup. Pakai Supervisor (atau fitur worker di Forge/Cloud).\n\n**2. Cron dengan pengguna yang salah**\n\nCron sebagai `root` membuat file log milik `root`, lalu PHP-FPM (`www-data`) tidak bisa menulisnya. Jalankan cron dengan pengguna yang sama.\n\n**3. Tidak pernah melihat log**\n\nError di server tidak tampil ke pengunjung (APP_DEBUG=false), jadi log adalah satu-satunya petunjuk. Periksa `storage/logs` saat ada keluhan."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Supervisor dipakai untuk...",
+          "options": [
+            "Mengganti Nginx sebagai web server yang menerima semua permintaan",
+            "Menulis file migration baru setiap kali ada perubahan",
+            "Mengirim email langsung tanpa melewati antrean sama sekali",
+            "Menjaga worker antrean tetap hidup dan menyalakan ulang kalau mati"
+          ],
+          "answer": 3,
+          "explanation": "Worker tidak bergantung pada terminal yang terbuka.",
+          "remedial": "- Supervisor menjaga worker queue:work tetap hidup (user=www-data, autorestart, numprocs).\n- Satu cron: * * * * * cd /proyek && php artisan schedule:run.\n- LOG_STACK=daily untuk log harian; /up untuk pemantau; backup database dan storage berkala.\n- Hosting: VPS sendiri, Laravel Forge, Laravel Cloud, atau shared hosting yang mendukung SSH dan PHP 8.3+."
+        },
+        {
+          "question": "Scheduler Laravel di server dijalankan oleh...",
+          "options": [
+            "Supervisor yang memanggil schedule:list setiap jam",
+            "Nginx setiap kali ada pengunjung yang datang",
+            "Browser admin yang membuka halaman laporan",
+            "Cron yang memanggil schedule:run setiap menit"
+          ],
+          "answer": 3,
+          "explanation": "Satu baris cron cukup.",
+          "remedial": "- Supervisor menjaga worker queue:work tetap hidup (user=www-data, autorestart, numprocs).\n- Satu cron: * * * * * cd /proyek && php artisan schedule:run.\n- LOG_STACK=daily untuk log harian; /up untuk pemantau; backup database dan storage berkala.\n- Hosting: VPS sendiri, Laravel Forge, Laravel Cloud, atau shared hosting yang mendukung SSH dan PHP 8.3+."
+        },
+        {
+          "question": "Alamat /up gunanya...",
+          "options": [
+            "Memperbarui aplikasi ke versi terbaru dari GitHub",
+            "Menaikkan stok semua buku yang hampir habis",
+            "Keluar dari mode perbaikan tanpa perintah up",
+            "Memeriksa apakah aplikasi hidup, untuk layanan pemantau"
+          ],
+          "answer": 3,
+          "explanation": "Menjawab 200 kalau sehat.",
+          "remedial": "- Supervisor menjaga worker queue:work tetap hidup (user=www-data, autorestart, numprocs).\n- Satu cron: * * * * * cd /proyek && php artisan schedule:run.\n- LOG_STACK=daily untuk log harian; /up untuk pemantau; backup database dan storage berkala.\n- Hosting: VPS sendiri, Laravel Forge, Laravel Cloud, atau shared hosting yang mendukung SSH dan PHP 8.3+."
+        },
+        {
+          "question": "user=www-data di konfigurasi Supervisor penting karena...",
+          "options": [
+            "Supaya worker lebih cepat",
+            "Supaya worker bisa membuka port 80",
+            "Izin file sama dengan PHP-FPM",
+            "Karena root tidak boleh menjalankan PHP"
+          ],
+          "answer": 2,
+          "explanation": "File log dan cache tidak bentrok izin.",
+          "remedial": "- Supervisor menjaga worker queue:work tetap hidup (user=www-data, autorestart, numprocs).\n- Satu cron: * * * * * cd /proyek && php artisan schedule:run.\n- LOG_STACK=daily untuk log harian; /up untuk pemantau; backup database dan storage berkala.\n- Hosting: VPS sendiri, Laravel Forge, Laravel Cloud, atau shared hosting yang mendukung SSH dan PHP 8.3+."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Email konfirmasi terkirim saat Ani membuka terminal SSH, tapi berhenti saat terminal ditutup. Solusinya...",
+      "options": [
+        "Matikan antrean dan kirim langsung",
+        "Ganti MAIL_MAILER menjadi log",
+        "Restart Nginx setiap jam",
+        "Jalankan worker lewat Supervisor"
+      ],
+      "answer": 3,
+      "explanation": "Worker harus selalu hidup tanpa terminal."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Server yang mandiri",
+      "pembuka": "Pasang Supervisor dan cron di VPS (opsional).",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku yang sudah tersimpan di GitHub (opsional: VPS Ubuntu untuk materi 3-5)",
+        "Server dari materi 3 dan 4"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang Supervisor dan buat konfigurasi worker seperti di teori.",
+          "kode": "sudo apt install supervisor\nsudo nano /etc/supervisor/conf.d/toko-buku-worker.conf"
+        },
+        {
+          "teks": "Muat konfigurasi dan periksa statusnya.",
+          "kode": "sudo supervisorctl reread\nsudo supervisorctl update\nsudo supervisorctl status",
+          "hasil": "toko-buku-worker:toko-buku-worker_00   RUNNING"
+        },
+        {
+          "teks": "Tambahkan cron scheduler untuk pengguna www-data.",
+          "kode": "sudo crontab -u www-data -e"
+        },
+        {
+          "teks": "Buka /up dan daftarkan alamat itu di layanan pemantau.",
+          "kode": "curl -I https://tokobukuani.id/up",
+          "hasil": "HTTP/1.1 200 OK"
+        }
+      ],
+      "penutup": "Supervisor menjaga worker, cron menjalankan scheduler, log harian dan /up untuk pemantauan, backup berkala; Forge/Cloud mengurus semuanya lewat dasbor."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi konfigurasi Supervisor untuk worker antrean.",
+      "code": "[program:toko-buku-worker]\ncommand=php /var/www/toko-buku/artisan ___ --tries=3\nuser=___\nautorestart=true",
+      "answers": [
+        "queue:work",
+        "www-data"
+      ],
+      "hasil": "supervisorctl status: RUNNING",
+      "kenapa": "queue:work menjalankan worker antrean, dan user www-data membuat worker memakai pengguna yang sama dengan PHP-FPM sehingga izin file tidak bentrok."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Supervisor menjaga worker queue:work tetap hidup (user=www-data, autorestart, numprocs).",
+        "Satu cron: * * * * * cd /proyek && php artisan schedule:run.",
+        "LOG_STACK=daily untuk log harian; /up untuk pemantau; backup database dan storage berkala.",
+        "Hosting: VPS sendiri, Laravel Forge, Laravel Cloud, atau shared hosting yang mendukung SSH dan PHP 8.3+."
+      ]
+    }
+  ]
+}

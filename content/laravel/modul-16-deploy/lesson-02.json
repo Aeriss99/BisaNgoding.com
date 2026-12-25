@@ -1,0 +1,142 @@
+{
+  "id": "lv-deploy-02",
+  "moduleId": "lv-deploy",
+  "order": 2,
+  "title": "Cache Konfigurasi dan optimize",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setiap permintaan ke aplikasi Laravel membaca puluhan file konfigurasi, mendaftarkan semua route, dan mengecek apakah view perlu dikompilasi ulang. Di laptop ini tidak terasa. Di server dengan ratusan pengunjung per menit, pekerjaan berulang ini membuang waktu.\n\n`php artisan optimize` menyimpan hasil olahan konfigurasi, route, event, dan view ke file cache, sehingga permintaan berikutnya cukup membaca satu file yang sudah jadi.\n\nAda satu akibat penting: setelah konfigurasi di-cache, file `.env` **tidak dibaca lagi**. Kode yang memanggil `env()` langsung (di luar folder `config/`) akan mendapat `null`.\n\nIbarat menu restoran yang dicetak: lebih cepat dibaca daripada menanyakan dapur setiap kali, tapi kalau harga berubah, menunya harus dicetak ulang."
+    },
+    {
+      "type": "theory",
+      "content": "### Menjalankan optimize\n\n```bash\nphp artisan optimize\n```\n\n```text\n   INFO  Caching framework bootstrap, configuration, and metadata.\n\n  config ......................................................... DONE\n  events ......................................................... DONE\n  routes ......................................................... DONE\n  views ......................................................... DONE\n```\n\nFile cache tersimpan di `bootstrap/cache`:\n\n```text\nconfig.php events.php packages.php routes-v7.php services.php\n```\n\nSetiap kali kode atau `.env` di server berubah, jalankan `php artisan optimize` lagi (biasanya bagian dari langkah deploy). Untuk menghapus semua cache:\n\n```bash\nphp artisan optimize:clear\n```\n\n```text\n   INFO  Clearing cached bootstrap files.\n\n  config ......................................................... DONE\n  cache .......................................................... DONE\n  compiled ....................................................... DONE\n  events ......................................................... DONE\n  routes ......................................................... DONE\n  views .......................................................... DONE\n```\n\nDi laptop, jangan jalankan `optimize` saat sedang mengembangkan, supaya perubahan `.env` dan route langsung terbaca."
+    },
+    {
+      "type": "theory",
+      "content": "### Jebakan env()\n\n`.env` berisi `ONGKIR_KEY=ongkir-rahasia-123`, dan `config/services.php` ditambah:\n\n```php\n    'ongkir' => [\n        'key' => env('ONGKIR_KEY'),\n    ],\n```\n\nSebelum `optimize`:\n\n```text\nenv(): 'ongkir-rahasia-123'\nconfig(): 'ongkir-rahasia-123'\n```\n\nSesudah `optimize`:\n\n```text\nenv(): NULL\nconfig(): 'ongkir-rahasia-123'\n```\n\nAturannya: `env()` hanya dipanggil di file `config/`. Kode lain (controller, service, view) selalu memakai `config('services.ongkir.key')`.\n\n### Composer untuk produksi\n\nDi server, paket pasang dengan:\n\n```bash\ncomposer install --no-dev --optimize-autoloader\n```\n\n`--no-dev` tidak memasang paket khusus pengembangan (PHPUnit, Pest, dan alat bantu lain), dan `--optimize-autoloader` membuat peta class sehingga pemuatan class lebih cepat."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. env() di controller**\n\nBerjalan di laptop, tapi bernilai `null` di server setelah `optimize`. Pindahkan ke file config.\n\n**2. Mengubah .env tanpa optimize ulang**\n\nPengaturan baru tidak terbaca karena masih memakai cache lama. Jalankan `php artisan optimize` setelah mengubah `.env` di server.\n\n**3. Menjalankan optimize di laptop lalu lupa**\n\nRoute baru tidak muncul dan perubahan `.env` diabaikan. Jalankan `php artisan optimize:clear`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "php artisan optimize gunanya...",
+          "options": [
+            "Menghapus semua data lama di database supaya ukuran tabel menjadi jauh lebih kecil",
+            "Memperkecil ukuran semua gambar sampul di folder storage supaya situs ringan",
+            "Menyimpan cache konfigurasi, route, event, dan view supaya permintaan lebih cepat",
+            "Mengirim seluruh kode aplikasi ke server produksi lewat Git secara otomatis"
+          ],
+          "answer": 2,
+          "explanation": "Permintaan cukup membaca file cache.",
+          "remedial": "- php artisan optimize menyimpan cache config, route, event, dan view di bootstrap/cache.\n- Setelah cache, .env tidak dibaca: env() hanya di folder config/, kode lain memakai config().\n- Jalankan optimize setiap deploy atau setelah mengubah .env; optimize:clear untuk menghapus cache.\n- Server: composer install --no-dev --optimize-autoloader."
+        },
+        {
+          "question": "Setelah konfigurasi di-cache, env() di dalam controller menghasilkan...",
+          "options": [
+            "Nilai terbaru dari .env",
+            "Error 500 setiap kali",
+            "Nilai dari .env.example",
+            "null"
+          ],
+          "answer": 3,
+          "explanation": ".env tidak dibaca lagi.",
+          "remedial": "- php artisan optimize menyimpan cache config, route, event, dan view di bootstrap/cache.\n- Setelah cache, .env tidak dibaca: env() hanya di folder config/, kode lain memakai config().\n- Jalankan optimize setiap deploy atau setelah mengubah .env; optimize:clear untuk menghapus cache.\n- Server: composer install --no-dev --optimize-autoloader."
+        },
+        {
+          "question": "Kode di controller sebaiknya membaca kunci layanan dengan...",
+          "options": [
+            "env('ONGKIR_KEY', 'kosong')",
+            "file_get_contents('.env')",
+            "config('services.ongkir.key')",
+            "$_SERVER['ONGKIR_KEY'] ?? null"
+          ],
+          "answer": 2,
+          "explanation": "env() hanya di file config.",
+          "remedial": "- php artisan optimize menyimpan cache config, route, event, dan view di bootstrap/cache.\n- Setelah cache, .env tidak dibaca: env() hanya di folder config/, kode lain memakai config().\n- Jalankan optimize setiap deploy atau setelah mengubah .env; optimize:clear untuk menghapus cache.\n- Server: composer install --no-dev --optimize-autoloader."
+        },
+        {
+          "question": "composer install --no-dev di server artinya...",
+          "options": [
+            "Tidak memasang framework Laravel sama sekali di server produksi",
+            "Memasang semua paket dua kali supaya lebih aman",
+            "Tidak memasang paket khusus pengembangan seperti PHPUnit",
+            "Menghapus composer.lock lalu membuat yang baru"
+          ],
+          "answer": 2,
+          "explanation": "Server lebih ringan.",
+          "remedial": "- php artisan optimize menyimpan cache config, route, event, dan view di bootstrap/cache.\n- Setelah cache, .env tidak dibaca: env() hanya di folder config/, kode lain memakai config().\n- Jalankan optimize setiap deploy atau setelah mengubah .env; optimize:clear untuk menghapus cache.\n- Server: composer install --no-dev --optimize-autoloader."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Setelah .env di server diubah, aplikasi tetap memakai pengaturan lama. Langkah yang tepat...",
+      "options": [
+        "Hapus seluruh folder vendor",
+        "Ganti APP_KEY dengan kunci yang baru dibuat",
+        "Jalankan php artisan optimize lagi",
+        "Restart laptop milik programmer"
+      ],
+      "answer": 2,
+      "explanation": "Cache konfigurasi perlu dibuat ulang."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Cache dan jebakan env()",
+      "pembuka": "Lihat efek optimize di laptop.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku yang sudah tersimpan di GitHub (opsional: VPS Ubuntu untuk materi 3-5)"
+      ],
+      "langkah": [
+        {
+          "teks": "Tambahkan ONGKIR_KEY di .env dan 'ongkir' => ['key' => env('ONGKIR_KEY')] di config/services.php."
+        },
+        {
+          "teks": "Bandingkan env() dan config() di tinker.",
+          "kode": "php artisan tinker\n> env('ONGKIR_KEY')\n> config('services.ongkir.key')"
+        },
+        {
+          "teks": "Jalankan optimize, buka tinker lagi, dan bandingkan.",
+          "kode": "php artisan optimize",
+          "hasil": "= null\n= \"ongkir-rahasia-123\""
+        },
+        {
+          "teks": "Hapus cache supaya laptop kembali normal.",
+          "kode": "php artisan optimize:clear"
+        }
+      ],
+      "penutup": "optimize membuat cache untuk produksi; env() hanya di config; optimize ulang setiap .env atau kode berubah; optimize:clear di laptop."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "baca kunci ongkir dengan cara yang tetap berjalan setelah optimize.",
+      "code": "// config/services.php\n'ongkir' => ['key' => ___('ONGKIR_KEY')],\n\n// controller\n$kunci = ___('services.ongkir.key');",
+      "answers": [
+        "env",
+        "config"
+      ],
+      "hasil": "Kunci terbaca sebelum dan sesudah php artisan optimize",
+      "kenapa": "env hanya dipanggil di file config sehingga ikut tersimpan di cache, dan controller membacanya lewat config yang tetap bernilai setelah optimize."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "php artisan optimize menyimpan cache config, route, event, dan view di bootstrap/cache.",
+        "Setelah cache, .env tidak dibaca: env() hanya di folder config/, kode lain memakai config().",
+        "Jalankan optimize setiap deploy atau setelah mengubah .env; optimize:clear untuk menghapus cache.",
+        "Server: composer install --no-dev --optimize-autoloader."
+      ]
+    }
+  ]
+}

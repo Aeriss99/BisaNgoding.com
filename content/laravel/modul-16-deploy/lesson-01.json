@@ -1,0 +1,145 @@
+{
+  "id": "lv-deploy-01",
+  "moduleId": "lv-deploy",
+  "order": 1,
+  "title": "Menyiapkan Aplikasi untuk Produksi",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Toko Ani siap online. Aplikasi yang berjalan baik di laptop belum tentu aman di internet. Di laptop, Laravel sengaja dibuat \"cerewet\": setiap error menampilkan halaman lengkap berisi kode, isi variabel, bahkan potongan konfigurasi, supaya mudah mencari kesalahan. Di server, halaman yang sama bisa dibaca siapa saja, termasuk penyerang.\n\nLingkungan tempat aplikasi berjalan disebut **environment**:\n\n- **local**: laptop programmer, `APP_DEBUG=true`.\n- **production**: server yang dipakai pembeli sungguhan, `APP_DEBUG=false`.\n\nPerbedaannya diatur lewat file `.env` di setiap tempat. Kode aplikasinya sama persis.\n\nIbarat dapur restoran: saat latihan, koki boleh membiarkan semua bahan dan catatan resep terbuka di meja. Saat restoran buka, dapur ditutup dari pandangan tamu dan tamu hanya melihat makanannya."
+    },
+    {
+      "type": "theory",
+      "content": "### Debug di laptop vs di server\n\nRoute `/rusak` sengaja melempar error yang pesannya berisi kunci rahasia. Dengan `APP_DEBUG=true`:\n\n```text\nstatus: 500\n<title>Laravel</title>\nkunci terlihat: 4 kali\n```\n\nSetelah `.env` diubah menjadi `APP_ENV=production` dan `APP_DEBUG=false`:\n\n```text\nstatus: 500\n<title>Server Error</title>\nkunci terlihat: 0 kali\n```\n\nPengunjung hanya melihat \"Server Error\", sementara detailnya tetap tercatat di log untuk programmer (`storage/logs/laravel.log`):\n\n```text\nproduction.ERROR: Gagal terhubung ke layanan ongkir dengan kunci ongkir-rahasia-123\n```\n\n### .env untuk produksi\n\n```text\nAPP_NAME=\"Toko Buku Ani\"\nAPP_ENV=production\nAPP_KEY=\nAPP_DEBUG=false\nAPP_URL=https://tokobukuani.id\n\nLOG_CHANNEL=stack\nLOG_STACK=daily\nLOG_LEVEL=warning\n```\n\n- `APP_KEY` dipakai untuk mengenkripsi cookie dan sesi. Buat yang baru untuk server (jangan memakai kunci dari laptop), lalu jangan pernah diganti setelah aplikasi dipakai, karena sesi dan data terenkripsi akan rusak.\n- `LOG_STACK=daily` membuat satu file log per hari, dan `LOG_LEVEL=warning` mengabaikan pesan debug.\n- Isi koneksi database, email, dan kunci layanan lain sesuai server."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat APP_KEY\n\n```bash\nphp artisan key:generate --show\n```\n\n```text\nbase64:Axy4J+iYjDl6KPNNeJfhEGIaN92Alij3qe7OA6L9CAo=\n```\n\n`--show` hanya menampilkan kunci tanpa mengubah `.env`, cocok untuk disalin ke `.env` di server. Di server, `php artisan key:generate` (tanpa `--show`) langsung menulisnya ke `.env`.\n\n### Memeriksa lingkungan\n\n```bash\nphp artisan about --only=environment\n```\n\n```text\n  Environment ................................................................\n  Application Name ................................................... Laravel\n  Laravel Version .................................................... 13.49.0\n  PHP Version .......................................................... 8.3.6\n  Composer Version .................................................... 2.8.12\n  Environment ..................................................... production\n  Debug Mode ............................................................. OFF\n  URL ......................................................... localhost:8000\n  Maintenance Mode ....................................................... OFF\n  Timezone ............................................................... UTC\n  Locale .................................................................. en\n```\n\nJalankan perintah ini di server setelah mengisi `.env` untuk memastikan `Environment` bernilai `production` dan `Debug Mode` bernilai `OFF`.\n\n`.env` tidak masuk Git (sudah ada di `.gitignore`). Yang masuk Git adalah `.env.example` berisi daftar nama pengaturan tanpa nilai rahasia."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. APP_DEBUG=true di server**\n\nPenyerang cukup membuat error (misalnya membuka alamat aneh) untuk membaca detail aplikasi. Selalu `false` di produksi.\n\n**2. .env ikut ter-commit**\n\nKata sandi database dan kunci layanan tersebar di riwayat Git, bahkan setelah file dihapus. Kalau terlanjur, ganti semua kunci yang bocor.\n\n**3. Memakai APP_KEY yang sama dengan laptop**\n\nKunci di laptop pernah tersimpan di banyak tempat. Buat kunci baru khusus server."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Di server produksi, APP_DEBUG seharusnya...",
+          "options": [
+            "true",
+            "Dikosongkan",
+            "Diisi APP_KEY",
+            "false"
+          ],
+          "answer": 3,
+          "explanation": "Pengunjung hanya melihat Server Error.",
+          "remedial": "- Environment local (laptop) vs production (server) diatur lewat .env; kodenya sama.\n- Produksi: APP_ENV=production, APP_DEBUG=false, APP_URL sesuai domain.\n- APP_KEY baru untuk server (key:generate), jangan diganti setelah dipakai.\n- Error tetap tercatat di storage/logs; .env tidak masuk Git, .env.example yang masuk."
+        },
+        {
+          "question": "Saat APP_DEBUG=false dan terjadi error, detailnya...",
+          "options": [
+            "Hilang sama sekali tanpa jejak apa pun",
+            "Tetap tercatat di file log untuk programmer",
+            "Dikirim lengkap ke browser setiap pengunjung situs",
+            "Ditulis otomatis ke dalam file .env"
+          ],
+          "answer": 1,
+          "explanation": "storage/logs/laravel.log.",
+          "remedial": "- Environment local (laptop) vs production (server) diatur lewat .env; kodenya sama.\n- Produksi: APP_ENV=production, APP_DEBUG=false, APP_URL sesuai domain.\n- APP_KEY baru untuk server (key:generate), jangan diganti setelah dipakai.\n- Error tetap tercatat di storage/logs; .env tidak masuk Git, .env.example yang masuk."
+        },
+        {
+          "question": "php artisan key:generate --show gunanya...",
+          "options": [
+            "Menghapus APP_KEY lama dari semua server",
+            "Mengirim kunci aplikasi ke repository GitHub",
+            "Menampilkan APP_KEY baru tanpa mengubah .env",
+            "Mengenkripsi seluruh isi database aplikasi"
+          ],
+          "answer": 2,
+          "explanation": "Tanpa --show, kunci langsung ditulis ke .env.",
+          "remedial": "- Environment local (laptop) vs production (server) diatur lewat .env; kodenya sama.\n- Produksi: APP_ENV=production, APP_DEBUG=false, APP_URL sesuai domain.\n- APP_KEY baru untuk server (key:generate), jangan diganti setelah dipakai.\n- Error tetap tercatat di storage/logs; .env tidak masuk Git, .env.example yang masuk."
+        },
+        {
+          "question": "File yang masuk Git untuk pengaturan adalah...",
+          "options": [
+            ".env lengkap dengan kata sandi",
+            "storage/logs/laravel.log terbaru",
+            "vendor/autoload.php dari Composer",
+            ".env.example tanpa nilai rahasia"
+          ],
+          "answer": 3,
+          "explanation": ".env ada di .gitignore.",
+          "remedial": "- Environment local (laptop) vs production (server) diatur lewat .env; kodenya sama.\n- Produksi: APP_ENV=production, APP_DEBUG=false, APP_URL sesuai domain.\n- APP_KEY baru untuk server (key:generate), jangan diganti setelah dipakai.\n- Error tetap tercatat di storage/logs; .env tidak masuk Git, .env.example yang masuk."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Pengunjung membuka /rusak di server dan melihat potongan kode serta kunci layanan. Penyebabnya...",
+      "options": [
+        "LOG_LEVEL di server bernilai warning",
+        "APP_KEY di server terlalu pendek",
+        "Route /rusak belum diberi nama route",
+        "APP_DEBUG masih true di .env server"
+      ],
+      "answer": 3,
+      "explanation": "Debug harus OFF di produksi."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Mode produksi",
+      "pembuka": "Rasakan perbedaan local dan production di laptop.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku yang sudah tersimpan di GitHub (opsional: VPS Ubuntu untuk materi 3-5)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat route yang sengaja error, lalu buka di browser.",
+          "kode": "Route::get('/rusak', fn () => throw new RuntimeException('Contoh error'));",
+          "hasil": "Halaman error lengkap dengan kode"
+        },
+        {
+          "teks": "Ubah .env menjadi APP_ENV=production dan APP_DEBUG=false, lalu buka /rusak lagi.",
+          "hasil": "500 | Server Error"
+        },
+        {
+          "teks": "Lihat catatan error di log.",
+          "kode": "tail -5 storage/logs/laravel.log",
+          "hasil": "production.ERROR: Contoh error"
+        },
+        {
+          "teks": "Periksa lingkungan, lalu kembalikan .env ke local dan true.",
+          "kode": "php artisan about --only=environment",
+          "hasil": "Debug Mode ... OFF"
+        }
+      ],
+      "penutup": "Produksi: APP_ENV=production, APP_DEBUG=false, APP_KEY baru, log harian; .env tidak masuk Git."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi .env untuk server produksi.",
+      "code": "APP_ENV=___\nAPP_DEBUG=___",
+      "answers": [
+        "production",
+        "false"
+      ],
+      "hasil": "php artisan about: Environment production, Debug Mode OFF",
+      "kenapa": "APP_ENV=production menandai server produksi, dan APP_DEBUG=false menyembunyikan detail error dari pengunjung sambil tetap mencatatnya di log."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Environment local (laptop) vs production (server) diatur lewat .env; kodenya sama.",
+        "Produksi: APP_ENV=production, APP_DEBUG=false, APP_URL sesuai domain.",
+        "APP_KEY baru untuk server (key:generate), jangan diganti setelah dipakai.",
+        "Error tetap tercatat di storage/logs; .env tidak masuk Git, .env.example yang masuk."
+      ]
+    }
+  ]
+}

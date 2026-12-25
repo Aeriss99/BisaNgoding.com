@@ -1,0 +1,145 @@
+{
+  "id": "lv-deploy-04",
+  "moduleId": "lv-deploy",
+  "order": 4,
+  "title": "Langkah Deploy dan Mode Perbaikan",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Mengunggah file satu per satu lewat FTP setiap kali ada perubahan mudah salah: ada file yang terlewat, folder `vendor` lupa diperbarui, migration lupa dijalankan. Akibatnya situs error di tengah jalan saat pembeli sedang belanja.\n\nCara yang rapi adalah **deploy dari Git** dengan urutan langkah yang sama setiap kali, sebaiknya ditulis sebagai skrip:\n\n1. Masuk **mode perbaikan** (*maintenance mode*), supaya pengunjung melihat pesan ramah, bukan error setengah jadi.\n2. Ambil kode terbaru (`git pull`).\n3. Pasang paket (`composer install --no-dev`).\n4. Jalankan migration (`migrate --force`).\n5. Buat ulang cache (`optimize`) dan mulai ulang worker antrean (`queue:restart`).\n6. Keluar dari mode perbaikan.\n\nIbarat toko yang memasang papan \"Sedang ditata ulang, buka 5 menit lagi\" saat mengganti susunan rak, lalu membuka pintu lagi setelah semuanya rapi."
+    },
+    {
+      "type": "theory",
+      "content": "### Deploy pertama\n\nSemua hasil di materi ini berasal dari server uji: repository Git berisi proyek toko, lalu di-clone ke `/var/www/toko-buku` dan dilayani Nginx dari materi sebelumnya.\n\n```bash\ncd /var/www\ngit clone /srv/git/toko-buku.git toko-buku\ncd toko-buku\ncp .env.example .env\nnano .env\ncomposer install --no-dev --optimize-autoloader --no-interaction\nphp artisan key:generate\ntouch database/database.sqlite\nphp artisan migrate --force\nphp artisan db:seed --force\nphp artisan storage:link\nphp artisan optimize\nchown -R www-data:www-data storage bootstrap/cache database\n```\n\n`nano .env` untuk mengisi pengaturan produksi (materi 1). Hasil `composer install --no-dev`: paket pengembangan seperti PHPUnit tidak ada di `vendor/`:\n\n```text\nautoload.php bin brick carbonphp composer dflydev doctrine dragonmantank egulias fruitcake graham-campbell guzzlehttp laravel league monolog nesbot nette nikic nunomaduro phpoption psr psy ramsey symfony tijsverkoyen vlucas voku \n```\n\nDi produksi, `migrate` tanpa `--force` menolak berjalan, karena perintah ini mengubah database sungguhan:\n\n```text\n                           APPLICATION IN PRODUCTION.                           \n   WARN  Command cancelled.  \n```\n\nDengan `--force`:\n\n```text\n   INFO  Preparing database.\n\n  Creating migration table ....................................... DONE\n\n   INFO  Running migrations.\n\n  0001_01_01_000000_create_users_table ........................... DONE\n  0001_01_01_000001_create_cache_table ........................... DONE\n  0001_01_01_000002_create_jobs_table ............................ DONE\n  2026_12_25_000100_create_categories_table ...................... DONE\n  2026_12_25_000200_create_books_table ........................... DONE\n```\n\n```text\nstatus: 200\nbuku tampil: 6\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Skrip deploy\n\nSimpan sebagai `deploy.sh` di server (atau di repository):\n\n```bash\n#!/usr/bin/env bash\nset -e\n\ncd /var/www/toko-buku\n\nphp artisan down --retry=60 --refresh=15\n\ngit pull origin main\ncomposer install --no-dev --optimize-autoloader --no-interaction\nphp artisan migrate --force\nphp artisan optimize\nphp artisan queue:restart\n\nphp artisan up\n```\n\n`set -e` menghentikan skrip begitu ada perintah yang gagal, sehingga langkah berikutnya tidak dijalankan di atas kode yang rusak.\n\nAni menambah kolom ISBN dan info ongkir di laptop, lalu push ke GitHub. Di server cukup menjalankan `./deploy.sh` (sebagian keluarannya):\n\n```text\n   INFO  Application is now in maintenance mode.\nUpdating 4be9506..69c83ff\nFast-forward\n .../2026_12_25_000300_add_isbn_to_books_table.php    | 20 ++++++++++++++++++++\n 2 files changed, 21 insertions(+)\n create mode 100644 database/migrations/2026_12_25_000300_add_isbn_to_books_table.php\nInstalling dependencies from lock file\nNothing to install, update or remove\nGenerating optimized autoload files\n   INFO  Running migrations.\n  2026_12_25_000300_add_isbn_to_books_table ...................... DONE\n   INFO  Caching framework bootstrap, configuration, and metadata.\n   INFO  Broadcasting queue restart signal.\n   INFO  Application is now live.\n```\n\n```text\nstatus: 200\nGratis ongkir untuk pembelian di atas Rp150.000\n```\n\n### Mode perbaikan dengan kunci rahasia\n\n```bash\nphp artisan down --secret=ani-masuk-2026\n```\n\n```text\n   INFO  Application is now in maintenance mode.\n\n   INFO  You may bypass maintenance mode via [http://tokobukuani.id/ani-masuk-2026].\n```\n\nPengunjung mendapat halaman 503:\n\n```text\nstatus: 503\n<title>Service Unavailable</title>\n```\n\nAni membuka `/ani-masuk-2026` sekali; Laravel memberi cookie dan ia bisa memeriksa situs seperti biasa:\n\n```text\nstatus: 302 -> http://tokobukuani.id/\nstatus dengan cookie: 200\n```\n\n```bash\nphp artisan up\n```\n\n```text\n   INFO  Application is now live.\nstatus: 200\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengedit kode langsung di server**\n\nPerubahan hilang saat deploy berikutnya dan tidak tercatat di Git. Semua perubahan lewat laptop, commit, lalu deploy.\n\n**2. Lupa migrate --force**\n\nKode baru membaca kolom `isbn` yang belum ada, sehingga muncul error. Migration selalu bagian dari skrip deploy.\n\n**3. Migration yang menghapus data**\n\n`dropColumn` atau `migrate:fresh` di produksi menghapus data pembeli. Cadangkan database sebelum deploy yang mengubah struktur tabel, dan jangan pernah menjalankan `migrate:fresh` di server."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Urutan deploy yang benar dimulai dengan...",
+          "options": [
+            "git pull, lalu migrate:fresh",
+            "php artisan up, lalu git pull",
+            "php artisan down, lalu git pull",
+            "Menghapus folder vendor dulu"
+          ],
+          "answer": 2,
+          "explanation": "Pengunjung melihat pesan ramah selama proses.",
+          "remedial": "- Deploy dari Git dengan urutan yang sama setiap kali, ditulis sebagai skrip dengan set -e.\n- Urutan: down, git pull, composer install --no-dev -o, migrate --force, optimize, queue:restart, up.\n- php artisan down --secret=... memberi akses ke pengelola selama mode perbaikan.\n- Jangan mengedit kode di server; cadangkan database sebelum mengubah struktur tabel."
+        },
+        {
+          "question": "php artisan migrate di produksi tanpa --force akan...",
+          "options": [
+            "Menolak berjalan tanpa konfirmasi",
+            "Menghapus semua tabel di database",
+            "Berjalan diam-diam seperti di laptop",
+            "Membuat database baru yang kosong"
+          ],
+          "answer": 0,
+          "explanation": "Melindungi database sungguhan.",
+          "remedial": "- Deploy dari Git dengan urutan yang sama setiap kali, ditulis sebagai skrip dengan set -e.\n- Urutan: down, git pull, composer install --no-dev -o, migrate --force, optimize, queue:restart, up.\n- php artisan down --secret=... memberi akses ke pengelola selama mode perbaikan.\n- Jangan mengedit kode di server; cadangkan database sebelum mengubah struktur tabel."
+        },
+        {
+          "question": "set -e di skrip deploy gunanya...",
+          "options": [
+            "Menjalankan seluruh skrip dua kali berturut-turut",
+            "Menyembunyikan semua keluaran perintah di layar",
+            "Membuat skrip berjalan lebih cepat di server",
+            "Menghentikan skrip begitu ada perintah yang gagal"
+          ],
+          "answer": 3,
+          "explanation": "Langkah berikutnya tidak dijalankan di atas kode rusak.",
+          "remedial": "- Deploy dari Git dengan urutan yang sama setiap kali, ditulis sebagai skrip dengan set -e.\n- Urutan: down, git pull, composer install --no-dev -o, migrate --force, optimize, queue:restart, up.\n- php artisan down --secret=... memberi akses ke pengelola selama mode perbaikan.\n- Jangan mengedit kode di server; cadangkan database sebelum mengubah struktur tabel."
+        },
+        {
+          "question": "php artisan down --secret=ani-masuk-2026 membuat...",
+          "options": [
+            "Situs terhapus dari server sampai Ani menjalankan deploy lagi",
+            "Pengunjung mendapat 503, Ani bisa masuk lewat /ani-masuk-2026",
+            "Semua pengguna logout permanen dan harus mendaftar ulang",
+            "Database dikunci selamanya sampai server dinyalakan ulang"
+          ],
+          "answer": 1,
+          "explanation": "Cookie dari alamat rahasia melewati mode perbaikan.",
+          "remedial": "- Deploy dari Git dengan urutan yang sama setiap kali, ditulis sebagai skrip dengan set -e.\n- Urutan: down, git pull, composer install --no-dev -o, migrate --force, optimize, queue:restart, up.\n- php artisan down --secret=... memberi akses ke pengelola selama mode perbaikan.\n- Jangan mengedit kode di server; cadangkan database sebelum mengubah struktur tabel."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Setelah deploy, worker antrean masih menjalankan kode lama. Langkah yang terlewat adalah...",
+      "options": [
+        "php artisan queue:restart",
+        "php artisan queue:clear",
+        "php artisan worker:reload",
+        "php artisan up --queue"
+      ],
+      "answer": 0,
+      "explanation": "Worker memuat kode sekali saat mulai."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Deploy dengan skrip",
+      "pembuka": "Latih urutan deploy (di VPS, atau di laptop dengan salinan proyek).",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku yang sudah tersimpan di GitHub (opsional: VPS Ubuntu untuk materi 3-5)",
+        "Server dari materi 3, proyek di GitHub"
+      ],
+      "langkah": [
+        {
+          "teks": "Di server, clone repository ke /var/www/toko-buku dan lakukan deploy pertama seperti di teori.",
+          "kode": "git clone https://github.com/USERNAME/toko-buku.git toko-buku"
+        },
+        {
+          "teks": "Buat deploy.sh seperti di teori dan beri izin jalan.",
+          "kode": "chmod +x deploy.sh"
+        },
+        {
+          "teks": "Ubah sesuatu di laptop, commit, push, lalu jalankan skrip di server.",
+          "kode": "./deploy.sh",
+          "hasil": "INFO  Application is now live."
+        },
+        {
+          "teks": "Coba mode perbaikan dengan kunci rahasia, lalu buka lagi situsnya.",
+          "kode": "php artisan down --secret=kunci-rahasiamu\nphp artisan up",
+          "hasil": "503 | Service Unavailable"
+        }
+      ],
+      "penutup": "Deploy dari Git dengan skrip berurutan: down, pull, composer --no-dev, migrate --force, optimize, queue:restart, up."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi langkah inti skrip deploy.",
+      "code": "php artisan ___ --retry=60\ngit pull origin main\ncomposer install --no-dev --optimize-autoloader --no-interaction\nphp artisan migrate ___\nphp artisan optimize\nphp artisan up",
+      "answers": [
+        "down",
+        "--force"
+      ],
+      "hasil": "Application is now live.",
+      "kenapa": "down memasang mode perbaikan selama kode diperbarui, dan --force mengizinkan migration berjalan di lingkungan produksi tanpa pertanyaan konfirmasi."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Deploy dari Git dengan urutan yang sama setiap kali, ditulis sebagai skrip dengan set -e.",
+        "Urutan: down, git pull, composer install --no-dev -o, migrate --force, optimize, queue:restart, up.",
+        "php artisan down --secret=... memberi akses ke pengelola selama mode perbaikan.",
+        "Jangan mengedit kode di server; cadangkan database sebelum mengubah struktur tabel."
+      ]
+    }
+  ]
+}

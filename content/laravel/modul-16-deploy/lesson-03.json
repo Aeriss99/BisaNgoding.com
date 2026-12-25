@@ -1,0 +1,144 @@
+{
+  "id": "lv-deploy-03",
+  "moduleId": "lv-deploy",
+  "order": 3,
+  "title": "Server: Nginx dan PHP-FPM",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "`php artisan serve` cukup untuk laptop, tapi tidak dirancang untuk melayani banyak pengunjung sekaligus. Di server (misalnya VPS Ubuntu), Laravel biasanya dijalankan oleh dua program:\n\n- **Nginx**: web server yang menerima semua permintaan dari internet. File statis (gambar, CSS) dikirim langsung; permintaan lain diteruskan ke PHP.\n- **PHP-FPM**: menjalankan kode PHP dengan beberapa proses sekaligus, lalu mengembalikan hasilnya ke Nginx.\n\nHal terpenting: Nginx diarahkan ke folder **`public/`**, bukan ke folder proyek. Dengan begitu file seperti `.env`, `composer.json`, dan kode di `app/` tidak bisa dibuka dari browser.\n\nIbarat resepsionis hotel (Nginx) dan staf di dalam (PHP-FPM): tamu hanya berurusan dengan resepsionis di lobi (`public/`), dan resepsionis meneruskan permintaan ke staf. Tamu tidak bisa masuk ke ruang staf."
+    },
+    {
+      "type": "theory",
+      "content": "### Konfigurasi Nginx\n\nSimpan di `/etc/nginx/sites-available/toko-buku` (konfigurasi ini mengikuti contoh di dokumentasi Laravel):\n\n```nginx\nserver {\n    listen 80;\n    server_name tokobukuani.id;\n    root /var/www/toko-buku/public;\n\n    add_header X-Frame-Options \"SAMEORIGIN\";\n    add_header X-Content-Type-Options \"nosniff\";\n\n    index index.php;\n    charset utf-8;\n\n    location / {\n        try_files $uri $uri/ /index.php?$query_string;\n    }\n\n    location = /favicon.ico { access_log off; log_not_found off; }\n    location = /robots.txt  { access_log off; log_not_found off; }\n\n    error_page 404 /index.php;\n\n    location ~ ^/index\\.php(/|$) {\n        fastcgi_pass unix:/run/php/php8.3-fpm.sock;\n        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;\n        include fastcgi_params;\n        fastcgi_hide_header X-Powered-By;\n    }\n\n    location ~ /\\.(?!well-known).* {\n        deny all;\n    }\n}\n```\n\n- `root` menunjuk ke `public/` milik proyek.\n- `try_files` mengirim alamat yang bukan file (misalnya `/buku/1`) ke `index.php`, tempat Laravel mengatur route.\n- `fastcgi_pass` meneruskan ke PHP-FPM lewat socket.\n- Blok terakhir menolak file yang namanya diawali titik, seperti `.env` dan `.git`.\n\nAktifkan dan periksa:\n\n```bash\nsudo ln -s /etc/nginx/sites-available/toko-buku /etc/nginx/sites-enabled/\nsudo nginx -t\n```\n\n```text\nthe configuration file /etc/nginx/nginx.conf syntax is ok\nconfiguration file /etc/nginx/nginx.conf test is successful\n```\n\nLalu `sudo systemctl reload nginx`. Hasil di bawah ini dari server uji dengan konfigurasi di atas."
+    },
+    {
+      "type": "theory",
+      "content": "### Izin folder\n\nPertama kali dibuka, halaman error:\n\n```text\nstatus: 500\n```\n\nPHP-FPM berjalan sebagai pengguna `www-data`, sedangkan folder milik `root` dan tidak bisa ditulis:\n\n```text\ndrwxr-xr-x root root\n```\n\nLaravel perlu menulis ke `storage/` (log, sesi, view yang dikompilasi) dan `bootstrap/cache/`. Berikan izin:\n\n```bash\ncd /var/www/toko-buku\nsudo chown -R www-data:www-data storage bootstrap/cache\nsudo chmod -R ug+rwX storage bootstrap/cache\n```\n\n(Kalau memakai SQLite, folder `database/` juga perlu bisa ditulis.) Sekarang:\n\n```text\nstatus: 200\n<p>Bumi</p>\n<p>Hujan</p>\n<p>Kancil yang Cerdik</p>\n```\n\n### File rahasia tidak bisa dibuka\n\n```bash\ncurl -I http://tokobukuani.id/.env\n```\n\n```text\nstatus: 403\n```\n\nHeader keamanan dari konfigurasi ikut terkirim, dan `X-Powered-By` (versi PHP) disembunyikan:\n\n```text\nServer: nginx/1.24.0 (Ubuntu)\nX-Frame-Options: SAMEORIGIN\nX-Content-Type-Options: nosniff\n```\n\nUntuk HTTPS, pasang sertifikat gratis dari Let's Encrypt dengan Certbot: `sudo certbot --nginx -d tokobukuani.id`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. root diarahkan ke folder proyek**\n\n`root /var/www/toko-buku;` membuat `/.env` dan `/storage/logs/laravel.log` bisa diunduh siapa saja. Selalu ke `public`.\n\n**2. chmod 777**\n\nMemberi izin tulis ke semua pengguna di server. Cukup berikan ke `www-data` untuk `storage` dan `bootstrap/cache`.\n\n**3. Versi socket PHP-FPM salah**\n\n`php8.2-fpm.sock` padahal yang terpasang 8.3 menghasilkan \"502 Bad Gateway\". Cek dengan `ls /run/php/`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Di konfigurasi Nginx, root diarahkan ke...",
+          "options": [
+            "Folder public/ milik proyek",
+            "Folder proyek paling atas di /var/www",
+            "Folder storage/app/public",
+            "Folder vendor/laravel"
+          ],
+          "answer": 0,
+          "explanation": "File seperti .env tetap tersembunyi.",
+          "remedial": "- Server memakai Nginx (web server) dan PHP-FPM (menjalankan PHP).\n- root Nginx ke folder public/; try_files ke index.php; tolak file titik seperti .env.\n- storage/ dan bootstrap/cache/ harus bisa ditulis oleh www-data; jangan chmod 777.\n- nginx -t sebelum reload; HTTPS gratis dengan Certbot."
+        },
+        {
+          "question": "Fungsi PHP-FPM adalah...",
+          "options": [
+            "Mengirim email konfirmasi pesanan ke semua pembeli",
+            "Menyimpan seluruh data toko ke database server",
+            "Menjalankan kode PHP dan mengembalikan hasilnya ke Nginx",
+            "Membuat dan memperbarui sertifikat HTTPS gratis"
+          ],
+          "answer": 2,
+          "explanation": "Nginx meneruskan permintaan PHP ke sana.",
+          "remedial": "- Server memakai Nginx (web server) dan PHP-FPM (menjalankan PHP).\n- root Nginx ke folder public/; try_files ke index.php; tolak file titik seperti .env.\n- storage/ dan bootstrap/cache/ harus bisa ditulis oleh www-data; jangan chmod 777.\n- nginx -t sebelum reload; HTTPS gratis dengan Certbot."
+        },
+        {
+          "question": "Halaman 500 setelah upload ke server dan log tidak bisa ditulis. Penyebab yang paling mungkin...",
+          "options": [
+            "APP_DEBUG di server bernilai false sehingga error muncul",
+            "Nginx memakai port 80 yang bentrok dengan PHP-FPM",
+            "storage dan bootstrap/cache tidak bisa ditulis oleh www-data",
+            "Route halaman katalog belum diberi nama route"
+          ],
+          "answer": 2,
+          "explanation": "Berikan izin ke pengguna PHP-FPM.",
+          "remedial": "- Server memakai Nginx (web server) dan PHP-FPM (menjalankan PHP).\n- root Nginx ke folder public/; try_files ke index.php; tolak file titik seperti .env.\n- storage/ dan bootstrap/cache/ harus bisa ditulis oleh www-data; jangan chmod 777.\n- nginx -t sebelum reload; HTTPS gratis dengan Certbot."
+        },
+        {
+          "question": "try_files $uri $uri/ /index.php?$query_string; artinya...",
+          "options": [
+            "Tolak semua permintaan yang bukan file gambar",
+            "Hanya izinkan file statis tanpa menjalankan PHP",
+            "Kirim file kalau ada, kalau tidak teruskan ke index.php",
+            "Alihkan semua permintaan ke HTTPS lebih dulu"
+          ],
+          "answer": 2,
+          "explanation": "Laravel mengatur route lewat index.php.",
+          "remedial": "- Server memakai Nginx (web server) dan PHP-FPM (menjalankan PHP).\n- root Nginx ke folder public/; try_files ke index.php; tolak file titik seperti .env.\n- storage/ dan bootstrap/cache/ harus bisa ditulis oleh www-data; jangan chmod 777.\n- nginx -t sebelum reload; HTTPS gratis dengan Certbot."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Pengunjung mendapat 502 Bad Gateway. Yang pertama diperiksa adalah...",
+      "options": [
+        "Apakah APP_KEY sudah diisi di .env server",
+        "Apakah PHP-FPM berjalan dan socket di fastcgi_pass benar",
+        "Apakah semua test lulus di laptop milik programmer toko",
+        "Apakah tabel books sudah ada di database"
+      ],
+      "answer": 1,
+      "explanation": "Nginx tidak bisa menghubungi PHP-FPM."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Server sungguhan",
+      "pembuka": "Pasang Nginx dan PHP-FPM di VPS Ubuntu (opsional).",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku yang sudah tersimpan di GitHub (opsional: VPS Ubuntu untuk materi 3-5)",
+        "VPS Ubuntu 24.04 dengan akses sudo dan domain yang mengarah ke IP-nya"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang paket server.",
+          "kode": "sudo apt update\nsudo apt install nginx php8.3-fpm php8.3-sqlite3 php8.3-mbstring php8.3-xml php8.3-curl unzip"
+        },
+        {
+          "teks": "Salin proyek ke /var/www/toko-buku (cara rapinya dengan git clone di materi berikutnya), lalu buat konfigurasi Nginx seperti di teori."
+        },
+        {
+          "teks": "Aktifkan dan periksa konfigurasi.",
+          "kode": "sudo ln -s /etc/nginx/sites-available/toko-buku /etc/nginx/sites-enabled/\nsudo nginx -t\nsudo systemctl reload nginx",
+          "hasil": "syntax is ok"
+        },
+        {
+          "teks": "Berikan izin folder, lalu buka domainmu dan coba /.env.",
+          "kode": "sudo chown -R www-data:www-data storage bootstrap/cache",
+          "hasil": "403 Forbidden"
+        }
+      ],
+      "penutup": "Nginx ke public/, PHP-FPM menjalankan PHP, storage dan bootstrap/cache milik www-data, file titik ditolak."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "arahkan Nginx ke folder yang benar dan teruskan PHP ke PHP-FPM.",
+      "code": "root /var/www/toko-buku/___;\n\nlocation ~ ^/index\\.php(/|$) {\n    ___ unix:/run/php/php8.3-fpm.sock;\n}",
+      "answers": [
+        "public",
+        "fastcgi_pass"
+      ],
+      "hasil": "nginx -t: syntax is ok; /.env -> 403",
+      "kenapa": "root ke folder public membuat file proyek lain tidak bisa dibuka, dan fastcgi_pass meneruskan permintaan index.php ke PHP-FPM lewat socket."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Server memakai Nginx (web server) dan PHP-FPM (menjalankan PHP).",
+        "root Nginx ke folder public/; try_files ke index.php; tolak file titik seperti .env.",
+        "storage/ dan bootstrap/cache/ harus bisa ditulis oleh www-data; jangan chmod 777.",
+        "nginx -t sebelum reload; HTTPS gratis dengan Certbot."
+      ]
+    }
+  ]
+}
