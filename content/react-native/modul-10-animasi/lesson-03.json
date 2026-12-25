@@ -1,0 +1,141 @@
+{
+  "id": "rn-animasi-03",
+  "moduleId": "rn-animasi",
+  "order": 3,
+  "title": "Gesture: Ketuk dan Geser",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Kartu member digital di aplikasi kedai ingin terasa seperti kartu sungguhan: bisa **digeser** dengan jari lalu kembali ke tempatnya, dan **ketuk dua kali** untuk memberi efek. `Pressable` hanya mengenal ketukan biasa, tidak bisa membaca seberapa jauh jari bergerak.\n\nUntuk gerakan jari (*gesture*) seperti geser, ketuk dua kali, cubit untuk zoom, dan tekan lama, standar industrinya adalah **react-native-gesture-handler**, yang juga sudah ada di template Expo. Ia bekerja sama dengan Reanimated: gesture membaca jari, shared value menyimpan posisinya, dan animated style menggerakkan komponen, semuanya di UI thread.\n\nIbarat meja sentuh di kasir: meja membaca ke mana jarimu bergerak (gesture), lalu kertas di atasnya ikut bergeser (animasi)."
+    },
+    {
+      "type": "theory",
+      "content": "### Langkah 1: bungkus aplikasi dengan GestureHandlerRootView\n\nSekali saja, di `src/app/_layout.tsx`:\n\n```tsx\nimport { Stack } from 'expo-router';\nimport { GestureHandlerRootView } from 'react-native-gesture-handler';\n\nexport default function RootLayout() {\n  return (\n    <GestureHandlerRootView style={{ flex: 1 }}>\n      <Stack />\n    </GestureHandlerRootView>\n  );\n}\n```\n\nTanpa pembungkus ini, `GestureDetector` menampilkan error:\n\n```text\nGestureDetector must be used as a descendant of GestureHandlerRootView. Otherwise the gestures will not be recognized.\n```\n\n### Langkah 2: buat gesture dan pasang di GestureDetector\n\n```tsx\nimport { Text, View } from 'react-native';\nimport { GestureDetector, usePanGesture, useTapGesture } from 'react-native-gesture-handler';\nimport Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';\n\nexport default function Index() {\n  const x = useSharedValue(0);\n  const y = useSharedValue(0);\n  const skala = useSharedValue(1);\n\n  const geser = usePanGesture({\n    onUpdate: (e) => {\n      x.value = e.translationX;\n      y.value = e.translationY;\n    },\n    onDeactivate: () => {\n      x.value = withSpring(0);\n      y.value = withSpring(0);\n    },\n  });\n\n  const ketukDua = useTapGesture({\n    numberOfTaps: 2,\n    onActivate: () => {\n      skala.value = withSequence(withTiming(1.2, { duration: 100 }), withSpring(1));\n    },\n  });\n\n  const gaya = useAnimatedStyle(() => ({\n    transform: [{ translateX: x.value }, { translateY: y.value }, { scale: skala.value }],\n  }));\n\n  return (\n    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>\n      <GestureDetector gesture={ketukDua}>\n        <GestureDetector gesture={geser}>\n          <Animated.View style={[{ width: 200, padding: 24, backgroundColor: '#d0ebff', borderRadius: 16 }, gaya]}>\n            <Text>Kartu Member</Text>\n            <Text>Geser atau ketuk dua kali</Text>\n          </Animated.View>\n        </GestureDetector>\n      </GestureDetector>\n    </View>\n  );\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n- `usePanGesture({ ... })` membuat gesture **geser** (*pan*). `e.translationX` dan `e.translationY` adalah jarak jari dari titik awal sentuhan.\n- `onUpdate` dipanggil setiap jari bergerak; di sini posisi kartu mengikuti jari.\n- `onDeactivate` dipanggil saat jari diangkat; kartu kembali ke tempatnya dengan pegas.\n- `useTapGesture({ numberOfTaps: 2, onActivate })` mengenali ketukan dua kali.\n- `GestureDetector gesture={...}` menempelkan gesture ke komponen di dalamnya. Dua gesture bisa dipasang dengan dua detektor bertumpuk.\n\n### Gesture lain\n\n| Hook | Gerakan |\n|---|---|\n| `useTapGesture` | ketuk (bisa diatur jumlah ketukan) |\n| `usePanGesture` | geser ke segala arah |\n| `useLongPressGesture` | tekan lama |\n| `usePinchGesture` | cubit dua jari untuk zoom |\n| `useRotationGesture` | putar dengan dua jari |\n| `useFlingGesture` | usap cepat ke satu arah |\n\nCallback gesture berjalan di **UI thread**, sehingga cocok mengubah shared value. Untuk memanggil fungsi JavaScript biasa seperti `setState` dari sana, pakai `scheduleOnRN` (materi berikutnya)."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa GestureHandlerRootView**\n\nMuncul error \"GestureDetector must be used as a descendant of GestureHandlerRootView\". Bungkus root layout sekali saja.\n\n**2. Komponen di dalam GestureDetector bukan Animated**\n\nGesture terbaca, tapi kartu tidak bergerak karena gaya animasi hanya bekerja di `Animated.View`.\n\n**3. Gesture geser di dalam ScrollView bertabrakan**\n\nKalau kartu bisa digeser ke atas-bawah di dalam daftar yang bisa digulir, keduanya berebut jari. Batasi arah geser, misalnya hanya kiri-kanan dengan `activeOffsetX: [-10, 10]` di konfigurasi pan."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Pembungkus yang wajib dipasang sekali di root layout untuk memakai gesture adalah...",
+          "options": [
+            "SafeAreaView",
+            "Animated.ScrollView",
+            "GestureHandlerRootView",
+            "GestureDetectorProvider"
+          ],
+          "answer": 2,
+          "explanation": "Tanpanya GestureDetector menampilkan error.",
+          "remedial": "- react-native-gesture-handler membaca gerakan jari; bungkus root dengan GestureHandlerRootView.\n- usePanGesture (geser), useTapGesture (ketuk), useLongPressGesture, usePinchGesture, dan lainnya.\n- Pasang dengan GestureDetector gesture={...} di sekitar Animated.View.\n- onUpdate untuk mengikuti jari, onDeactivate saat dilepas; callback berjalan di UI thread."
+        },
+        {
+          "question": "Di gesture geser, jarak jari dari titik awal ada di...",
+          "options": [
+            "e.pageX dan e.pageY dari Pressable",
+            "e.translationX dan e.translationY",
+            "e.nativeEvent.text",
+            "e.velocity saja tanpa arah"
+          ],
+          "answer": 1,
+          "explanation": "translation adalah jarak dari awal sentuhan.",
+          "remedial": "- react-native-gesture-handler membaca gerakan jari; bungkus root dengan GestureHandlerRootView.\n- usePanGesture (geser), useTapGesture (ketuk), useLongPressGesture, usePinchGesture, dan lainnya.\n- Pasang dengan GestureDetector gesture={...} di sekitar Animated.View.\n- onUpdate untuk mengikuti jari, onDeactivate saat dilepas; callback berjalan di UI thread."
+        },
+        {
+          "question": "Callback yang dipanggil saat jari diangkat dari kartu adalah...",
+          "options": [
+            "onDeactivate",
+            "onUpdate",
+            "onPress",
+            "onChangeText"
+          ],
+          "answer": 0,
+          "explanation": "onDeactivate menandai gesture selesai aktif.",
+          "remedial": "- react-native-gesture-handler membaca gerakan jari; bungkus root dengan GestureHandlerRootView.\n- usePanGesture (geser), useTapGesture (ketuk), useLongPressGesture, usePinchGesture, dan lainnya.\n- Pasang dengan GestureDetector gesture={...} di sekitar Animated.View.\n- onUpdate untuk mengikuti jari, onDeactivate saat dilepas; callback berjalan di UI thread."
+        },
+        {
+          "question": "Kartu terbaca digeser tapi tidak bergerak. Penyebab yang mungkin adalah...",
+          "options": [
+            "GestureDetector tidak boleh memakai usePanGesture",
+            "translationX selalu bernilai nol di Android",
+            "Shared value tidak boleh diubah di onUpdate",
+            "Komponennya View biasa, bukan Animated.View"
+          ],
+          "answer": 3,
+          "explanation": "Animated style hanya bekerja di komponen Animated.",
+          "remedial": "- react-native-gesture-handler membaca gerakan jari; bungkus root dengan GestureHandlerRootView.\n- usePanGesture (geser), useTapGesture (ketuk), useLongPressGesture, usePinchGesture, dan lainnya.\n- Pasang dengan GestureDetector gesture={...} di sekitar Animated.View.\n- onUpdate untuk mengikuti jari, onDeactivate saat dilepas; callback berjalan di UI thread."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Gesture untuk zoom dengan dua jari adalah...",
+      "options": [
+        "useTapGesture dengan numberOfTaps 2",
+        "useLongPressGesture",
+        "useFlingGesture ke atas",
+        "usePinchGesture"
+      ],
+      "answer": 3,
+      "explanation": "Pinch = cubit dua jari."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Kartu member",
+      "pembuka": "Geser dan ketuk dua kali.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)"
+      ],
+      "langkah": [
+        {
+          "teks": "Ganti isi src/app/_layout.tsx dengan contoh GestureHandlerRootView dan simpan."
+        },
+        {
+          "teks": "Ganti isi src/app/index.tsx dengan contoh kartu member dan simpan.",
+          "hasil": "Kartu Member\nGeser atau ketuk dua kali"
+        },
+        {
+          "teks": "Geser kartu ke mana saja lalu lepaskan.",
+          "hasil": "Kartu mengikuti jari, lalu memantul kembali ke tengah"
+        },
+        {
+          "teks": "Ketuk dua kali kartunya. Lalu hapus GestureHandlerRootView dari _layout.tsx sebentar untuk melihat errornya, dan kembalikan lagi.",
+          "hasil": "GestureDetector must be used as a descendant of GestureHandlerRootView."
+        }
+      ],
+      "penutup": "Gesture handler membaca jari, Reanimated menggerakkan komponen, semuanya di UI thread."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "buat kartu yang hanya bisa digeser ke kiri dan kanan.",
+      "code": "const geser = ___({\n  onUpdate: (e) => {\n    x.value = e.___;\n  },\n  onDeactivate: () => {\n    x.value = withSpring(0);\n  },\n});",
+      "answers": [
+        "usePanGesture",
+        "translationX"
+      ],
+      "hasil": "Kartu bergeser mendatar saja, lalu kembali ke tengah",
+      "kenapa": "usePanGesture membaca gerakan geser, dan hanya translationX yang dipakai sehingga kartu tidak bergerak ke atas atau ke bawah."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "react-native-gesture-handler membaca gerakan jari; bungkus root dengan GestureHandlerRootView.",
+        "usePanGesture (geser), useTapGesture (ketuk), useLongPressGesture, usePinchGesture, dan lainnya.",
+        "Pasang dengan GestureDetector gesture={...} di sekitar Animated.View.",
+        "onUpdate untuk mengikuti jari, onDeactivate saat dilepas; callback berjalan di UI thread."
+      ]
+    }
+  ]
+}
