@@ -1,0 +1,144 @@
+{
+  "id": "lv-database-04",
+  "moduleId": "lv-database",
+  "order": 4,
+  "title": "Mengubah Tabel dan Rollback",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Toko Ani sudah berjalan beberapa minggu dengan tabel `books`. Sekarang ia ingin menambahkan kolom ISBN dan jumlah halaman. Menghapus tabel lalu membuat ulang berarti semua data buku hilang. Mengedit migration lama juga tidak berguna, karena Laravel sudah mencatatnya sebagai \"sudah dijalankan\".\n\nCaranya: buat **migration baru** yang mengubah tabel. Setiap perubahan struktur adalah migration baru, sehingga riwayatnya lengkap dan bisa dijalankan berurutan di komputer mana pun.\n\nIbarat menambah kamar di rumah: tukang tidak membongkar rumah, tapi membuat gambar renovasi baru. Gambar awal rumah tetap disimpan, dan gambar renovasi menunjukkan apa yang ditambahkan."
+    },
+    {
+      "type": "theory",
+      "content": "### Migration untuk menambah kolom\n\n```bash\nphp artisan make:migration add_isbn_to_books_table\n```\n\n```text\n   INFO  Migration [database/migrations/2026_12_25_100000_add_isbn_to_books_table.php] created successfully.\n```\n\nIsinya memakai `Schema::table` (mengubah tabel yang sudah ada), bukan `Schema::create`:\n\n```php\n<?php\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\nuse Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n        Schema::table('books', function (Blueprint $table) {\n            $table->string('isbn', 20)->nullable()->after('author');\n            $table->unsignedSmallInteger('pages')->default(0);\n        });\n    }\n\n    public function down(): void\n    {\n        Schema::table('books', function (Blueprint $table) {\n            $table->dropColumn(['isbn', 'pages']);\n        });\n    }\n};\n```\n\n- `->after('author')` menaruh kolom setelah `author` (dipatuhi MySQL; SQLite menaruhnya di akhir).\n- Kolom baru di tabel yang sudah berisi data harus `nullable()` atau punya `default()`, karena baris lama belum punya nilai.\n- `down()` membuang kolom itu dengan `dropColumn`.\n\n```bash\nphp artisan migrate\n```\n\n```text\n   INFO  Running migrations.\n\n  2026_12_25_100000_add_isbn_to_books_table ...................... 2.77ms DONE\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Membatalkan dengan rollback\n\n```bash\nphp artisan migrate:status\n```\n\n```text\n  Migration name .............................................. Batch / Status\n  0001_01_01_000000_create_users_table ............................... [1] Ran\n  0001_01_01_000001_create_cache_table ............................... [1] Ran\n  0001_01_01_000002_create_jobs_table ................................ [1] Ran\n  2026_12_25_100100_create_books_table ............................... [2] Ran\n  2026_12_25_100000_add_isbn_to_books_table .......................... [3] Ran\n```\n\nMigration baru tercatat di **batch 3** (batch berikutnya setelah tabel `books`). `migrate:rollback` membatalkan batch terakhir dengan menjalankan `down()`:\n\n```bash\nphp artisan migrate:rollback\n```\n\n```text\n   INFO  Rolling back migrations.\n\n  2026_12_25_100000_add_isbn_to_books_table ...................... 3.88ms DONE\n```\n\n```text\n  Migration name .............................................. Batch / Status\n  0001_01_01_000000_create_users_table ............................... [1] Ran\n  0001_01_01_000001_create_cache_table ............................... [1] Ran\n  0001_01_01_000002_create_jobs_table ................................ [1] Ran\n  2026_12_25_100100_create_books_table ............................... [2] Ran\n  2026_12_25_100000_add_isbn_to_books_table .......................... Pending\n```\n\n### Perintah migration lainnya\n\n| Perintah | Yang dilakukan | Data |\n|---|---|---|\n| `migrate` | jalankan yang belum | aman |\n| `migrate:rollback` | batalkan batch terakhir | kolom/tabel yang dibatalkan hilang |\n| `migrate:refresh` | rollback semua lalu migrate lagi | **hilang semua** |\n| `migrate:fresh` | hapus semua tabel lalu migrate | **hilang semua** |\n\n```bash\nphp artisan migrate:fresh\n```\n\n```text\n  Dropping all tables ............................................ 2.30ms DONE\n\n   INFO  Preparing database.\n\n  Creating migration table ....................................... 2.65ms DONE\n\n   INFO  Running migrations.\n\n  0001_01_01_000000_create_users_table ........................... 4.40ms DONE\n  0001_01_01_000001_create_cache_table ........................... 2.62ms DONE\n  0001_01_01_000002_create_jobs_table ............................ 4.04ms DONE\n  2026_12_25_100100_create_books_table ........................... 0.74ms DONE\n  2026_12_25_100000_add_isbn_to_books_table ...................... 1.46ms DONE\n```\n\n`refresh` dan `fresh` hanya untuk laptop saat mencoba. Jangan pernah dijalankan di server produksi."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Mengedit migration yang sudah dijalankan di server**\n\nServer tidak akan menjalankannya lagi karena sudah tercatat. Perubahan harus berupa migration baru.\n\n**2. Kolom baru wajib tanpa default di tabel berisi data**\n\nBaris lama tidak punya nilai untuk kolom itu, sehingga migration gagal. Tambahkan `nullable()` atau `default()`.\n\n**3. migrate:fresh di produksi**\n\nSemua data pembeli dan pesanan hilang. Perintah ini hanya untuk database latihan."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Menambah kolom ke tabel books yang sudah berisi data dilakukan dengan...",
+          "options": [
+            "Mengedit migration create_books_table lalu migrate",
+            "Migration baru memakai Schema::table",
+            "Menghapus tabel lalu membuat ulang",
+            "Mengubah kolom langsung lewat aplikasi database"
+          ],
+          "answer": 1,
+          "explanation": "Setiap perubahan struktur adalah migration baru.",
+          "remedial": "- Perubahan struktur selalu berupa migration baru dengan Schema::table.\n- Kolom baru di tabel berisi data harus nullable() atau default(); down() memakai dropColumn.\n- migrate:rollback membatalkan batch terakhir; migrate:status melihat Ran/Pending.\n- migrate:refresh dan migrate:fresh menghapus semua data; jangan di produksi."
+        },
+        {
+          "question": "migrate:rollback membatalkan...",
+          "options": [
+            "Semua migration sekaligus",
+            "Hanya satu baris data terakhir",
+            "Batch migration terakhir",
+            "Migration yang paling lama"
+          ],
+          "answer": 2,
+          "explanation": "Rollback menjalankan down() batch terakhir.",
+          "remedial": "- Perubahan struktur selalu berupa migration baru dengan Schema::table.\n- Kolom baru di tabel berisi data harus nullable() atau default(); down() memakai dropColumn.\n- migrate:rollback membatalkan batch terakhir; migrate:status melihat Ran/Pending.\n- migrate:refresh dan migrate:fresh menghapus semua data; jangan di produksi."
+        },
+        {
+          "question": "Perintah yang menghapus semua tabel lalu menjalankan migration dari awal adalah...",
+          "options": [
+            "migrate:status",
+            "migrate",
+            "migrate:fresh",
+            "make:migration"
+          ],
+          "answer": 2,
+          "explanation": "Semua data hilang; hanya untuk latihan.",
+          "remedial": "- Perubahan struktur selalu berupa migration baru dengan Schema::table.\n- Kolom baru di tabel berisi data harus nullable() atau default(); down() memakai dropColumn.\n- migrate:rollback membatalkan batch terakhir; migrate:status melihat Ran/Pending.\n- migrate:refresh dan migrate:fresh menghapus semua data; jangan di produksi."
+        },
+        {
+          "question": "Kolom baru di tabel yang sudah berisi data sebaiknya...",
+          "options": [
+            "nullable() atau punya default()",
+            "Wajib diisi tanpa nilai bawaan apa pun",
+            "Bertipe unique() tanpa nilai default",
+            "Dibuat ulang dengan Schema::create saja"
+          ],
+          "answer": 0,
+          "explanation": "Baris lama belum punya nilai.",
+          "remedial": "- Perubahan struktur selalu berupa migration baru dengan Schema::table.\n- Kolom baru di tabel berisi data harus nullable() atau default(); down() memakai dropColumn.\n- migrate:rollback membatalkan batch terakhir; migrate:status melihat Ran/Pending.\n- migrate:refresh dan migrate:fresh menghapus semua data; jangan di produksi."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Migration yang sudah dijalankan di server perlu diubah. Langkah yang benar adalah...",
+      "options": [
+        "Mengedit file migration lama lalu push ke server",
+        "Menjalankan migrate:fresh langsung di server",
+        "Membuat migration baru berisi perubahannya",
+        "Menghapus baris catatannya dari tabel migrations"
+      ],
+      "answer": 2,
+      "explanation": "Riwayat migration tidak diubah; tambahkan yang baru."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Tambah kolom ISBN",
+      "pembuka": "Ubah tabel tanpa kehilangan data.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku",
+        "Tabel books dari materi 2"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat migration perubahan, isi seperti di teori, lalu jalankan.",
+          "kode": "php artisan make:migration add_isbn_to_books_table\nphp artisan migrate"
+        },
+        {
+          "teks": "Lihat struktur books: kolom isbn dan pages sudah ada, data lama tetap.",
+          "kode": "php artisan db:table books"
+        },
+        {
+          "teks": "Batalkan dan lihat statusnya.",
+          "kode": "php artisan migrate:rollback\nphp artisan migrate:status",
+          "hasil": "add_isbn_to_books_table ... Pending"
+        },
+        {
+          "teks": "Jalankan lagi.",
+          "kode": "php artisan migrate"
+        }
+      ],
+      "penutup": "Ubah tabel dengan migration baru (Schema::table); rollback membatalkan batch terakhir; fresh dan refresh hanya untuk latihan."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lengkapi migration yang menambah kolom cover dan membatalkannya.",
+      "code": "public function up(): void\n{\n    Schema::___('books', function (Blueprint $table) {\n        $table->string('cover')->nullable();\n    });\n}\n\npublic function down(): void\n{\n    Schema::table('books', function (Blueprint $table) {\n        $table->___('cover');\n    });\n}",
+      "answers": [
+        "table",
+        "dropColumn"
+      ],
+      "hasil": "migrate menambah kolom cover; rollback membuangnya",
+      "kenapa": "Schema::table mengubah tabel yang sudah ada, dan dropColumn di down() membuang kolom cover saat migration dibatalkan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Perubahan struktur selalu berupa migration baru dengan Schema::table.",
+        "Kolom baru di tabel berisi data harus nullable() atau default(); down() memakai dropColumn.",
+        "migrate:rollback membatalkan batch terakhir; migrate:status melihat Ran/Pending.",
+        "migrate:refresh dan migrate:fresh menghapus semua data; jangan di produksi."
+      ]
+    }
+  ]
+}
