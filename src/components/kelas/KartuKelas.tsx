@@ -25,6 +25,7 @@ export const WARNA_KELAS: Record<string, string> = {
   microservices: 'var(--color-primary)',
   uiux: 'var(--color-landing-cyan)',
   ai: 'var(--color-landing-purple)',
+  'react-native': 'var(--color-landing-cyan)',
 };
 
 export function warnaKelas(id: string): string {

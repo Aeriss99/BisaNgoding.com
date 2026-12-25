@@ -38,7 +38,8 @@ const LABEL_KARTU: Record<Card['type'], string> = {
 /** Latihan bergaya desain (pilih, cari, susun, kelompokkan, kontras) juga dipakai kelas lain; di sana labelnya "LATIHAN". */
 const LATIHAN_DESAIN: Card['type'][] = ['pilih_desain', 'cari_masalah', 'susun_alur', 'kelompokkan', 'cek_kontras'];
 
-export function labelKartu(type: Card['type'], kelasId?: string): string {
+export function labelKartu(type: Card['type'], kelasId?: string, tantangan?: boolean): string {
+  if (type === 'fill_blank' && tantangan) return 'TANTANGAN';
   if (kelasId && kelasId !== 'uiux' && LATIHAN_DESAIN.includes(type)) return 'LATIHAN';
   return LABEL_KARTU[type] ?? 'MATERI';
 }

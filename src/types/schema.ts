@@ -556,6 +556,13 @@ export interface FillBlankCard {
   question?: string;
   code: string;
   answers: string[];
+  /**
+   * Tantangan (pola audit Java 14 Des untuk kelas yang praktiknya di laptop): question berisi tujuan,
+   * code berisi kode dengan ___, hasil = yang harus muncul, kenapa = penjelasan setelah benar.
+   */
+  tantangan?: boolean;
+  hasil?: string;
+  kenapa?: string;
 }
 
 export interface CodeChallengeCard {
