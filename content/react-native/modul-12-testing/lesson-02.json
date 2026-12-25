@@ -1,0 +1,143 @@
+{
+  "id": "rn-testing-02",
+  "moduleId": "rn-testing",
+  "order": 2,
+  "title": "Menguji Komponen",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Fungsi rupiah sudah teruji, tapi bagaimana dengan **layar**? Formulir pesan harus menolak nama kosong dan menyapa pemesan setelah nama diisi. Rina ingin memeriksa itu tanpa membuka HP.\n\n**React Native Testing Library** (RNTL) menggambar komponen di dalam Jest (tanpa HP), lalu membiarkan test **berinteraksi seperti pengguna**: mencari teks, mengetik di kotak isian, menekan tombol, dan memeriksa apa yang tampil.\n\nPrinsipnya: uji **apa yang dilihat dan dilakukan pengguna**, bukan isi dalam komponen (nama state, nama fungsi). Dengan begitu, test tetap lulus walau kode di dalamnya dirapikan, selama perilakunya sama.\n\nIbarat pembeli misterius (*mystery shopper*) di kedai: ia tidak memeriksa dapur, ia memesan seperti pelanggan biasa dan menilai apa yang ia terima."
+    },
+    {
+      "type": "theory",
+      "content": "### Memasang\n\n```bash\nnpx expo install @testing-library/react-native -- --save-dev\n```\n\n### Komponen yang diuji\n\n`src/components/form-pesan.tsx`:\n\n```tsx\nimport { useState } from 'react';\nimport { Pressable, Text, TextInput, View } from 'react-native';\n\nexport default function FormPesan() {\n  const [nama, setNama] = useState('');\n  const [pesan, setPesan] = useState('');\n\n  const kirim = () => {\n    if (nama.trim() === '') {\n      setPesan('Nama wajib diisi');\n      return;\n    }\n    setPesan(`Terima kasih, ${nama}!`);\n  };\n\n  return (\n    <View style={{ padding: 24, gap: 12 }}>\n      <TextInput placeholder=\"Nama pemesan\" value={nama} onChangeText={setNama} />\n      <Pressable accessibilityRole=\"button\" onPress={kirim}>\n        <Text>Pesan</Text>\n      </Pressable>\n      {pesan !== '' && <Text>{pesan}</Text>}\n    </View>\n  );\n}\n```\n\n### Test-nya\n\n`src/components/form-pesan.test.tsx`:\n\n```tsx\nimport { render, screen, userEvent } from '@testing-library/react-native';\n\nimport FormPesan from './form-pesan';\n\ntest('menolak nama kosong', async () => {\n  const user = userEvent.setup();\n  await render(<FormPesan />);\n\n  await user.press(screen.getByRole('button', { name: 'Pesan' }));\n\n  expect(screen.getByText('Nama wajib diisi')).toBeOnTheScreen();\n});\n\ntest('menyapa pemesan setelah nama diisi', async () => {\n  const user = userEvent.setup();\n  await render(<FormPesan />);\n\n  await user.type(screen.getByPlaceholderText('Nama pemesan'), 'Rina');\n  await user.press(screen.getByRole('button', { name: 'Pesan' }));\n\n  expect(screen.getByText('Terima kasih, Rina!')).toBeOnTheScreen();\n  expect(screen.queryByText('Nama wajib diisi')).not.toBeOnTheScreen();\n});\n```\n\n```text\nTests:       2 passed, 2 total\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n- `await render(<FormPesan />)` menggambar komponen. Di versi terbaru RNTL, `render` bersifat asinkron, jadi pakai `await`.\n- `screen` adalah layar hasil render, tempat mencari elemen.\n- `userEvent.setup()` membuat \"pengguna tiruan\". `await user.press(...)` menekan, `await user.type(..., 'Rina')` mengetik huruf demi huruf seperti pengguna sungguhan.\n- `toBeOnTheScreen()` memeriksa elemen ada di layar; `.not.toBeOnTheScreen()` memeriksa tidak ada.\n\n### Cara mencari elemen\n\n| Fungsi | Kalau tidak ketemu | Kapan dipakai |\n|---|---|---|\n| `getBy...` | langsung gagal | elemen pasti ada sekarang |\n| `queryBy...` | mengembalikan `null` | memeriksa elemen **tidak** ada |\n| `findBy...` (dengan `await`) | menunggu sebentar, lalu gagal | elemen muncul belakangan (data dari server) |\n\nUrutan pencarian yang disarankan: `ByRole` (tombol, judul, dengan nama), `ByText`, `ByPlaceholderText`, `ByLabelText`, dan terakhir `ByTestId`. `getByRole('button', { name: 'Pesan' })` hanya bisa menemukan tombol kalau `accessibilityRole=\"button\"` dipasang, jadi test sekaligus mendorong aplikasi ramah pembaca layar."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa await**\n\n`render(...)` atau `user.press(...)` tanpa `await` membuat test memeriksa layar sebelum perubahan terjadi, sehingga gagal secara acak.\n\n**2. Memakai getBy untuk memeriksa elemen tidak ada**\n\n`getByText('Nama wajib diisi')` langsung gagal kalau teks tidak ada. Untuk memastikan tidak ada, pakai `queryByText(...)` dengan `.not.toBeOnTheScreen()`.\n\n**3. Menguji isi dalam komponen**\n\nMemeriksa nilai state atau memanggil fungsi internal membuat test rusak setiap kode dirapikan. Uji yang tampil di layar."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Prinsip utama React Native Testing Library adalah...",
+          "options": [
+            "Menguji nama state dan nama fungsi di dalam komponen",
+            "Menguji tampilan dengan membandingkan warna piksel",
+            "Menguji apa yang dilihat dan dilakukan pengguna",
+            "Menguji kecepatan aplikasi di HP sungguhan"
+          ],
+          "answer": 2,
+          "explanation": "Test berinteraksi seperti pengguna.",
+          "remedial": "- RNTL menggambar komponen di Jest dan berinteraksi seperti pengguna.\n- await render, screen, userEvent.setup(), await user.press / user.type.\n- getBy (pasti ada), queryBy (memeriksa tidak ada), findBy (muncul belakangan).\n- Utamakan ByRole dan ByText; uji yang tampil, bukan isi dalam komponen."
+        },
+        {
+          "question": "Untuk memastikan teks \"Nama wajib diisi\" TIDAK tampil, pakai...",
+          "options": [
+            "getByText lalu .toBeOnTheScreen() di akhir",
+            "queryByText lalu .not.toBeOnTheScreen()",
+            "findByText tanpa await di depan pemanggilan",
+            "getByTestId dengan nama acak yang tidak ada"
+          ],
+          "answer": 1,
+          "explanation": "queryBy mengembalikan null tanpa langsung gagal.",
+          "remedial": "- RNTL menggambar komponen di Jest dan berinteraksi seperti pengguna.\n- await render, screen, userEvent.setup(), await user.press / user.type.\n- getBy (pasti ada), queryBy (memeriksa tidak ada), findBy (muncul belakangan).\n- Utamakan ByRole dan ByText; uji yang tampil, bukan isi dalam komponen."
+        },
+        {
+          "question": "Elemen yang muncul setelah data dari server selesai dimuat dicari dengan...",
+          "options": [
+            "getByText langsung",
+            "queryByText tanpa menunggu",
+            "console.log lalu dibaca manual",
+            "await findByText"
+          ],
+          "answer": 3,
+          "explanation": "findBy menunggu elemen muncul.",
+          "remedial": "- RNTL menggambar komponen di Jest dan berinteraksi seperti pengguna.\n- await render, screen, userEvent.setup(), await user.press / user.type.\n- getBy (pasti ada), queryBy (memeriksa tidak ada), findBy (muncul belakangan).\n- Utamakan ByRole dan ByText; uji yang tampil, bukan isi dalam komponen."
+        },
+        {
+          "question": "Fungsi userEvent untuk mengetik di kotak isian adalah...",
+          "options": [
+            "user.type",
+            "user.press",
+            "user.scrollTo",
+            "user.render"
+          ],
+          "answer": 0,
+          "explanation": "type mengetik huruf demi huruf.",
+          "remedial": "- RNTL menggambar komponen di Jest dan berinteraksi seperti pengguna.\n- await render, screen, userEvent.setup(), await user.press / user.type.\n- getBy (pasti ada), queryBy (memeriksa tidak ada), findBy (muncul belakangan).\n- Utamakan ByRole dan ByText; uji yang tampil, bukan isi dalam komponen."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "getByRole('button', { name: 'Pesan' }) bisa menemukan tombol kalau...",
+      "options": [
+        "Tombolnya diberi warna biru dan sudut membulat",
+        "Tombolnya memakai accessibilityRole=\"button\"",
+        "Tombolnya diletakkan di dalam ScrollView layar",
+        "Tombolnya ditulis dengan huruf besar semuanya"
+      ],
+      "answer": 1,
+      "explanation": "Role dibaca dari properti aksesibilitas."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Menguji formulir",
+      "pembuka": "Uji komponen seperti pengguna.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)",
+        "Jest sudah terpasang (materi 1)"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang React Native Testing Library.",
+          "kode": "npx expo install @testing-library/react-native -- --save-dev"
+        },
+        {
+          "teks": "Buat src/components/form-pesan.tsx dan form-pesan.test.tsx seperti di teori."
+        },
+        {
+          "teks": "Jalankan test.",
+          "kode": "npm test",
+          "hasil": "Tests:       5 passed, 5 total"
+        },
+        {
+          "teks": "Hapus accessibilityRole=\"button\" dari Pressable, simpan, dan lihat test gagal karena tombol tidak ditemukan. Kembalikan lagi.",
+          "hasil": "Unable to find an element with role: button, name: Pesan"
+        }
+      ],
+      "penutup": "Render, cari seperti pengguna (ByRole, ByText), berinteraksi dengan userEvent, lalu periksa layar."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ketik nama Budi lalu tekan tombol Pesan.",
+      "code": "await user.___(screen.getByPlaceholderText('Nama pemesan'), 'Budi');\nawait user.___(screen.getByRole('button', { name: 'Pesan' }));\nexpect(screen.getByText('Terima kasih, Budi!')).toBeOnTheScreen();",
+      "answers": [
+        "type",
+        "press"
+      ],
+      "hasil": "Tests:       1 passed, 1 total",
+      "kenapa": "user.type mengetik ke kotak isian huruf demi huruf, lalu user.press menekan tombol yang dicari berdasarkan role dan namanya."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "RNTL menggambar komponen di Jest dan berinteraksi seperti pengguna.",
+        "await render, screen, userEvent.setup(), await user.press / user.type.",
+        "getBy (pasti ada), queryBy (memeriksa tidak ada), findBy (muncul belakangan).",
+        "Utamakan ByRole dan ByText; uji yang tampil, bukan isi dalam komponen."
+      ]
+    }
+  ]
+}

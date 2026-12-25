@@ -1,0 +1,141 @@
+{
+  "id": "rn-global-02",
+  "moduleId": "rn-global",
+  "order": 2,
+  "title": "Context: Data untuk Seluruh Aplikasi",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setelah pelanggan masuk (login), namanya harus tampil di layar Beranda (\"Halo, Rina!\"), di layar Profil, dan di struk pesanan. Mengoper `pengguna` lewat props ke setiap layar tidak mungkin, karena layar-layar itu dibuat oleh Expo Router dari file, bukan dipanggil satu per satu oleh kita.\n\n**Context** adalah fitur bawaan React untuk berbagi data ke **semua komponen di dalamnya**, tanpa props. Caranya tiga langkah:\n\n1. **Buat** context dengan `createContext`.\n2. **Sediakan** nilainya dengan membungkus aplikasi (*provider*).\n3. **Pakai** nilainya di komponen mana saja dengan `use`.\n\nIbarat siaran radio kedai: pemancar (provider) menyiarkan sekali, dan setiap ruangan yang punya radio (komponen di dalam provider) bisa mendengarnya tanpa kabel ke masing-masing ruangan."
+    },
+    {
+      "type": "theory",
+      "content": "### Langkah 1 dan 2: context dan provider\n\nSimpan di `src/context/auth.tsx`:\n\n```tsx\nimport { createContext, use, useState, type ReactNode } from 'react';\n\ntype Pengguna = { nama: string } | null;\n\ntype IsiAuth = {\n  pengguna: Pengguna;\n  masuk: (nama: string) => void;\n  keluar: () => void;\n};\n\nconst AuthContext = createContext<IsiAuth | null>(null);\n\nexport function AuthProvider({ children }: { children: ReactNode }) {\n  const [pengguna, setPengguna] = useState<Pengguna>(null);\n\n  const masuk = (nama: string) => setPengguna({ nama });\n  const keluar = () => setPengguna(null);\n\n  return <AuthContext value={{ pengguna, masuk, keluar }}>{children}</AuthContext>;\n}\n\nexport function useAuth() {\n  const isi = use(AuthContext);\n  if (!isi) throw new Error('useAuth harus dipakai di dalam AuthProvider');\n  return isi;\n}\n```\n\n- `createContext<IsiAuth | null>(null)`: nilai awalnya `null`, artinya belum ada provider.\n- `AuthProvider` menyimpan state dengan `useState` dan menyediakannya lewat `<AuthContext value={...}>`. Di React 19, context bisa langsung dipakai sebagai provider.\n- `useAuth()` adalah **hook buatan sendiri** yang membaca context dengan `use(AuthContext)`, dan memberi pesan jelas kalau lupa memasang provider.\n\nPasang provider sekali di `src/app/_layout.tsx` supaya semua layar ada di dalamnya:\n\n```tsx\nimport { Stack } from 'expo-router';\nimport { AuthProvider } from '@/context/auth';\n\nexport default function RootLayout() {\n  return (\n    <AuthProvider>\n      <Stack />\n    </AuthProvider>\n  );\n}\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Langkah 3: memakai di layar mana saja\n\n```tsx\nimport { Pressable, Text, View } from 'react-native';\n\nimport { useAuth } from '@/context/auth';\n\nexport function Sapaan() {\n  const { pengguna } = useAuth();\n  return <Text>{pengguna ? `Halo, ${pengguna.nama}!` : 'Halo, tamu!'}</Text>;\n}\n\nexport default function Profil() {\n  const { pengguna, masuk, keluar } = useAuth();\n\n  return (\n    <View style={{ padding: 24, gap: 12 }}>\n      <Sapaan />\n      {pengguna ? (\n        <Pressable onPress={keluar}><Text>Keluar</Text></Pressable>\n      ) : (\n        <Pressable onPress={() => masuk('Rina')}><Text>Masuk sebagai Rina</Text></Pressable>\n      )}\n    </View>\n  );\n}\n```\n\nKetuk **Masuk sebagai Rina**: tulisan berubah menjadi `Halo, Rina!`. Komponen `Sapaan` membaca pengguna langsung dari context, tanpa props. Layar lain yang memanggil `useAuth()` juga langsung melihat perubahan yang sama.\n\nKalau `useAuth()` dipakai di luar provider, muncul error yang jelas:\n\n```text\nuseAuth harus dipakai di dalam AuthProvider\n```\n\n### Kapan Context cocok?\n\nSetiap kali nilai context berubah, **semua** komponen yang memakai context itu dirender ulang. Itu tidak masalah untuk data yang **jarang berubah**: pengguna yang masuk, tema, bahasa. Untuk data yang **sering berubah** dan dipakai banyak komponen, seperti keranjang yang berubah setiap ketukan, Zustand lebih hemat (materi berikutnya).\n\nUntuk aplikasi sungguhan, simpan juga token masuk di SecureStore (modul Simpan Data) dan baca saat provider pertama kali dimuat."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa memasang provider**\n\n`use(AuthContext)` mengembalikan `null`, dan aplikasi error saat membaca `pengguna`. Hook `useAuth` dengan pesan error membantu menemukannya cepat.\n\n**2. Provider dipasang di satu layar saja**\n\nKalau provider ada di `index.tsx`, layar lain di luar layar itu tidak bisa membacanya. Pasang di `_layout.tsx` paling atas.\n\n**3. Memakai Context untuk data yang berubah setiap detik**\n\nSemua komponen pemakainya dirender ulang setiap perubahan, sehingga aplikasi terasa berat."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Tiga langkah memakai Context adalah...",
+          "options": [
+            "Simpan di AsyncStorage, baca dengan getItem, lalu hapus dengan removeItem",
+            "Buat dengan createContext, sediakan dengan provider, pakai dengan use",
+            "Buat dengan useState, oper lewat props, lalu baca dengan props.nilai",
+            "Buat file JSON, impor ke setiap layar, lalu ubah langsung isinya"
+          ],
+          "answer": 1,
+          "explanation": "createContext, provider, use.",
+          "remedial": "- Context berbagi data ke semua komponen di dalam provider, tanpa props.\n- createContext, provider (<Context value>), lalu use(Context) lewat hook buatan sendiri.\n- Pasang provider di src/app/_layout.tsx.\n- Cocok untuk data yang jarang berubah: pengguna, tema, bahasa."
+        },
+        {
+          "question": "Provider Context sebaiknya dipasang di...",
+          "options": [
+            "Setiap komponen yang memakai context itu secara terpisah",
+            "File index.tsx saja di dalam folder app proyek",
+            "src/app/_layout.tsx supaya semua layar ada di dalamnya",
+            "Tidak perlu dipasang di mana pun karena otomatis tersedia"
+          ],
+          "answer": 2,
+          "explanation": "Root layout membungkus seluruh layar.",
+          "remedial": "- Context berbagi data ke semua komponen di dalam provider, tanpa props.\n- createContext, provider (<Context value>), lalu use(Context) lewat hook buatan sendiri.\n- Pasang provider di src/app/_layout.tsx.\n- Cocok untuk data yang jarang berubah: pengguna, tema, bahasa."
+        },
+        {
+          "question": "Kenapa Context kurang cocok untuk data yang berubah di setiap ketukan?",
+          "options": [
+            "Semua komponen pemakainya dirender ulang setiap perubahan",
+            "Context hanya bisa menyimpan teks, bukan angka atau objek",
+            "Context otomatis terhapus setiap kali layar aplikasi berganti",
+            "Context tidak bisa dibaca dari komponen fungsi di React Native"
+          ],
+          "answer": 0,
+          "explanation": "Untuk data yang sering berubah, Zustand lebih hemat.",
+          "remedial": "- Context berbagi data ke semua komponen di dalam provider, tanpa props.\n- createContext, provider (<Context value>), lalu use(Context) lewat hook buatan sendiri.\n- Pasang provider di src/app/_layout.tsx.\n- Cocok untuk data yang jarang berubah: pengguna, tema, bahasa."
+        },
+        {
+          "question": "Hook useAuth melempar error kalau context bernilai null. Gunanya adalah...",
+          "options": [
+            "Memberi pesan jelas saat provider lupa dipasang",
+            "Menghapus data pengguna supaya lebih aman",
+            "Membuat aplikasi lebih cepat saat dibuka pertama kali",
+            "Mengganti provider secara otomatis dengan yang baru"
+          ],
+          "answer": 0,
+          "explanation": "Kesalahan langsung terlihat dengan pesan yang jelas.",
+          "remedial": "- Context berbagi data ke semua komponen di dalam provider, tanpa props.\n- createContext, provider (<Context value>), lalu use(Context) lewat hook buatan sendiri.\n- Pasang provider di src/app/_layout.tsx.\n- Cocok untuk data yang jarang berubah: pengguna, tema, bahasa."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Di React 19, cara singkat menyediakan nilai context adalah...",
+      "options": [
+        "<AuthContext.Consumer value={...}>",
+        "AuthContext.set(nilai)",
+        "useContext(AuthContext, nilai)",
+        "<AuthContext value={...}>"
+      ],
+      "answer": 3,
+      "explanation": "Context bisa langsung dipakai sebagai provider."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Pengguna yang masuk",
+      "pembuka": "Bagikan data pengguna ke semua layar.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat folder src/context lalu file auth.tsx berisi contoh context di teori."
+        },
+        {
+          "teks": "Ganti src/app/_layout.tsx dengan contoh AuthProvider di teori, dan src/app/index.tsx dengan contoh layar Profil (impor dari @/context/auth).",
+          "hasil": "Halo, tamu!\nMasuk sebagai Rina"
+        },
+        {
+          "teks": "Ketuk Masuk sebagai Rina, lalu Keluar.",
+          "hasil": "Halo, Rina! -> Halo, tamu!"
+        },
+        {
+          "teks": "Hapus AuthProvider dari _layout.tsx sebentar dan simpan untuk melihat errornya, lalu kembalikan.",
+          "hasil": "useAuth harus dipakai di dalam AuthProvider"
+        }
+      ],
+      "penutup": "Context membagikan data ke semua komponen di dalam provider. Cocok untuk pengguna, tema, dan bahasa."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "baca pengguna dari context di komponen Sapaan.",
+      "code": "export function Sapaan() {\n  const { ___ } = ___();\n  return <Text>{pengguna ? `Halo, ${pengguna.nama}!` : 'Halo, tamu!'}</Text>;\n}",
+      "answers": [
+        "pengguna",
+        "useAuth"
+      ],
+      "hasil": "Halo, tamu! -> setelah masuk: Halo, Rina!",
+      "kenapa": "useAuth membaca isi AuthContext, dan sifat pengguna diambil dengan destructuring untuk menentukan sapaan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Context berbagi data ke semua komponen di dalam provider, tanpa props.",
+        "createContext, provider (<Context value>), lalu use(Context) lewat hook buatan sendiri.",
+        "Pasang provider di src/app/_layout.tsx.",
+        "Cocok untuk data yang jarang berubah: pengguna, tema, bahasa."
+      ]
+    }
+  ]
+}

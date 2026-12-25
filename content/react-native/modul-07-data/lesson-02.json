@@ -1,0 +1,142 @@
+{
+  "id": "rn-data-02",
+  "moduleId": "rn-data",
+  "order": 2,
+  "title": "Memuat dan Gagal",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Di jaringan HP yang lambat, layar menu Rina kosong selama tiga detik sebelum data muncul. Pelanggan mengira aplikasinya rusak. Lebih parah lagi, saat sinyal hilang, layar kosong **selamanya** tanpa penjelasan.\n\nSetiap pengambilan data punya tiga keadaan yang harus ditampilkan:\n\n| Keadaan | Yang ditampilkan |\n|---|---|\n| **memuat** | indikator putar (`ActivityIndicator`) |\n| **gagal** | pesan yang jelas + tombol **Coba lagi** |\n| **berhasil** | datanya (atau tulisan kosong kalau datanya tidak ada) |\n\nIbarat menunggu ojek online: aplikasi menunjukkan \"sedang mencari driver\", lalu \"driver ditemukan\", atau \"tidak ada driver, coba lagi\". Pengguna tidak pernah dibiarkan menebak."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```tsx\nimport { useCallback, useEffect, useState } from 'react';\nimport { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';\n\ntype Todo = { id: number; title: string };\n\nexport default function Index() {\n  const [todos, setTodos] = useState<Todo[]>([]);\n  const [memuat, setMemuat] = useState(true);\n  const [galat, setGalat] = useState<string | null>(null);\n\n  const ambil = useCallback(async () => {\n    setMemuat(true);\n    setGalat(null);\n    try {\n      const response = await fetch('https://jsonplaceholder.typicode.com/todos?_limit=5');\n      if (!response.ok) throw new Error(`Server menjawab ${response.status}`);\n      setTodos(await response.json());\n    } catch (e) {\n      setGalat(e instanceof Error ? e.message : 'Terjadi kesalahan');\n    } finally {\n      setMemuat(false);\n    }\n  }, []);\n\n  useEffect(() => {\n    ambil();\n  }, [ambil]);\n\n  if (memuat) return <ActivityIndicator size=\"large\" style={{ flex: 1 }} />;\n  if (galat)\n    return (\n      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 }}>\n        <Text>Gagal memuat data: {galat}</Text>\n        <Pressable onPress={ambil}>\n          <Text>Coba lagi</Text>\n        </Pressable>\n      </View>\n    );\n  return <FlatList data={todos} keyExtractor={(t) => String(t.id)} renderItem={({ item }) => <Text style={{ padding: 16 }}>{item.title}</Text>} />;\n}\n```\n\nKalau server menjawab error 500:\n\n```text\nGagal memuat data: Server menjawab 500\nCoba lagi\n```\n\nKalau sinyal hilang, `fetch` sendiri gagal, dan pesannya berasal dari sistem, misalnya `Network request failed`."
+    },
+    {
+      "type": "theory",
+      "content": "### Cara kerjanya\n\n- `try { ... } catch (e) { ... } finally { ... }`: kode di `try` dijalankan; kalau ada error, lompat ke `catch`; `finally` **selalu** dijalankan, berhasil atau gagal. Di sinilah `setMemuat(false)` ditaruh, supaya indikator putar pasti berhenti.\n- **`fetch` tidak menganggap status 404 atau 500 sebagai error.** Ia hanya gagal kalau jaringan putus. Karena itu kita periksa `response.ok` (bernilai `true` untuk status 200-299) dan melempar error sendiri.\n- `useCallback` menyimpan fungsi `ambil` supaya tetap sama di setiap render. Fungsi itu dipakai di `useEffect` (dengan `[ambil]` sebagai dependensi) dan di tombol **Coba lagi**.\n\n| Status | Arti | `response.ok` |\n|---|---|---|\n| 200, 201 | berhasil | `true` |\n| 404 | tidak ditemukan | `false` |\n| 401 / 403 | belum masuk / tidak diizinkan | `false` |\n| 500 | server error | `false` |"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Tidak memeriksa response.ok**\n\nServer menjawab 404 dengan isi `{\"message\": \"Not found\"}`, dan aplikasi memperlakukannya sebagai data. FlatList menerima objek, bukan array, lalu error. Selalu periksa `response.ok`.\n\n**2. setMemuat(false) hanya di akhir try**\n\nKalau terjadi error, baris itu terlewat dan indikator putar berputar selamanya. Taruh di `finally`.\n\n**3. Pesan error teknis untuk pengguna**\n\n`TypeError: undefined is not an object` tidak membantu pengguna. Tampilkan kalimat yang dipahami (\"Gagal memuat menu. Periksa internetmu.\") dan tombol **Coba lagi**. Detail teknis cukup di `console.log`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "fetch ke alamat yang menjawab status 404. Apa yang terjadi kalau tidak memeriksa response.ok?",
+          "options": [
+            "fetch otomatis melempar error dan masuk catch",
+            "Aplikasi otomatis mencoba lagi tiga kali",
+            "fetch tetap berhasil dan isi 404 dianggap data",
+            "Status 404 diubah menjadi 200 oleh React Native"
+          ],
+          "answer": 2,
+          "explanation": "fetch hanya gagal untuk masalah jaringan; status error harus diperiksa sendiri.",
+          "remedial": "- Tampilkan tiga keadaan: memuat (ActivityIndicator), gagal (pesan + Coba lagi), berhasil (data).\n- fetch hanya gagal untuk masalah jaringan; periksa response.ok untuk status 404/500.\n- Pakai try/catch/finally; setMemuat(false) di finally.\n- useCallback membuat fungsi ambil aman dipakai di useEffect dan tombol Coba lagi."
+        },
+        {
+          "question": "Di mana setMemuat(false) sebaiknya ditaruh?",
+          "options": [
+            "Di akhir try saja setelah setTodos",
+            "Di finally supaya selalu dijalankan",
+            "Di catch saja karena hanya untuk error",
+            "Di luar useEffect di bagian atas komponen"
+          ],
+          "answer": 1,
+          "explanation": "finally dijalankan baik saat berhasil maupun gagal.",
+          "remedial": "- Tampilkan tiga keadaan: memuat (ActivityIndicator), gagal (pesan + Coba lagi), berhasil (data).\n- fetch hanya gagal untuk masalah jaringan; periksa response.ok untuk status 404/500.\n- Pakai try/catch/finally; setMemuat(false) di finally.\n- useCallback membuat fungsi ambil aman dipakai di useEffect dan tombol Coba lagi."
+        },
+        {
+          "question": "Komponen bawaan React Native untuk indikator putar saat memuat adalah...",
+          "options": [
+            "LoadingSpinner",
+            "ProgressCircleView",
+            "IndicatorLoading",
+            "ActivityIndicator"
+          ],
+          "answer": 3,
+          "explanation": "ActivityIndicator menampilkan indikator putar bawaan platform.",
+          "remedial": "- Tampilkan tiga keadaan: memuat (ActivityIndicator), gagal (pesan + Coba lagi), berhasil (data).\n- fetch hanya gagal untuk masalah jaringan; periksa response.ok untuk status 404/500.\n- Pakai try/catch/finally; setMemuat(false) di finally.\n- useCallback membuat fungsi ambil aman dipakai di useEffect dan tombol Coba lagi."
+        },
+        {
+          "question": "Pesan mana yang paling tepat untuk pengguna saat data gagal dimuat?",
+          "options": [
+            "TypeError: undefined is not an object (evaluating data.map)",
+            "Error 500 Internal Server Error di baris 42 file api.ts",
+            "null",
+            "Gagal memuat menu. Periksa internetmu, lalu coba lagi."
+          ],
+          "answer": 3,
+          "explanation": "Kalimat yang dipahami + jalan keluar.",
+          "remedial": "- Tampilkan tiga keadaan: memuat (ActivityIndicator), gagal (pesan + Coba lagi), berhasil (data).\n- fetch hanya gagal untuk masalah jaringan; periksa response.ok untuk status 404/500.\n- Pakai try/catch/finally; setMemuat(false) di finally.\n- useCallback membuat fungsi ambil aman dipakai di useEffect dan tombol Coba lagi."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kenapa fungsi ambil dibungkus useCallback?",
+      "options": [
+        "Supaya fungsinya tetap sama di setiap render dan aman jadi dependensi useEffect",
+        "Supaya data otomatis tersimpan di HP walaupun aplikasinya sudah ditutup",
+        "Supaya fetch berjalan jauh lebih cepat daripada pemanggilan fetch biasa",
+        "Supaya tombol Coba lagi tidak bisa ditekan dua kali oleh pengguna"
+      ],
+      "answer": 0,
+      "explanation": "Tanpa useCallback, fungsi dibuat ulang setiap render dan efeknya terpanggil terus."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Memuat dan gagal",
+      "pembuka": "Tampilkan ketiga keadaan pengambilan data.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)",
+        "HP tersambung ke internet"
+      ],
+      "langkah": [
+        {
+          "teks": "Ganti isi src/app/index.tsx dengan contoh di teori dan simpan. Indikator putar tampil sebentar, lalu daftar."
+        },
+        {
+          "teks": "Ubah alamat menjadi https://jsonplaceholder.typicode.com/todos-salah lalu simpan.",
+          "hasil": "Gagal memuat data: Server menjawab 404\nCoba lagi"
+        },
+        {
+          "teks": "Kembalikan alamatnya, lalu tekan Coba lagi. Tanpa perlu memuat ulang aplikasi, daftar tampil.",
+          "hasil": "delectus aut autem ..."
+        },
+        {
+          "teks": "Ubah alamat menjadi https://alamat-yang-tidak-ada.contoh/todos dan simpan. Karena alamatnya tidak bisa dihubungi, fetch sendiri yang gagal. Kembalikan setelahnya.",
+          "hasil": "Gagal memuat data: Network request failed"
+        }
+      ],
+      "penutup": "Setiap pengambilan data punya tiga keadaan: memuat, gagal, dan berhasil. Tampilkan semuanya."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "lempar error kalau status jawaban bukan 2xx, dan pastikan indikator berhenti.",
+      "code": "try {\n  const response = await fetch(alamat);\n  if (!response.___) throw new Error(`Server menjawab ${response.status}`);\n  setData(await response.json());\n} catch (e) {\n  setGalat('Gagal memuat');\n} ___ {\n  setMemuat(false);\n}",
+      "answers": [
+        "ok",
+        "finally"
+      ],
+      "hasil": "Status 500 -> Gagal memuat, indikator berhenti",
+      "kenapa": "response.ok bernilai false untuk status error sehingga kita melempar error sendiri, dan finally memastikan setMemuat(false) selalu dijalankan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Tampilkan tiga keadaan: memuat (ActivityIndicator), gagal (pesan + Coba lagi), berhasil (data).",
+        "fetch hanya gagal untuk masalah jaringan; periksa response.ok untuk status 404/500.",
+        "Pakai try/catch/finally; setMemuat(false) di finally.",
+        "useCallback membuat fungsi ambil aman dipakai di useEffect dan tombol Coba lagi."
+      ]
+    }
+  ]
+}

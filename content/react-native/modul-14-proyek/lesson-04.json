@@ -1,0 +1,143 @@
+{
+  "id": "rn-proyek-04",
+  "moduleId": "rn-proyek",
+  "order": 4,
+  "title": "Filter dan Ringkasan",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Setelah seminggu, daftar tugas Rina berisi puluhan baris, kebanyakan sudah selesai. Tugas yang masih harus dikerjakan tenggelam di antara yang dicoret. Rina ingin tiga pilihan di atas daftar: **Semua**, **Aktif**, **Selesai**, dan tombol **Hapus yang selesai** untuk membersihkan papan sekaligus.\n\nData yang ditampilkan adalah hasil **penyaringan** dari daftar tugas, jadi tidak perlu disimpan terpisah: cukup dihitung dengan selector `pilihTerlihat`.\n\nIbarat menyaring kopi: bubuk kopi (semua tugas) tetap sama, saringanlah yang menentukan apa yang sampai ke cangkir (layar)."
+    },
+    {
+      "type": "theory",
+      "content": "### Komponen pilihan filter\n\n`src/components/pilih-filter.tsx`:\n\n```tsx\nimport { Pressable, StyleSheet, Text, View } from 'react-native';\n\nimport { useTugas, type Filter } from '@/store/tugas';\n\nconst PILIHAN: { nilai: Filter; label: string }[] = [\n  { nilai: 'semua', label: 'Semua' },\n  { nilai: 'aktif', label: 'Aktif' },\n  { nilai: 'selesai', label: 'Selesai' },\n];\n\nexport function PilihFilter() {\n  const filter = useTugas((s) => s.filter);\n  const aturFilter = useTugas((s) => s.aturFilter);\n\n  return (\n    <View style={gaya.baris}>\n      {PILIHAN.map((p) => (\n        <Pressable\n          key={p.nilai}\n          onPress={() => aturFilter(p.nilai)}\n          accessibilityRole=\"tab\"\n          accessibilityState={{ selected: filter === p.nilai }}\n          style={[gaya.pil, filter === p.nilai && gaya.pilAktif]}\n        >\n          <Text style={filter === p.nilai ? gaya.teksAktif : undefined}>{p.label}</Text>\n        </Pressable>\n      ))}\n    </View>\n  );\n}\n\nconst gaya = StyleSheet.create({\n  baris: { flexDirection: 'row', gap: 8 },\n  pil: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999, backgroundColor: '#e9ecef' },\n  pilAktif: { backgroundColor: '#1c7ed6' },\n  teksAktif: { color: 'white', fontWeight: '600' },\n});\n```\n\nPilihan yang aktif berwarna biru. `accessibilityRole=\"tab\"` dan `accessibilityState={{ selected }}` memberi tahu pembaca layar pilihan mana yang sedang dipilih.\n\n### Layar daftar dengan filter\n\n`src/app/index.tsx`:\n\n```tsx\nimport { Link } from 'expo-router';\nimport { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';\nimport { useShallow } from 'zustand/react/shallow';\n\nimport { BarisTugas } from '@/components/baris-tugas';\nimport { PilihFilter } from '@/components/pilih-filter';\nimport { hitungAktif, pilihTerlihat, useTugas } from '@/store/tugas';\n\nconst PESAN_KOSONG = {\n  semua: 'Belum ada tugas. Tambahkan dulu!',\n  aktif: 'Semua tugas sudah selesai.',\n  selesai: 'Belum ada tugas yang selesai.',\n};\n\nexport default function Index() {\n  const terlihat = useTugas(useShallow(pilihTerlihat));\n  const aktif = useTugas(hitungAktif);\n  const adaSelesai = useTugas((s) => s.tugas.some((t) => t.selesai));\n  const filter = useTugas((s) => s.filter);\n  const hapusSelesai = useTugas((s) => s.hapusSelesai);\n\n  return (\n    <View style={gaya.layar}>\n      <PilihFilter />\n      <View style={gaya.ringkasBaris}>\n        <Text style={gaya.ringkas}>{aktif} tugas aktif</Text>\n        {adaSelesai && (\n          <Pressable onPress={hapusSelesai} hitSlop={8}>\n            <Text style={gaya.hapusSelesai}>Hapus yang selesai</Text>\n          </Pressable>\n        )}\n      </View>\n      <FlatList\n        data={terlihat}\n        keyExtractor={(t) => t.id}\n        renderItem={({ item }) => <BarisTugas tugas={item} />}\n        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}\n        ListEmptyComponent={<Text style={gaya.kosong}>{PESAN_KOSONG[filter]}</Text>}\n      />\n      <Link href=\"/tambah\" style={gaya.tambah}>+ Tambah tugas</Link>\n    </View>\n  );\n}\n\nconst gaya = StyleSheet.create({\n  layar: { flex: 1, padding: 16, gap: 12, backgroundColor: '#f1f3f5' },\n  ringkasBaris: { flexDirection: 'row', justifyContent: 'space-between' },\n  ringkas: { color: '#495057' },\n  hapusSelesai: { color: '#e03131' },\n  kosong: { textAlign: 'center', marginTop: 40, color: '#868e96' },\n  tambah: { padding: 14, textAlign: 'center', backgroundColor: '#1c7ed6', color: 'white', borderRadius: 10, fontWeight: '600' },\n});\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Kenapa useShallow?\n\n`pilihTerlihat` memakai `filter(...)`, yang **selalu membuat array baru**. Tanpa `useShallow`, Zustand mengira datanya berubah setiap kali dibaca, sehingga komponen dirender ulang terus-menerus dan React menampilkan peringatan atau error. `useShallow` membandingkan **isi** array: kalau tugas di dalamnya sama, tidak ada render ulang.\n\nSelector yang mengembalikan angka (`hitungAktif`) atau boolean (`adaSelesai`) tidak perlu `useShallow`, karena angka dan boolean dibandingkan langsung.\n\n### Hasilnya\n\nDengan dua tugas, \"Beli biji kopi\" (aktif) dan \"Bersihkan mesin\" (selesai):\n\n| Filter | Yang tampil |\n|---|---|\n| Semua | Beli biji kopi, Bersihkan mesin (dicoret) |\n| Aktif | Beli biji kopi |\n| Selesai | Bersihkan mesin |\n\nKetuk **Hapus yang selesai**: \"Bersihkan mesin\" hilang dan tombolnya ikut hilang karena tidak ada lagi tugas selesai. Pilih **Selesai**: muncul `Belum ada tugas yang selesai.` Pesan kosong menyesuaikan filter supaya pengguna tahu daftarnya kosong karena saringan, bukan karena datanya hilang."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Selector array tanpa useShallow**\n\nKomponen dirender ulang tanpa henti. Bungkus selector yang membuat array atau objek baru dengan `useShallow`.\n\n**2. Menyimpan daftar hasil filter di store**\n\nHarus disinkronkan setiap kali tugas berubah dan mudah tidak cocok. Hitung dari `tugas` dan `filter`.\n\n**3. Pesan kosong yang sama untuk semua filter**\n\n\"Belum ada tugas\" saat filter Selesai membuat pengguna mengira semua tugasnya hilang. Sesuaikan pesannya."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kenapa selector pilihTerlihat dibungkus useShallow?",
+          "options": [
+            "Supaya tugas tersimpan ke AsyncStorage dua kali setiap ada perubahan",
+            "filter membuat array baru setiap kali sehingga memicu render ulang terus",
+            "Supaya array tugas otomatis diurutkan berdasarkan abjad judulnya",
+            "Karena Zustand sama sekali tidak bisa membaca array tanpa useShallow"
+          ],
+          "answer": 1,
+          "explanation": "useShallow membandingkan isi array.",
+          "remedial": "- PilihFilter mengubah filter di store; role tab dan state selected untuk aksesibilitas.\n- pilihTerlihat menyaring tugas; dibungkus useShallow karena menghasilkan array baru.\n- Selector angka atau boolean tidak perlu useShallow.\n- Hapus yang selesai hanya tampil kalau ada; pesan kosong menyesuaikan filter."
+        },
+        {
+          "question": "Selector hitungAktif tidak perlu useShallow karena...",
+          "options": [
+            "Hasilnya angka yang dibandingkan langsung",
+            "Angka tidak bisa disimpan di store Zustand",
+            "hitungAktif hanya dipanggil satu kali saja",
+            "useShallow hanya untuk komponen di folder app"
+          ],
+          "answer": 0,
+          "explanation": "Angka dan boolean dibandingkan dengan nilai.",
+          "remedial": "- PilihFilter mengubah filter di store; role tab dan state selected untuk aksesibilitas.\n- pilihTerlihat menyaring tugas; dibungkus useShallow karena menghasilkan array baru.\n- Selector angka atau boolean tidak perlu useShallow.\n- Hapus yang selesai hanya tampil kalau ada; pesan kosong menyesuaikan filter."
+        },
+        {
+          "question": "Tombol Hapus yang selesai hilang setelah ditekan karena...",
+          "options": [
+            "Tombol hanya bisa ditekan satu kali seumur hidup aplikasi",
+            "Filter otomatis berubah menjadi Aktif setelah ditekan",
+            "adaSelesai bernilai false saat tidak ada tugas selesai",
+            "Store dihapus seluruhnya oleh aksi hapusSelesai"
+          ],
+          "answer": 2,
+          "explanation": "Tombol hanya tampil kalau ada tugas selesai.",
+          "remedial": "- PilihFilter mengubah filter di store; role tab dan state selected untuk aksesibilitas.\n- pilihTerlihat menyaring tugas; dibungkus useShallow karena menghasilkan array baru.\n- Selector angka atau boolean tidak perlu useShallow.\n- Hapus yang selesai hanya tampil kalau ada; pesan kosong menyesuaikan filter."
+        },
+        {
+          "question": "Kenapa pesan kosong berbeda untuk setiap filter?",
+          "options": [
+            "Supaya aplikasi terlihat memiliki lebih banyak teks di setiap layar",
+            "Supaya pengguna tahu daftar kosong karena saringan, bukan data hilang",
+            "Karena ListEmptyComponent wajib berisi tiga pesan yang berbeda",
+            "Supaya pilihan filter ikut tersimpan ke AsyncStorage di HP"
+          ],
+          "answer": 1,
+          "explanation": "Pesan yang tepat mencegah salah paham.",
+          "remedial": "- PilihFilter mengubah filter di store; role tab dan state selected untuk aksesibilitas.\n- pilihTerlihat menyaring tugas; dibungkus useShallow karena menghasilkan array baru.\n- Selector angka atau boolean tidak perlu useShallow.\n- Hapus yang selesai hanya tampil kalau ada; pesan kosong menyesuaikan filter."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Peran accessibilityState={{ selected }} pada pilihan filter adalah...",
+      "options": [
+        "Mengubah warna pilihan menjadi biru secara otomatis di layar",
+        "Memberi tahu pembaca layar pilihan mana yang sedang dipilih",
+        "Menyimpan pilihan filter ke AsyncStorage setiap kali ditekan",
+        "Membuat pilihan tidak bisa ditekan lagi setelah dipilih sekali"
+      ],
+      "answer": 1,
+      "explanation": "Status untuk pengguna pembaca layar."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Saring tugas",
+      "pembuka": "Tambahkan filter dan hapus yang selesai.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Node.js dan Expo Go seperti di modul pertama",
+        "Layar tambah dari materi 3"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat src/components/pilih-filter.tsx dan ganti src/app/index.tsx dengan versi filter.",
+          "hasil": "[Semua] Aktif Selesai"
+        },
+        {
+          "teks": "Tambah tiga tugas lalu centang satu.",
+          "hasil": "2 tugas aktif    Hapus yang selesai"
+        },
+        {
+          "teks": "Ketuk Aktif, lalu Selesai, lalu Semua.",
+          "hasil": "Daftar berganti sesuai filter"
+        },
+        {
+          "teks": "Ketuk Hapus yang selesai, lalu pilih Selesai.",
+          "hasil": "Belum ada tugas yang selesai."
+        }
+      ],
+      "penutup": "Filter adalah selector dari tugas dan filter; pakai useShallow untuk hasil berupa array, dan sesuaikan pesan kosong."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "ambil daftar tugas terlihat dengan aman dari render ulang berulang.",
+      "code": "import { useShallow } from 'zustand/react/shallow';\n\nconst terlihat = useTugas(___(___));",
+      "answers": [
+        "useShallow",
+        "pilihTerlihat"
+      ],
+      "hasil": "Daftar sesuai filter tanpa render ulang berulang",
+      "kenapa": "pilihTerlihat menyaring tugas menjadi array baru, dan useShallow membandingkan isi array itu supaya komponen hanya render ulang saat isinya berubah."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "PilihFilter mengubah filter di store; role tab dan state selected untuk aksesibilitas.",
+        "pilihTerlihat menyaring tugas; dibungkus useShallow karena menghasilkan array baru.",
+        "Selector angka atau boolean tidak perlu useShallow.",
+        "Hapus yang selesai hanya tampil kalau ada; pesan kosong menyesuaikan filter."
+      ]
+    }
+  ]
+}

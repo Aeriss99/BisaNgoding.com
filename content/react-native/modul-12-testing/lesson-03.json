@@ -1,0 +1,142 @@
+{
+  "id": "rn-testing-03",
+  "moduleId": "rn-testing",
+  "order": 3,
+  "title": "Mock: Server dan Modul Tiruan",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Layar daftar menu mengambil data dari server. Kalau test memanggil server sungguhan, test menjadi **lambat**, **gagal saat internet mati**, dan hasilnya **berubah-ubah** mengikuti isi server. Lebih buruk lagi, kita tidak bisa menguji tampilan saat server **error**, karena server sedang baik-baik saja.\n\n**Mock** adalah tiruan: fungsi atau modul palsu yang menggantikan yang asli selama test, dan bisa kita atur jawabannya. Mau server mengirim dua menu? Bisa. Mau server error 500? Bisa juga, kapan saja.\n\nIbarat latihan pemadam kebakaran dengan asap buatan: tidak perlu menunggu kebakaran sungguhan untuk berlatih, dan situasinya bisa diatur sesuai kebutuhan latihan."
+    },
+    {
+      "type": "theory",
+      "content": "### Kode yang diuji\n\n`src/fitur/menu/api-menu.ts`:\n\n```ts\nexport type Menu = { id: number; nama: string; harga: number };\n\nexport async function ambilMenu(): Promise<Menu[]> {\n  const res = await fetch('https://api.kedai.contoh/menu');\n  if (!res.ok) throw new Error(`Gagal memuat menu (${res.status})`);\n  return res.json();\n}\n```\n\n`src/fitur/menu/daftar-menu.tsx`:\n\n```tsx\nimport { useEffect, useState } from 'react';\nimport { Text, View } from 'react-native';\n\nimport { ambilMenu, type Menu } from './api-menu';\n\nexport default function DaftarMenu() {\n  const [menu, setMenu] = useState<Menu[] | null>(null);\n  const [galat, setGalat] = useState('');\n\n  useEffect(() => {\n    ambilMenu()\n      .then(setMenu)\n      .catch((e: Error) => setGalat(e.message));\n  }, []);\n\n  if (galat) return <Text>{galat}</Text>;\n  if (!menu) return <Text>Memuat menu...</Text>;\n\n  return (\n    <View>\n      {menu.map((m) => (\n        <Text key={m.id}>{m.nama}</Text>\n      ))}\n    </View>\n  );\n}\n```\n\n### Mock satu modul\n\n`src/fitur/menu/daftar-menu.test.tsx`:\n\n```tsx\nimport { render, screen } from '@testing-library/react-native';\n\nimport { ambilMenu } from './api-menu';\nimport DaftarMenu from './daftar-menu';\n\njest.mock('./api-menu');\nconst ambilMenuPalsu = jest.mocked(ambilMenu);\n\ntest('menampilkan menu dari server', async () => {\n  ambilMenuPalsu.mockResolvedValue([\n    { id: 1, nama: 'Kopi Susu', harga: 18000 },\n    { id: 2, nama: 'Teh Tarik', harga: 15000 },\n  ]);\n  await render(<DaftarMenu />);\n\n  expect(await screen.findByText('Kopi Susu')).toBeOnTheScreen();\n  expect(screen.getByText('Teh Tarik')).toBeOnTheScreen();\n});\n\ntest('menampilkan pesan saat server gagal', async () => {\n  ambilMenuPalsu.mockRejectedValue(new Error('Gagal memuat menu (500)'));\n  await render(<DaftarMenu />);\n\n  expect(await screen.findByText('Gagal memuat menu (500)')).toBeOnTheScreen();\n});\n```\n\n- `jest.mock('./api-menu')` mengganti **semua** fungsi di modul itu dengan tiruan kosong.\n- `jest.mocked(ambilMenu)` memberi tipe TypeScript yang benar untuk tiruannya.\n- `mockResolvedValue(...)`: tiruan mengembalikan Promise yang berhasil dengan data itu.\n- `mockRejectedValue(new Error(...))`: tiruan mengembalikan Promise yang gagal."
+    },
+    {
+      "type": "theory",
+      "content": "### Mock fetch untuk menguji fungsi API\n\nFungsi `ambilMenu` sendiri juga perlu diuji: apakah ia melempar error saat status bukan 2xx? Di sini yang ditiru adalah `fetch`.\n\n`src/fitur/menu/api-menu.test.ts`:\n\n```ts\nimport { ambilMenu } from './api-menu';\n\nafterEach(() => jest.restoreAllMocks());\n\ntest('ambilMenu melempar error kalau status bukan 2xx', async () => {\n  jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 503 }));\n\n  await expect(ambilMenu()).rejects.toThrow('Gagal memuat menu (503)');\n});\n\ntest('ambilMenu mengembalikan isi JSON', async () => {\n  jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([{ id: 1, nama: 'Kopi Susu', harga: 18000 }]));\n\n  expect(await ambilMenu()).toEqual([{ id: 1, nama: 'Kopi Susu', harga: 18000 }]);\n});\n```\n\n- `jest.spyOn(globalThis, 'fetch')` mengintip `fetch` dan `mockResolvedValue` mengganti jawabannya.\n- `new Response('', { status: 503 })` dan `Response.json([...])` membuat jawaban server tiruan.\n- `afterEach(() => jest.restoreAllMocks())` mengembalikan `fetch` asli setelah setiap test, supaya test lain tidak terpengaruh.\n- `await expect(janji).rejects.toThrow('...')` memeriksa Promise gagal dengan pesan tertentu.\n\n```text\nTest Suites: 4 passed, 4 total\nTests:       9 passed, 9 total\n```\n\nModul bawaan perangkat seperti AsyncStorage biasanya menyediakan mock resmi. Untuk AsyncStorage, tambahkan di file setup Jest: `jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'))`."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Test memanggil server sungguhan**\n\nLambat, gagal saat offline, dan hasilnya berubah. Selalu mock `fetch` atau modul API.\n\n**2. Tidak mengembalikan mock**\n\nTanpa `jest.restoreAllMocks()`, `fetch` tiruan dari satu test terbawa ke test berikutnya dan membuat hasil membingungkan.\n\n**3. Hanya menguji saat berhasil**\n\nTampilan error justru yang paling jarang dicoba manual. Mock membuat kasus gagal mudah diuji, jadi ujilah."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kenapa test tidak boleh memanggil server sungguhan?",
+          "options": [
+            "Karena fetch tidak tersedia di dalam Jest sama sekali",
+            "Lambat, gagal saat offline, dan hasilnya berubah-ubah",
+            "Karena server akan memblokir alamat laptop pengembang",
+            "Karena test hanya boleh berisi angka, bukan teks"
+          ],
+          "answer": 1,
+          "explanation": "Mock membuat test cepat dan stabil.",
+          "remedial": "- Mock menggantikan modul atau fungsi asli dengan tiruan yang jawabannya bisa diatur.\n- jest.mock(modul) + jest.mocked(fungsi).mockResolvedValue / mockRejectedValue.\n- jest.spyOn(globalThis, \"fetch\") untuk meniru server; kembalikan dengan jest.restoreAllMocks().\n- Uji juga kasus gagal; test tidak boleh bergantung pada server sungguhan."
+        },
+        {
+          "question": "Tiruan yang mengembalikan Promise gagal dibuat dengan...",
+          "options": [
+            "mockResolvedValue",
+            "mockRejectedValue",
+            "mockReturnValue dengan angka",
+            "restoreAllMocks"
+          ],
+          "answer": 1,
+          "explanation": "Rejected = Promise gagal.",
+          "remedial": "- Mock menggantikan modul atau fungsi asli dengan tiruan yang jawabannya bisa diatur.\n- jest.mock(modul) + jest.mocked(fungsi).mockResolvedValue / mockRejectedValue.\n- jest.spyOn(globalThis, \"fetch\") untuk meniru server; kembalikan dengan jest.restoreAllMocks().\n- Uji juga kasus gagal; test tidak boleh bergantung pada server sungguhan."
+        },
+        {
+          "question": "jest.mock('./api-menu') akan...",
+          "options": [
+            "Menghapus file api-menu.ts dari proyek secara permanen",
+            "Mengganti semua fungsi di modul itu dengan tiruan",
+            "Memanggil server sungguhan dengan lebih cepat dari biasanya",
+            "Menjalankan api-menu.ts langsung di HP milik pengguna"
+          ],
+          "answer": 1,
+          "explanation": "Seluruh modul diganti tiruan.",
+          "remedial": "- Mock menggantikan modul atau fungsi asli dengan tiruan yang jawabannya bisa diatur.\n- jest.mock(modul) + jest.mocked(fungsi).mockResolvedValue / mockRejectedValue.\n- jest.spyOn(globalThis, \"fetch\") untuk meniru server; kembalikan dengan jest.restoreAllMocks().\n- Uji juga kasus gagal; test tidak boleh bergantung pada server sungguhan."
+        },
+        {
+          "question": "Gunanya afterEach(() => jest.restoreAllMocks()) adalah...",
+          "options": [
+            "Menjalankan ulang semua test yang sudah lulus sebelumnya",
+            "Menghapus semua file test setelah seluruh test selesai",
+            "Membuat test berjalan bersamaan di dua HP yang berbeda",
+            "Mengembalikan fungsi asli supaya test lain tidak terpengaruh"
+          ],
+          "answer": 3,
+          "explanation": "Setiap test mulai dari keadaan bersih.",
+          "remedial": "- Mock menggantikan modul atau fungsi asli dengan tiruan yang jawabannya bisa diatur.\n- jest.mock(modul) + jest.mocked(fungsi).mockResolvedValue / mockRejectedValue.\n- jest.spyOn(globalThis, \"fetch\") untuk meniru server; kembalikan dengan jest.restoreAllMocks().\n- Uji juga kasus gagal; test tidak boleh bergantung pada server sungguhan."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Memeriksa bahwa Promise gagal dengan pesan tertentu ditulis...",
+      "options": [
+        "expect(janji).toBe('pesan') tanpa menunggu",
+        "await expect(janji).rejects.toThrow('pesan')",
+        "expect(await janji).toEqual('pesan') langsung",
+        "janji.catch(() => 'pesan') lalu diabaikan"
+      ],
+      "answer": 1,
+      "explanation": "rejects.toThrow untuk Promise yang gagal."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Server tiruan",
+      "pembuka": "Uji layar menu saat berhasil dan gagal.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)",
+        "Jest dan RNTL sudah terpasang (materi 1 dan 2)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat folder src/fitur/menu berisi api-menu.ts, daftar-menu.tsx, daftar-menu.test.tsx, dan api-menu.test.ts seperti di teori."
+        },
+        {
+          "teks": "Jalankan test.",
+          "kode": "npm test",
+          "hasil": "Tests:       9 passed, 9 total"
+        },
+        {
+          "teks": "Ubah pesan error di api-menu.ts menjadi \"Menu gagal dimuat\" dan lihat test mana yang gagal. Kembalikan lagi."
+        },
+        {
+          "teks": "Matikan internet laptop lalu jalankan test lagi. Semuanya tetap lulus karena tidak ada yang memanggil server sungguhan.",
+          "hasil": "Tests:       9 passed, 9 total"
+        }
+      ],
+      "penutup": "Mock modul dengan jest.mock dan fetch dengan jest.spyOn, atur jawabannya, dan kembalikan setelah setiap test."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "buat ambilMenu tiruan mengembalikan satu menu Roti Bakar.",
+      "code": "jest.___('./api-menu');\njest.mocked(ambilMenu).___([{ id: 3, nama: 'Roti Bakar', harga: 12000 }]);",
+      "answers": [
+        "mock",
+        "mockResolvedValue"
+      ],
+      "hasil": "Layar menampilkan: Roti Bakar",
+      "kenapa": "jest.mock mengganti modul api-menu dengan tiruan, dan mockResolvedValue membuat ambilMenu mengembalikan Promise berhasil berisi data yang diatur."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Mock menggantikan modul atau fungsi asli dengan tiruan yang jawabannya bisa diatur.",
+        "jest.mock(modul) + jest.mocked(fungsi).mockResolvedValue / mockRejectedValue.",
+        "jest.spyOn(globalThis, \"fetch\") untuk meniru server; kembalikan dengan jest.restoreAllMocks().",
+        "Uji juga kasus gagal; test tidak boleh bergantung pada server sungguhan."
+      ]
+    }
+  ]
+}

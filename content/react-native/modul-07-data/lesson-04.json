@@ -1,0 +1,143 @@
+{
+  "id": "rn-data-04",
+  "moduleId": "rn-data",
+  "order": 4,
+  "title": "Memisahkan Kode API",
+  "estimatedMinutes": 12,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Alamat `https://jsonplaceholder.typicode.com/todos` sekarang tertulis di lima layar, lengkap dengan `fetch`, pemeriksaan `response.ok`, dan `JSON.stringify`. Saat server pindah alamat, Rina harus mencari dan mengubah semuanya, dan satu layar terlewat.\n\nAplikasi yang rapi mengumpulkan semua pemanggilan API di **satu file**, misalnya `src/lib/api.ts`, dan alamat server di **variabel lingkungan**. Layar cukup memanggil `ambilTodos()` atau `buatTodo(judul)` tanpa tahu detail `fetch`.\n\nIbarat resepsionis kantor: semua tamu (layar) cukup bicara dengan resepsionis (`api.ts`), dan resepsionislah yang tahu ruangan mana yang harus dihubungi."
+    },
+    {
+      "type": "theory",
+      "content": "### Contoh\n\n```ts\n// src/lib/api.ts\nexport type Todo = { id: number; title: string; completed: boolean };\n\nconst BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://jsonplaceholder.typicode.com';\n\nasync function minta<T>(jalur: string, opsi?: RequestInit): Promise<T> {\n  const response = await fetch(`${BASE_URL}${jalur}`, {\n    ...opsi,\n    headers: { 'Content-Type': 'application/json', ...opsi?.headers },\n  });\n  if (!response.ok) throw new Error(`Server menjawab ${response.status}`);\n  return response.json() as Promise<T>;\n}\n\nexport function ambilTodos(jumlah = 5) {\n  return minta<Todo[]>(`/todos?_limit=${jumlah}`);\n}\n\nexport function buatTodo(title: string) {\n  return minta<Todo>('/todos', { method: 'POST', body: JSON.stringify({ title, completed: false, userId: 1 }) });\n}\n```\n\nDi layar:\n\n```tsx\nimport { ambilTodos } from '@/lib/api';\n\nconst data = await ambilTodos(3);\n```\n\n- `minta<T>` adalah fungsi pembantu **generik**: `T` adalah tipe hasilnya, sehingga `ambilTodos()` dikenal TypeScript sebagai `Promise<Todo[]>`.\n- Pemeriksaan `response.ok` dan `Content-Type` cukup ditulis sekali."
+    },
+    {
+      "type": "theory",
+      "content": "### Variabel lingkungan EXPO_PUBLIC_\n\nBuat file `.env` di folder proyek (sejajar `package.json`):\n\n```bash\nEXPO_PUBLIC_API_URL=https://jsonplaceholder.typicode.com\n```\n\nVariabel yang namanya diawali **`EXPO_PUBLIC_`** bisa dibaca di aplikasi dengan `process.env.EXPO_PUBLIC_API_URL`. Untuk aplikasi versi uji dan versi rilis, alamat server cukup diganti di `.env`, tanpa mengubah kode.\n\n**Penting**: nilai `EXPO_PUBLIC_` **ikut masuk ke dalam aplikasi** dan bisa dilihat siapa pun yang membongkar file aplikasinya. Jangan pernah menaruh kunci rahasia (kunci API berbayar, kata sandi database) di sana. Kunci rahasia hanya disimpan di server.\n\nSetelah mengubah `.env`, matikan Metro lalu jalankan lagi `npx expo start` (kadang perlu `npx expo start --clear`)."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Nama variabel tanpa awalan EXPO_PUBLIC_**\n\n`API_URL=...` di `.env` tidak terbaca di aplikasi (nilainya `undefined`). Hanya variabel berawalan `EXPO_PUBLIC_` yang dimasukkan ke aplikasi.\n\n**2. Menaruh kunci rahasia di EXPO_PUBLIC_**\n\nKunci itu tersebar ke semua HP yang memasang aplikasi. Panggil layanan berbayar lewat server sendiri.\n\n**3. Memanggil fetch langsung di layar**\n\nSetiap layar menulis ulang pemeriksaan dan alamat. Kalau ada perubahan, sebagian layar terlewat. Kumpulkan di `src/lib/api.ts`."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Kenapa pemanggilan API sebaiknya dikumpulkan di src/lib/api.ts?",
+          "options": [
+            "Alamat dan pemeriksaan cukup ditulis sekali, mudah diubah",
+            "Supaya aplikasi tetap bisa dibuka tanpa koneksi internet",
+            "Supaya layar tidak perlu memakai state sama sekali lagi",
+            "Karena fetch hanya boleh dipanggil dari dalam folder lib"
+          ],
+          "answer": 0,
+          "explanation": "Satu tempat untuk semua detail API.",
+          "remedial": "- Kumpulkan pemanggilan API di satu file (src/lib/api.ts) dengan fungsi pembantu yang memeriksa response.ok.\n- Alamat server di .env sebagai EXPO_PUBLIC_API_URL, dibaca dengan process.env.\n- Nilai EXPO_PUBLIC_ ikut masuk ke aplikasi: jangan simpan kunci rahasia di sana.\n- Jalankan ulang Metro setelah mengubah .env."
+        },
+        {
+          "question": "Variabel di file .env yang bisa dibaca aplikasi Expo harus berawalan...",
+          "options": [
+            "REACT_APP_",
+            "VITE_PUBLIC_",
+            "EXPO_PUBLIC_",
+            "SECRET_EXPO_"
+          ],
+          "answer": 2,
+          "explanation": "Hanya EXPO_PUBLIC_ yang dimasukkan ke aplikasi.",
+          "remedial": "- Kumpulkan pemanggilan API di satu file (src/lib/api.ts) dengan fungsi pembantu yang memeriksa response.ok.\n- Alamat server di .env sebagai EXPO_PUBLIC_API_URL, dibaca dengan process.env.\n- Nilai EXPO_PUBLIC_ ikut masuk ke aplikasi: jangan simpan kunci rahasia di sana.\n- Jalankan ulang Metro setelah mengubah .env."
+        },
+        {
+          "question": "Bolehkah kunci API berbayar disimpan di EXPO_PUBLIC_KUNCI?",
+          "options": [
+            "Boleh, karena file .env tidak pernah ikut masuk ke dalam aplikasi",
+            "Tidak, karena nilainya ikut masuk ke aplikasi dan bisa dibaca orang",
+            "Boleh, asalkan namanya diawali EXPO_PUBLIC_ dengan huruf besar semua",
+            "Tidak, karena file .env hanya boleh berisi alamat situs web saja"
+          ],
+          "answer": 1,
+          "explanation": "Kunci rahasia hanya disimpan di server.",
+          "remedial": "- Kumpulkan pemanggilan API di satu file (src/lib/api.ts) dengan fungsi pembantu yang memeriksa response.ok.\n- Alamat server di .env sebagai EXPO_PUBLIC_API_URL, dibaca dengan process.env.\n- Nilai EXPO_PUBLIC_ ikut masuk ke aplikasi: jangan simpan kunci rahasia di sana.\n- Jalankan ulang Metro setelah mengubah .env."
+        },
+        {
+          "question": "Setelah mengubah .env, nilai baru belum terbaca. Yang perlu dilakukan adalah...",
+          "options": [
+            "Cukup simpan file layar sekali lagi dengan Ctrl+S",
+            "Hapus aplikasi Expo Go dari HP lalu pasang ulang",
+            "Matikan lalu jalankan ulang npx expo start",
+            "Ubah nama file .env menjadi env.json di folder src"
+          ],
+          "answer": 2,
+          "explanation": "Variabel lingkungan dibaca saat Metro mulai.",
+          "remedial": "- Kumpulkan pemanggilan API di satu file (src/lib/api.ts) dengan fungsi pembantu yang memeriksa response.ok.\n- Alamat server di .env sebagai EXPO_PUBLIC_API_URL, dibaca dengan process.env.\n- Nilai EXPO_PUBLIC_ ikut masuk ke aplikasi: jangan simpan kunci rahasia di sana.\n- Jalankan ulang Metro setelah mengubah .env."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Fungsi minta<T> ditulis generik. Apa keuntungannya?",
+      "options": [
+        "Fungsinya otomatis mengirim data dua kali supaya permintaannya lebih aman",
+        "Setiap fungsi API mendapat tipe hasil yang tepat dari satu pembantu",
+        "Tipe T membuat fetch bisa berjalan tanpa await di setiap layar aplikasi",
+        "Generik membuat alamat server tidak perlu ditulis di file api.ts lagi"
+      ],
+      "answer": 1,
+      "explanation": "T menentukan tipe hasil, misalnya Todo[] atau Todo."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: File api.ts",
+      "pembuka": "Pindahkan kode fetch ke satu file.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Proyek belajar-rn dengan Metro menyala (npx expo start)",
+        "HP tersambung ke internet"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat file src/lib/api.ts berisi contoh di teori."
+        },
+        {
+          "teks": "Buat file .env di folder proyek berisi EXPO_PUBLIC_API_URL=https://jsonplaceholder.typicode.com, lalu matikan Metro dan jalankan lagi.",
+          "kode": "npx expo start --clear"
+        },
+        {
+          "teks": "Di layar memuat-gagal dari materi 2, ganti fetch dan pemeriksaannya dengan setTodos(await ambilTodos(5)).",
+          "kode": "import { ambilTodos } from '@/lib/api';",
+          "hasil": "delectus aut autem ..."
+        },
+        {
+          "teks": "Ubah EXPO_PUBLIC_API_URL menjadi alamat salah, jalankan ulang Metro, dan lihat pesan gagal. Kembalikan.",
+          "hasil": "Gagal memuat data: ..."
+        }
+      ],
+      "penutup": "Satu file API + variabel lingkungan membuat aplikasi mudah dipindah ke server lain dan kode layar tetap bersih."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "baca alamat server dari variabel lingkungan dan buat fungsi hapusTodo.",
+      "code": "const BASE_URL = process.env.___;\n\nexport function hapusTodo(id: number) {\n  return fetch(`${BASE_URL}/todos/${id}`, { method: '___' });\n}",
+      "answers": [
+        "EXPO_PUBLIC_API_URL",
+        "DELETE"
+      ],
+      "hasil": "hapusTodo(1) -> permintaan DELETE ke /todos/1",
+      "kenapa": "Variabel berawalan EXPO_PUBLIC_ bisa dibaca aplikasi lewat process.env, dan method DELETE meminta server menghapus data."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Kumpulkan pemanggilan API di satu file (src/lib/api.ts) dengan fungsi pembantu yang memeriksa response.ok.",
+        "Alamat server di .env sebagai EXPO_PUBLIC_API_URL, dibaca dengan process.env.",
+        "Nilai EXPO_PUBLIC_ ikut masuk ke aplikasi: jangan simpan kunci rahasia di sana.",
+        "Jalankan ulang Metro setelah mengubah .env."
+      ]
+    }
+  ]
+}

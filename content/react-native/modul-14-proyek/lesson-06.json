@@ -1,0 +1,145 @@
+{
+  "id": "rn-proyek-06",
+  "moduleId": "rn-proyek",
+  "order": 6,
+  "title": "Test dan Rilis Tugasku",
+  "estimatedMinutes": 16,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Aplikasi Tugasku sudah bekerja di Expo Go. Sebelum dibagikan ke semua karyawan, Rina ingin dua hal: **jaminan** bahwa perubahan berikutnya tidak merusak fitur yang sudah ada, dan **aplikasi sungguhan** yang bisa dipasang tanpa Expo Go.\n\nLangkah terakhir proyek ini menggabungkan modul Testing (test otomatis untuk store) dan modul Build dan Rilis (APK untuk penguji).\n\nIbarat pembukaan cabang baru: sebelum pintu dibuka untuk umum, semua peralatan diperiksa dengan daftar periksa, lalu ada hari uji coba untuk karyawan dan pelanggan setia."
+    },
+    {
+      "type": "theory",
+      "content": "### Test store\n\nStore adalah inti aplikasi: kalau store benar, layar tinggal menampilkan. Test store cepat dan tidak butuh tampilan.\n\n`src/store/tugas.test.ts`:\n\n```ts\nimport { hitungAktif, pilihTerlihat, useTugas } from './tugas';\n\nbeforeEach(() => {\n  useTugas.setState({ tugas: [], filter: 'semua' });\n});\n\ntest('tambah memasukkan tugas baru di paling atas', () => {\n  useTugas.getState().tambah('Beli biji kopi', '');\n  useTugas.getState().tambah('  Bersihkan mesin  ', 'Pakai sikat');\n\n  const { tugas } = useTugas.getState();\n  expect(tugas.map((t) => t.judul)).toEqual(['Bersihkan mesin', 'Beli biji kopi']);\n  expect(tugas[0].catatan).toBe('Pakai sikat');\n  expect(tugas[0].selesai).toBe(false);\n});\n\ntest('centang membalik status selesai', () => {\n  useTugas.getState().tambah('Beli biji kopi', '');\n  const id = useTugas.getState().tugas[0].id;\n\n  useTugas.getState().centang(id);\n  expect(useTugas.getState().tugas[0].selesai).toBe(true);\n\n  useTugas.getState().centang(id);\n  expect(useTugas.getState().tugas[0].selesai).toBe(false);\n});\n\ntest('filter dan hitungan aktif', () => {\n  useTugas.getState().tambah('A', '');\n  useTugas.getState().tambah('B', '');\n  useTugas.getState().centang(useTugas.getState().tugas[0].id);\n\n  expect(hitungAktif(useTugas.getState())).toBe(1);\n  useTugas.getState().aturFilter('selesai');\n  expect(pilihTerlihat(useTugas.getState()).map((t) => t.judul)).toEqual(['B']);\n  useTugas.getState().aturFilter('aktif');\n  expect(pilihTerlihat(useTugas.getState()).map((t) => t.judul)).toEqual(['A']);\n});\n\ntest('hapusSelesai hanya membuang tugas yang selesai', () => {\n  useTugas.getState().tambah('A', '');\n  useTugas.getState().tambah('B', '');\n  useTugas.getState().centang(useTugas.getState().tugas[0].id);\n\n  useTugas.getState().hapusSelesai();\n  expect(useTugas.getState().tugas.map((t) => t.judul)).toEqual(['A']);\n});\n```\n\n- `beforeEach` mengosongkan store sebelum setiap test, sehingga test tidak saling mempengaruhi.\n- `useTugas.getState()` membaca store dan memanggil aksi **di luar komponen**, cocok untuk test.\n- Selector `hitungAktif` dan `pilihTerlihat` adalah fungsi biasa, jadi bisa diuji langsung.\n\nSiapkan Jest seperti di modul Testing (jest-expo, script test, `\"types\": [\"jest\"]`), plus mock AsyncStorage di file setup. Lalu jalankan:\n\n```bash\nnpm test\n```\n\n```text\nTests:       4 passed, 4 total\n```"
+    },
+    {
+      "type": "theory",
+      "content": "### Test layar (opsional, tapi disarankan)\n\nAlur lengkap juga bisa diuji dengan `renderRouter` dari `expo-router/testing-library`: buka `/`, ketuk **+ Tambah tugas**, isi judul, simpan, lalu periksa tugas tampil di daftar dan `getPathname()` kembali ke `/`. Semua alur di modul ini (daftar, tambah, filter, ubah, hapus, dan tugas yang tidak ada) sudah diuji dengan cara itu.\n\n### Rilis ke penguji\n\n1. Isi `app.json`: `name` \"Tugasku\", `android.package` dan `ios.bundleIdentifier` milikmu, serta ikon.\n2. `npx eas-cli@latest build:configure` untuk membuat `eas.json`.\n3. `npx eas-cli@latest build --platform android --profile preview`.\n4. Bagikan tautan APK ke karyawan dan minta laporan: jenis HP, langkah, harapan, kejadian.\n\n### Daftar periksa sebelum dibagikan\n\n| Periksa | Sudah? |\n|---|---|\n| semua test lulus (`npm test`) | |\n| data tetap ada setelah aplikasi ditutup | |\n| judul kosong ditolak | |\n| tampilan rapi di HP layar kecil dan mode gelap | |\n| pembaca layar mengumumkan kotak centang dan filter | |\n| tidak ada `console.log` atau `debugger` tertinggal | |"
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Test bergantung pada sisa test sebelumnya**\n\nTanpa `beforeEach` yang mengosongkan store, tugas dari test pertama masih ada di test kedua, dan hasilnya tergantung urutan. Selalu mulai dari keadaan bersih.\n\n**2. Langsung membagikan tanpa daftar periksa**\n\nBug kecil seperti data hilang setelah ditutup baru ketahuan setelah semua karyawan memasang. Jalankan daftar periksa di HP sungguhan dulu.\n\n**3. Berhenti setelah rilis pertama**\n\nMasukan penguji adalah bahan versi berikutnya. Catat, jadikan test, perbaiki, dan kirim lewat EAS Update kalau hanya perubahan JavaScript."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Gunanya beforeEach yang mengosongkan store adalah...",
+          "options": [
+            "Setiap test mulai dari keadaan bersih",
+            "Menjalankan test dua kali lebih cepat",
+            "Menyimpan hasil test ke AsyncStorage",
+            "Membuat test berjalan di HP sungguhan"
+          ],
+          "answer": 0,
+          "explanation": "Test tidak saling mempengaruhi.",
+          "remedial": "- Uji store dengan getState(); kosongkan di beforeEach supaya test mandiri.\n- Selector adalah fungsi biasa yang bisa diuji langsung.\n- Alur layar bisa diuji dengan renderRouter dari expo-router/testing-library.\n- Isi app.json, build APK preview, jalankan daftar periksa, kumpulkan masukan, dan perbaiki lewat EAS Update atau build baru."
+        },
+        {
+          "question": "Membaca store dan memanggil aksi di luar komponen, misalnya di test, memakai...",
+          "options": [
+            "useTugas() di luar komponen",
+            "useShallow(useTugas)",
+            "AsyncStorage.getItem(\"tugas\")",
+            "useTugas.getState()"
+          ],
+          "answer": 3,
+          "explanation": "getState bisa dipanggil di mana saja.",
+          "remedial": "- Uji store dengan getState(); kosongkan di beforeEach supaya test mandiri.\n- Selector adalah fungsi biasa yang bisa diuji langsung.\n- Alur layar bisa diuji dengan renderRouter dari expo-router/testing-library.\n- Isi app.json, build APK preview, jalankan daftar periksa, kumpulkan masukan, dan perbaiki lewat EAS Update atau build baru."
+        },
+        {
+          "question": "Perintah untuk membuat APK Tugasku bagi penguji adalah...",
+          "options": [
+            "eas build --platform android --profile preview",
+            "eas build --platform android --profile production",
+            "npx expo start --apk",
+            "npm test --build"
+          ],
+          "answer": 0,
+          "explanation": "Profil preview menghasilkan APK.",
+          "remedial": "- Uji store dengan getState(); kosongkan di beforeEach supaya test mandiri.\n- Selector adalah fungsi biasa yang bisa diuji langsung.\n- Alur layar bisa diuji dengan renderRouter dari expo-router/testing-library.\n- Isi app.json, build APK preview, jalankan daftar periksa, kumpulkan masukan, dan perbaiki lewat EAS Update atau build baru."
+        },
+        {
+          "question": "Masukan penguji berisi perubahan JavaScript saja. Cara tercepat mengirim perbaikannya adalah...",
+          "options": [
+            "Build baru dan review toko",
+            "EAS Update",
+            "Mengirim file proyek lewat chat",
+            "Meminta penguji memakai Expo Go"
+          ],
+          "answer": 1,
+          "explanation": "Perubahan JavaScript bisa lewat pembaruan OTA.",
+          "remedial": "- Uji store dengan getState(); kosongkan di beforeEach supaya test mandiri.\n- Selector adalah fungsi biasa yang bisa diuji langsung.\n- Alur layar bisa diuji dengan renderRouter dari expo-router/testing-library.\n- Isi app.json, build APK preview, jalankan daftar periksa, kumpulkan masukan, dan perbaiki lewat EAS Update atau build baru."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Kenapa store diuji lebih dulu dibanding layar?",
+      "options": [
+        "Karena layar sama sekali tidak bisa diuji dengan Jest",
+        "Karena store tidak pernah berubah setelah pertama dibuat",
+        "Karena test layar hanya bisa dijalankan di iPhone saja",
+        "Store adalah inti aplikasi dan testnya cepat tanpa tampilan"
+      ],
+      "answer": 3,
+      "explanation": "Kalau store benar, layar tinggal menampilkan."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Tugasku siap dibagikan",
+      "pembuka": "Uji store lalu build APK penguji.",
+      "syarat": [
+        "Laptop dengan Node.js 22 atau lebih baru (cek dengan node -v)",
+        "HP Android atau iPhone dengan aplikasi Expo Go (gratis di Play Store / App Store), HP dan laptop di Wi-Fi yang sama",
+        "Node.js dan Expo Go seperti di modul pertama",
+        "Aplikasi Tugasku dari materi 1-5",
+        "Akun Expo (modul Build dan Rilis)"
+      ],
+      "langkah": [
+        {
+          "teks": "Pasang Jest dan RNTL, tambahkan script test, preset jest-expo, dan \"types\": [\"jest\"] seperti di modul Testing. Tambahkan setupFiles berisi mock AsyncStorage.",
+          "kode": "npx expo install jest-expo jest @types/jest @testing-library/react-native -- --save-dev"
+        },
+        {
+          "teks": "Buat src/store/tugas.test.ts berisi test di teori lalu jalankan.",
+          "kode": "npm test",
+          "hasil": "Tests:       4 passed, 4 total"
+        },
+        {
+          "teks": "Isi app.json (name Tugasku, package, bundleIdentifier), lalu buat eas.json dan build APK.",
+          "kode": "npx eas-cli@latest build:configure\nnpx eas-cli@latest build --platform android --profile preview",
+          "hasil": "Tautan dan kode QR APK"
+        },
+        {
+          "teks": "Pasang APK di HP, jalankan daftar periksa di teori, lalu bagikan tautannya ke minimal dua orang."
+        }
+      ],
+      "penutup": "Uji store dengan getState dan beforeEach, jalankan daftar periksa, lalu bagikan APK preview dan kumpulkan masukan."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "uji bahwa hapus membuang tugas dengan id tertentu.",
+      "code": "test('hapus membuang tugas', () => {\n  useTugas.getState().tambah('A', '');\n  const id = useTugas.___().tugas[0].id;\n  useTugas.getState().hapus(id);\n  expect(useTugas.getState().tugas).___([]);\n});",
+      "answers": [
+        "getState",
+        "toEqual"
+      ],
+      "hasil": "Tests:       1 passed, 1 total",
+      "kenapa": "getState membaca store dan aksinya di luar komponen, dan toEqual membandingkan isi array tugas dengan array kosong setelah dihapus."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Uji store dengan getState(); kosongkan di beforeEach supaya test mandiri.",
+        "Selector adalah fungsi biasa yang bisa diuji langsung.",
+        "Alur layar bisa diuji dengan renderRouter dari expo-router/testing-library.",
+        "Isi app.json, build APK preview, jalankan daftar periksa, kumpulkan masukan, dan perbaiki lewat EAS Update atau build baru."
+      ]
+    }
+  ]
+}

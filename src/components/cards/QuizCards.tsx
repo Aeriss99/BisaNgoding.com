@@ -263,7 +263,12 @@ export function FillBlankCardComponent({
 
   return (
     <div className="space-y-4">
-      <h3 className="font-bold text-lg [overflow-wrap:anywhere]">{card.question ?? 'Lengkapi kode berikut:'}</h3>
+      {card.tantangan ? (
+        <h3 className="font-bold text-lg [overflow-wrap:anywhere]">Tujuan: {card.question}</h3>
+      ) : (
+        <h3 className="font-bold text-lg [overflow-wrap:anywhere]">{card.question ?? 'Lengkapi kode berikut:'}</h3>
+      )}
+      {card.tantangan && <p className="text-sm text-gray-700">Isi setiap ___ sendiri, lalu tekan Cek Jawaban.</p>}
       <div className="p-4 bg-gray-50 border rounded-lg font-mono text-sm leading-loose overflow-x-auto whitespace-pre">
         {parts.map((part, i) => (
           <span key={i}>
@@ -304,6 +309,16 @@ export function FillBlankCardComponent({
           </span>
         ))}
       </div>
+
+      {card.tantangan && card.hasil && (
+        <div>
+          <div className="font-bold text-sm mb-1">Hasil yang harus muncul</div>
+          <pre className="p-3 bg-gray-50 border rounded-lg font-mono text-sm overflow-x-auto whitespace-pre">{card.hasil}</pre>
+        </div>
+      )}
+      {card.tantangan && card.kenapa && isSuccess && (
+        <p className="text-sm text-gray-800 [overflow-wrap:anywhere]"><span className="font-bold">Kenapa begitu? </span>{card.kenapa}</p>
+      )}
 
       {errorMsg && <p className="text-red-500 text-sm font-medium">{errorMsg}</p>}
       {jawabanDitunjukkan && !isSuccess && (

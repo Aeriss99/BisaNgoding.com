@@ -723,7 +723,7 @@ export default function LessonPage() {
       <main className="flex-1 w-full flex flex-col items-center px-4 pt-5 pb-[110px] lg:px-8 lg:pt-12 lg:pb-12">
         <article className="w-full flex flex-col gap-3.5 lg:max-w-[760px] lg:gap-[18px] lg:p-9 lg:border-[3px] lg:border-[var(--color-text-main)] lg:rounded-2xl lg:bg-white lg:shadow-[6px_6px_0_var(--color-text-main)]">
           <div className="lg:hidden text-[13px] text-[#5a5a5a]">{info.judulModul}{info.nomor ? ` · ${info.nomor}` : ''}</div>
-          <div className="font-mono text-[13px] font-bold tracking-[1px] text-[#5a5a5a]">{labelKartu(card.type, course?.id)}</div>
+          <div className="font-mono text-[13px] font-bold tracking-[1px] text-[#5a5a5a]">{labelKartu(card.type, course?.id, card.type === 'fill_blank' ? card.tantangan : undefined)}</div>
           <h2 className="m-0 font-space font-bold text-[24px] leading-[30px] lg:text-[30px] lg:leading-9">{lesson.title}</h2>
           <div key={currentCardIndex} className="motion-safe:animate-in fade-in slide-in-from-bottom-4 duration-300 w-full">
             <ErrorBoundary><PratinjauTailwind.Provider value={course?.id === 'tailwind'}><EditorPintar.Provider value={editorPintarUntuk(course?.id, lesson.moduleId)}>{renderCardContent(card.type === 'multiple_choice' && kartuAcak ? kartuAcak : card)}</EditorPintar.Provider></PratinjauTailwind.Provider></ErrorBoundary>
