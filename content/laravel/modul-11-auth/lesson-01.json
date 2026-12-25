@@ -1,0 +1,141 @@
+{
+  "id": "lv-auth-01",
+  "moduleId": "lv-auth",
+  "order": 1,
+  "title": "Middleware: Penjaga Sebelum Controller",
+  "estimatedMinutes": 14,
+  "runnable": false,
+  "cards": [
+    {
+      "type": "theory",
+      "content": "Toko Ani hanya melayani pesanan online pukul 09.00 sampai 21.00. Di luar jam itu, halaman pemesanan harus menolak dengan pesan sopan. Ani bisa menulis pemeriksaan jam di setiap method controller yang berhubungan dengan pesanan, tapi itu berulang dan mudah terlewat.\n\n**Middleware** adalah lapisan yang dilewati permintaan **sebelum** sampai ke route atau controller. Middleware bisa meneruskan permintaan, mengubahnya, atau menolaknya. Laravel sendiri memakai banyak middleware bawaan: memulai sesi, memeriksa token CSRF, dan memeriksa login.\n\nIbarat penjaga di gerbang kompleks: sebelum tamu sampai ke rumah tujuan, penjaga memeriksa dulu (jam berkunjung, kartu identitas). Kalau tidak memenuhi syarat, tamu tidak diizinkan masuk; kalau memenuhi, dipersilakan lewat."
+    },
+    {
+      "type": "theory",
+      "content": "### Membuat middleware\n\n```bash\nphp artisan make:middleware CekJamBuka\n```\n\n```text\n   INFO  Middleware [app/Http/Middleware/CekJamBuka.php] created successfully.\n```\n\n`app/Http/Middleware/CekJamBuka.php`:\n\n```php\n<?php\n\nnamespace App\\Http\\Middleware;\n\nuse Closure;\nuse Illuminate\\Http\\Request;\nuse Symfony\\Component\\HttpFoundation\\Response;\n\nclass CekJamBuka\n{\n    public function handle(Request $request, Closure $next): Response\n    {\n        $jam = (int) now()->format('G');\n\n        if ($jam < 9 || $jam >= 21) {\n            return response('Maaf, pemesanan online dibuka pukul 09.00-21.00.', 403);\n        }\n\n        return $next($request);\n    }\n}\n```\n\n- `handle()` menerima `$request` dan `$next`.\n- `return $next($request);` berarti **teruskan** ke lapisan berikutnya (akhirnya ke controller).\n- Mengembalikan response lain (di sini 403) berarti **berhenti**: controller tidak pernah dijalankan."
+    },
+    {
+      "type": "theory",
+      "content": "### Mendaftarkan nama pendek\n\nDi `bootstrap/app.php`, bagian `withMiddleware`:\n\n```php\n->withMiddleware(function (Middleware $middleware): void {\n    $middleware->alias([\n        'jam.buka' => \\App\\Http\\Middleware\\CekJamBuka::class,\n    ]);\n})\n```\n\n### Memasang di route\n\n```php\nRoute::get('/katalog', fn () => 'Katalog terbuka 24 jam');\n\nRoute::get('/pesan', fn () => 'Silakan memesan')->middleware('jam.buka');\n```\n\n`route:list -v` memperlihatkan middleware setiap route:\n\n```text\n  GET|HEAD       katalog .................................... routes/web.php:5\n                 ⇂ web\n  GET|HEAD       pesan ...................................... routes/web.php:7\n                 ⇂ web\n                 ⇂ jam.buka\n\n                                                            Showing [2] routes\n```\n\nPukul 22.00, `/pesan` menjawab **403** dengan pesan \"Maaf, pemesanan online dibuka pukul 09.00-21.00.\", sedangkan `/katalog` tetap bisa dibuka. Pukul 10.00, `/pesan` menampilkan \"Silakan memesan\".\n\nMiddleware bisa dipasang ke satu route, ke grup (`Route::middleware('jam.buka')->group(...)`), atau ke semua route web (`$middleware->web(append: [...])`)."
+    },
+    {
+      "type": "theory",
+      "content": "### Kesalahan yang sering terjadi\n\n**1. Lupa return $next($request)**\n\nTanpa baris itu, permintaan tidak pernah sampai ke controller dan halaman kosong atau error.\n\n**2. Memakai alias yang belum didaftarkan**\n\n`->middleware('jam.buka')` tanpa alias di `bootstrap/app.php` memberi error *Target class [jam.buka] does not exist*. Daftarkan alias, atau pakai nama class langsung: `->middleware(CekJamBuka::class)`.\n\n**3. Logika berat di middleware**\n\nMiddleware dijalankan di setiap permintaan yang melewatinya. Query yang lambat di sana membuat semua halaman ikut lambat."
+    },
+    {
+      "type": "understanding_check",
+      "minCorrect": 3,
+      "questions": [
+        {
+          "question": "Middleware dijalankan...",
+          "options": [
+            "Setelah halaman selesai ditampilkan ke browser pembeli",
+            "Sebelum permintaan sampai ke route atau controller",
+            "Hanya saat aplikasi pertama kali dipasang di server",
+            "Saat migration dijalankan dari terminal laptop"
+          ],
+          "answer": 1,
+          "explanation": "Seperti penjaga gerbang.",
+          "remedial": "- Middleware dijalankan sebelum route/controller: teruskan dengan $next($request) atau hentikan dengan response.\n- make:middleware membuat class di app/Http/Middleware.\n- Daftarkan alias di bootstrap/app.php ($middleware->alias([...])); pasang dengan ->middleware('alias').\n- Bisa per route, per grup, atau untuk semua route web; jangan taruh logika berat."
+        },
+        {
+          "question": "return $next($request); di middleware berarti...",
+          "options": [
+            "Teruskan permintaan ke lapisan berikutnya",
+            "Tolak permintaan dengan kode status 403",
+            "Ulangi middleware yang sama dari awal",
+            "Simpan seluruh permintaan ke database"
+          ],
+          "answer": 0,
+          "explanation": "Mengembalikan response lain berarti berhenti.",
+          "remedial": "- Middleware dijalankan sebelum route/controller: teruskan dengan $next($request) atau hentikan dengan response.\n- make:middleware membuat class di app/Http/Middleware.\n- Daftarkan alias di bootstrap/app.php ($middleware->alias([...])); pasang dengan ->middleware('alias').\n- Bisa per route, per grup, atau untuk semua route web; jangan taruh logika berat."
+        },
+        {
+          "question": "Error Target class [jam.buka] does not exist muncul karena...",
+          "options": [
+            "Nama middleware harus ditulis dengan huruf besar semua",
+            "Route /pesan belum diberi nama di routes/web.php",
+            "Alias jam.buka belum didaftarkan di bootstrap/app.php",
+            "Jam server belum diatur ke zona waktu WIB"
+          ],
+          "answer": 2,
+          "explanation": "Alias didaftarkan di withMiddleware.",
+          "remedial": "- Middleware dijalankan sebelum route/controller: teruskan dengan $next($request) atau hentikan dengan response.\n- make:middleware membuat class di app/Http/Middleware.\n- Daftarkan alias di bootstrap/app.php ($middleware->alias([...])); pasang dengan ->middleware('alias').\n- Bisa per route, per grup, atau untuk semua route web; jangan taruh logika berat."
+        },
+        {
+          "question": "Middleware dipasang ke sekumpulan route sekaligus dengan...",
+          "options": [
+            "Route::prefix('jam.buka')->group(...)",
+            "Route::name('jam.buka')->group(...)",
+            "Route::fallback('jam.buka')->group(...)",
+            "Route::middleware('jam.buka')->group(...)"
+          ],
+          "answer": 3,
+          "explanation": "Grup route dengan middleware.",
+          "remedial": "- Middleware dijalankan sebelum route/controller: teruskan dengan $next($request) atau hentikan dengan response.\n- make:middleware membuat class di app/Http/Middleware.\n- Daftarkan alias di bootstrap/app.php ($middleware->alias([...])); pasang dengan ->middleware('alias').\n- Bisa per route, per grup, atau untuk semua route web; jangan taruh logika berat."
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "question": "Middleware mengembalikan response 403 tanpa memanggil $next. Yang terjadi adalah...",
+      "options": [
+        "Controller tetap dijalankan setelah middleware selesai",
+        "Halaman otomatis dialihkan ke beranda toko",
+        "Controller tidak dijalankan dan pengguna menerima 403",
+        "Laravel mengulang permintaan itu dari awal lagi"
+      ],
+      "answer": 2,
+      "explanation": "Middleware menghentikan perjalanan permintaan."
+    },
+    {
+      "type": "panduan_laptop",
+      "judul": "Coba di Laptop: Jam buka toko",
+      "pembuka": "Buat dan pasang middleware sendiri.",
+      "syarat": [
+        "Laptop dengan PHP 8.3 atau lebih baru dan Composer (cek dengan php -v dan composer -V)",
+        "Terminal dan VS Code (atau editor lain)",
+        "Proyek toko-buku (tabel users sudah ada dari migration bawaan)"
+      ],
+      "langkah": [
+        {
+          "teks": "Buat middleware lalu isi seperti di teori.",
+          "kode": "php artisan make:middleware CekJamBuka"
+        },
+        {
+          "teks": "Daftarkan alias 'jam.buka' di bootstrap/app.php dan pasang di route /pesan."
+        },
+        {
+          "teks": "Lihat middleware di route:list.",
+          "kode": "php artisan route:list --except-vendor -v"
+        },
+        {
+          "teks": "Ubah batas jamnya supaya jam sekarang termasuk tutup, buka /pesan, lalu kembalikan.",
+          "hasil": "Maaf, pemesanan online dibuka pukul 09.00-21.00."
+        }
+      ],
+      "penutup": "Middleware memeriksa permintaan sebelum controller; daftarkan alias di bootstrap/app.php dan pasang dengan ->middleware()."
+    },
+    {
+      "type": "fill_blank",
+      "tantangan": true,
+      "question": "teruskan permintaan kalau toko buka, dan pasang middleware di route.",
+      "code": "// di handle()\nreturn ___($request);\n\n// di routes/web.php\nRoute::get('/pesan', fn () => 'Silakan memesan')->___('jam.buka');",
+      "answers": [
+        "$next",
+        "middleware"
+      ],
+      "hasil": "Jam buka -> Silakan memesan; jam tutup -> 403",
+      "kenapa": "$next meneruskan permintaan ke lapisan berikutnya sampai controller, dan middleware memasang penjaga jam.buka di route pesan."
+    },
+    {
+      "type": "summary",
+      "points": [
+        "Middleware dijalankan sebelum route/controller: teruskan dengan $next($request) atau hentikan dengan response.",
+        "make:middleware membuat class di app/Http/Middleware.",
+        "Daftarkan alias di bootstrap/app.php ($middleware->alias([...])); pasang dengan ->middleware('alias').",
+        "Bisa per route, per grup, atau untuk semua route web; jangan taruh logika berat."
+      ]
+    }
+  ]
+}
