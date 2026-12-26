@@ -640,4 +640,52 @@ describe('ProgressContext', () => {
     spySave.mockRestore();
     vi.useRealTimers();
   });
+  it('materi yang selesai saat simpan ke cloud sedang berjalan tidak hilang (bug modul selesai jadi belum selesai, 26 Des)', async () => {
+    vi.useFakeTimers();
+    mockModeLokal.mockReturnValue(false);
+
+    // Simpan ke cloud butuh 2 detik; hasilnya gabungan data SAAT simpan dimulai.
+    const spySave = vi.spyOn(cloudProgress, 'saveCloudProgress').mockImplementation(async (_userId, data) => {
+      const salinan = JSON.parse(JSON.stringify(data));
+      await new Promise((r) => setTimeout(r, 2000));
+      return salinan;
+    });
+    vi.spyOn(cloudProgress, 'fetchCloudProgress').mockResolvedValue({
+      ok: true,
+      data: { completedLessons: [], xp: 0, streak: 0, lastActiveDate: '2026-12-26', maxSeenDate: '2026-12-26' } as unknown as UserProgress,
+    });
+    vi.mocked(supabase!.auth.getSession).mockResolvedValueOnce({
+      data: { session: { user: { id: 'user-balapan' } } },
+    } as any);
+
+    const { result } = renderHook(() => useProgress(), { wrapper });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+
+    act(() => {
+      result.current.markLessonCompleted('dasar-01');
+    });
+    // Debounce 1 detik lalu simpan dimulai (membawa dasar-01 saja).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    // Saat simpan masih berjalan, materi terakhir modul diselesaikan.
+    act(() => {
+      result.current.markLessonCompleted('dasar-02');
+    });
+    // Simpan pertama selesai, lalu simpan berikutnya.
+    for (let i = 0; i < 12; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+    }
+
+    expect(result.current.progress.completedLessons).toEqual(expect.arrayContaining(['dasar-01', 'dasar-02']));
+    const tersimpan = spySave.mock.calls.at(-1)![1] as UserProgress;
+    expect(tersimpan.completedLessons).toEqual(expect.arrayContaining(['dasar-01', 'dasar-02']));
+
+    spySave.mockRestore();
+    vi.useRealTimers();
+  });
 });

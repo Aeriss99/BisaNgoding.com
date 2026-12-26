@@ -112,6 +112,27 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const initializedRef = useRef(false);
   const terakhirDisimpanRef = useRef<string | null>(null);
 
+  /**
+   * Hasil simpan ke cloud adalah gabungan data SAAT simpan dimulai. Kalau selama menunggu jawaban server
+   * pengguna menyelesaikan materi atau quiz lagi, hasil itu belum memuatnya. Dulu hasilnya langsung dipasang
+   * sehingga materi terakhir hilang (modul yang sudah selesai tiba-tiba belum selesai). Sekarang hasil
+   * digabung dulu dengan data terbaru; kalau masih ada yang lebih baru, simpan berikutnya mengirimnya.
+   */
+  const pasangHasilSimpan = (saved: UserProgress, userId: string, streakSebelum?: number, tanggalSebelum?: string) => {
+    terakhirDisimpanRef.current = JSON.stringify(saved);
+    const sekarang = progressRef.current;
+    const hasil = samaIsi(saved, sekarang) ? sekarang : mergeProgress(sekarang, saved);
+    if (!samaIsi(hasil, sekarang)) {
+      progressRef.current = hasil;
+      setProgress(hasil);
+      saveLocalProgress(hasil, userId);
+      if (hasil.streak !== streakSebelum || hasil.streakDate !== tanggalSebelum) {
+        catatRiwayatStreak(userId, streakSebelum, tanggalSebelum, hasil.streak, hasil.streakDate, 'gabung-cloud');
+      }
+    }
+    return hasil;
+  };
+
   const initSync = async () => {
     if (apakahModeLokal()) {
       setSyncStatus('Mode lokal: progres tidak disimpan ke akun');
@@ -143,17 +164,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       const streakSebelum = newProgress.streak;
       const tanggalSebelum = newProgress.streakDate;
       const saved = await saveCloudProgress(user.id, newProgress);
-      if (saved) {
-        terakhirDisimpanRef.current = JSON.stringify(saved);
-        if (!samaIsi(saved, progressRef.current)) {
-          newProgress = saved;
-          setProgress(newProgress);
-          saveLocalProgress(newProgress, user.id);
-          if (saved.streak !== streakSebelum || saved.streakDate !== tanggalSebelum) {
-            catatRiwayatStreak(user.id, streakSebelum, tanggalSebelum, saved.streak, saved.streakDate, 'gabung-cloud');
-          }
-        }
-      }
+      if (saved) newProgress = pasangHasilSimpan(saved, user.id, streakSebelum, tanggalSebelum);
       setSyncStatus('Tersimpan');
       initializedRef.current = true;
       if (retryIntervalRef.current) {
@@ -217,16 +228,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         const streakSebelum = progressRef.current.streak;
         const tanggalSebelum = progressRef.current.streakDate;
         const saved = await saveCloudProgress(user.id, progressRef.current);
-        if (saved) {
-          terakhirDisimpanRef.current = JSON.stringify(saved);
-          if (!samaIsi(saved, progressRef.current)) {
-            setProgress(saved);
-            saveLocalProgress(saved, user.id);
-            if (saved.streak !== streakSebelum || saved.streakDate !== tanggalSebelum) {
-              catatRiwayatStreak(user.id, streakSebelum, tanggalSebelum, saved.streak, saved.streakDate, 'gabung-cloud');
-            }
-          }
-        }
+        if (saved) pasangHasilSimpan(saved, user.id, streakSebelum, tanggalSebelum);
         setSyncStatus('Tersimpan');
       } catch (e) {
         setSyncStatus('Offline, tersimpan di perangkat ini');
@@ -249,16 +251,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         const tanggalSebelum = progressRef.current.streakDate;
         saveCloudProgress(user.id, progressRef.current)
           .then((saved) => {
-            if (saved) {
-              terakhirDisimpanRef.current = JSON.stringify(saved);
-              if (!samaIsi(saved, progressRef.current)) {
-                setProgress(saved);
-                saveLocalProgress(saved, user.id);
-                if (saved.streak !== streakSebelum || saved.streakDate !== tanggalSebelum) {
-                  catatRiwayatStreak(user.id, streakSebelum, tanggalSebelum, saved.streak, saved.streakDate, 'gabung-cloud');
-                }
-              }
-            }
+            if (saved) pasangHasilSimpan(saved, user.id, streakSebelum, tanggalSebelum);
           })
           .catch(() => {});
       }
