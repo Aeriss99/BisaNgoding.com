@@ -44,11 +44,6 @@ function canonicalModuleId(id: string): string {
   return MODULE_ALIAS[id] ?? id;
 }
 
-function sameModule(a: string, b: string): boolean {
-  if (!a || !b) return false;
-  return canonicalModuleId(a) === canonicalModuleId(b);
-}
-
 /** Kembalikan id modul resmi dari modules.json (dipakai untuk semua URL) */
 export function resolveModuleId(idOrAlias: string): string {
   const found = modulesData.find((m) => m.id === idOrAlias);
@@ -190,37 +185,66 @@ export function getLesson(id: string): Lesson | undefined {
   return lessonsCache[id];
 }
 
+/**
+ * Indeks pelajaran per modul, dibuat sekali. Dulu setiap panggilan menyaring dan mengurutkan
+ * semua 2.000+ pelajaran, padahal halaman kelas, menu notifikasi, dan progres memanggilnya untuk
+ * setiap modul di setiap render: itu yang membuat pindah halaman terasa berat di HP.
+ */
+let indeksSemua: Map<string, Lesson[]> | null = null;
+let indeksTampil: Map<string, Lesson[]> | null = null;
+
+function bangunIndeks() {
+  const semua = new Map<string, Lesson[]>();
+  for (const l of Object.values(lessonsCache)) {
+    const id = canonicalModuleId(l.moduleId);
+    if (!id) continue;
+    const daftar = semua.get(id);
+    if (daftar) daftar.push(l);
+    else semua.set(id, [l]);
+  }
+  const tampil = new Map<string, Lesson[]>();
+  for (const [id, daftar] of semua) {
+    daftar.sort((a, b) => a.order - b.order);
+    tampil.set(id, daftar.filter((l) => !isSkeletonLesson(l)));
+  }
+  indeksSemua = semua;
+  indeksTampil = tampil;
+}
+
 /** Semua pelajaran modul, termasuk skeleton */
 export function getLessonsForModule(idOrAlias: string): Lesson[] {
-  return Object.values(lessonsCache)
-    .filter((l) => sameModule(l.moduleId, idOrAlias))
-    .sort((a, b) => a.order - b.order);
+  if (!indeksSemua) bangunIndeks();
+  return (indeksSemua!.get(canonicalModuleId(idOrAlias)) ?? []).slice();
 }
 
 /** Pelajaran yang layak ditampilkan ke user */
 export function getVisibleLessons(idOrAlias: string): Lesson[] {
-  return getLessonsForModule(idOrAlias).filter((l) => !isSkeletonLesson(l));
+  if (!indeksTampil) bangunIndeks();
+  return (indeksTampil!.get(canonicalModuleId(idOrAlias)) ?? []).slice();
 }
 
 const quizFiles = import.meta.glob('../../content/**/quiz.json', {
   eager: true,
 });
 
+/** Bank soal per modul, dibuat sekali (dulu setiap panggilan memeriksa semua file quiz). */
+let indeksQuiz: Map<string, QuizQuestion[]> | null = null;
+
 /** Ambil bank soal quiz sebuah modul, null jika belum ada */
 export function getQuizQuestions(idOrAlias: string): QuizQuestion[] | null {
   const target = canonicalModuleId(idOrAlias);
   if (!target) return null;
-
-  for (const path of Object.keys(quizFiles)) {
-    const folder = folderDari(path);
-    // Folder quiz dikenali HANYA lewat moduleId pelajaran di folder yang sama.
-    const folderModuleId = folderToModuleId[folder];
-    if (!folderModuleId) continue;
-    if (canonicalModuleId(folderModuleId) !== target) continue;
-
-    const raw = quizFiles[path] as any;
-    const data = raw?.default || raw;
-    if (Array.isArray(data) && data.length > 0) return data as QuizQuestion[];
+  if (!indeksQuiz) {
+    indeksQuiz = new Map();
+    for (const path of Object.keys(quizFiles)) {
+      const folderModuleId = folderToModuleId[folderDari(path)];
+      if (!folderModuleId) continue;
+      const id = canonicalModuleId(folderModuleId);
+      if (indeksQuiz.has(id)) continue;
+      const raw = quizFiles[path] as any;
+      const data = raw?.default || raw;
+      if (Array.isArray(data) && data.length > 0) indeksQuiz.set(id, data as QuizQuestion[]);
+    }
   }
-  return null;
+  return indeksQuiz.get(target) ?? null;
 }
