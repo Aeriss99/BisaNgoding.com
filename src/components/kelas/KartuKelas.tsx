@@ -27,6 +27,7 @@ export const WARNA_KELAS: Record<string, string> = {
   ai: 'var(--color-landing-purple)',
   'react-native': 'var(--color-landing-cyan)',
   laravel: 'var(--color-landing-magenta)',
+  'struktur-proyek': 'var(--color-landing-cyan)',
 };
 
 export function warnaKelas(id: string): string {
