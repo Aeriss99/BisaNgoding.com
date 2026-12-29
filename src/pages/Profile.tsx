@@ -11,6 +11,7 @@ import {
   Unlock,
   RotateCcw,
   ChevronDown,
+  Languages,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useKonfirmasi } from '../components/ui/DialogKonfirmasi';
@@ -19,6 +20,8 @@ import { formatTanggalBuild } from '../lib/pembaruanAplikasi';
 import { ringkasanProgres } from '../lib/progres';
 import { isiKelas } from '../lib/resetKelas';
 import { ringkasanKelas } from '../lib/kelas';
+import { t, currentLanguage, setLanguage } from '../i18n';
+import { courseName } from '../lib/courseName';
 
 export default function Profile() {
   const { progress, importProgress, toggleUnlockAll, resetKelas, resetModul, syncStatus, streakHariIni } =
@@ -53,11 +56,11 @@ export default function Profile() {
     setSavingNotif(true);
     const { error } = await supabase.from("pengaturan_notifikasi").update({ [jenis]: value }).eq("user_id", user.id);
     if (error) {
-      tampilkanPesan("Gagal menyimpan pengaturan notifikasi");
+      tampilkanPesan(t('profile.notifLoadFail'));
       if (jenis === "streak") setNotifPengingat(!value);
       if (jenis === "modul_baru") setNotifModul(!value);
     } else {
-      tampilkanPesan("Pengaturan notifikasi disimpan");
+      tampilkanPesan(t('profile.notifSaved'));
     }
     setSavingNotif(false);
   };
@@ -80,7 +83,7 @@ export default function Profile() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    tampilkanPesan('Progres berhasil di-export!');
+    tampilkanPesan(t('profile.exported'));
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -88,10 +91,10 @@ export default function Profile() {
     if (!file) return;
 
     const setuju = await konfirmasi({
-      judul: 'Impor progres?',
-      pesan: 'Data dari file akan menimpa progresmu saat ini.',
-      teksYa: 'IMPOR',
-      teksBatal: 'BATAL',
+      judul: t('profile.importTitle'),
+      pesan: t('profile.importBody'),
+      teksYa: t('profile.importYes'),
+      teksBatal: t('common.cancelCaps'),
       bahaya: true,
     });
     if (!setuju) {
@@ -106,12 +109,12 @@ export default function Profile() {
         const ok = importProgress(data);
         tampilkanPesan(
           ok
-            ? 'Progres berhasil di-import!'
-            : 'Import ditolak: data tidak valid atau sudah kedaluwarsa.',
+            ? t('profile.imported')
+            : t('profile.importRejected'),
           4000
         );
       } catch {
-        tampilkanPesan('Gagal membaca file JSON!', 4000);
+        tampilkanPesan(t('profile.importReadFail'), 4000);
       }
       e.target.value = '';
     };
@@ -127,36 +130,36 @@ export default function Profile() {
 
   const handleResetKelas = async (courseId: string, nama: string) => {
     const setuju = await konfirmasi({
-      judul: `Reset ${nama}?`,
-      pesan: `Materi, nilai quiz, dan cek pemahaman di ${nama} akan dihapus, jadi kelas ini mulai dari awal. XP, streak, sertifikat, dan kelas lain tetap. Tindakan ini tidak bisa dibatalkan.`,
-      teksYa: 'RESET KELAS',
-      teksBatal: 'BATAL',
+      judul: t('profile.resetTitle', { name: nama }),
+      pesan: t('profile.resetClassBody', { name: nama }),
+      teksYa: t('profile.resetClassYes'),
+      teksBatal: t('common.cancelCaps'),
       bahaya: true,
     });
     if (!setuju) return;
     resetKelas(courseId);
-    tampilkanPesan(`Progres ${nama} berhasil direset!`);
+    tampilkanPesan(t('profile.resetDone', { name: nama }));
   };
 
   const handleResetModul = async (moduleId: string, nama: string) => {
     const setuju = await konfirmasi({
-      judul: `Reset ${nama}?`,
-      pesan: `Materi, nilai quiz, dan cek pemahaman di ${nama} akan dihapus, jadi modul ini mulai dari awal. Modul lain tetap terbuka, dan XP, streak, serta sertifikat tidak berubah. Tindakan ini tidak bisa dibatalkan.`,
-      teksYa: 'RESET MODUL',
-      teksBatal: 'BATAL',
+      judul: t('profile.resetTitle', { name: nama }),
+      pesan: t('profile.resetModuleBody', { name: nama }),
+      teksYa: t('profile.resetModuleYes'),
+      teksBatal: t('common.cancelCaps'),
       bahaya: true,
     });
     if (!setuju) return;
     resetModul(moduleId);
-    tampilkanPesan(`Progres ${nama} berhasil direset!`);
+    tampilkanPesan(t('profile.resetDone', { name: nama }));
   };
 
   const handleReset = async () => {
     const setuju = await konfirmasi({
-      judul: 'Hapus semua progres?',
-      pesan: 'Semua materi, nilai quiz, XP, dan streak akan dihapus. Tindakan ini tidak bisa dibatalkan.',
-      teksYa: 'HAPUS SEMUA',
-      teksBatal: 'BATAL',
+      judul: t('profile.resetAllTitle'),
+      pesan: t('profile.resetAllBody'),
+      teksYa: t('profile.resetAllYes'),
+      teksBatal: t('common.cancelCaps'),
       bahaya: true,
     });
     if (!setuju) return;
@@ -172,7 +175,7 @@ export default function Profile() {
       maxSeenDate: today,
       unlockAll: false,
     });
-    tampilkanPesan('Progres berhasil direset!');
+    tampilkanPesan(t('profile.resetAllDone'));
   };
 
   const handleMasuk = async () => {
@@ -180,7 +183,7 @@ export default function Profile() {
     try {
       await masukGoogle();
     } catch (e) {
-      tampilkanPesan('Gagal masuk. Silakan coba lagi.');
+      tampilkanPesan(t('profile.signInFail'));
       setSedangMasuk(false);
     }
   };
@@ -197,8 +200,8 @@ export default function Profile() {
   return (
     <div className="space-y-6 max-w-lg mx-auto px-4 md:px-6 py-6">
       <header>
-        <h1 className="text-2xl font-bold mb-2">Profil & Pengaturan</h1>
-        <p className="text-gray-600">Kelola progres belajar Anda.</p>
+        <h1 className="text-2xl font-bold mb-2">{t('profile.title')}</h1>
+        <p className="text-gray-600">{t('profile.subtitle')}</p>
       </header>
 
       {message && (
@@ -209,7 +212,7 @@ export default function Profile() {
 
       {isSupabaseConfigured && (
         <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4 brutal-card">
-          <h2 className="font-bold border-b pb-2">Akun</h2>
+          <h2 className="font-bold border-b pb-2">{t('profile.account')}</h2>
           {user ? (
             <div className="space-y-4">
               <div className="flex items-center gap-4">
@@ -232,17 +235,16 @@ export default function Profile() {
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-gray-600">
-                Masuk untuk menyinkronkan progres di semua perangkat secara
-                otomatis.
+                {t('profile.signInHint')}
               </p>
               <button
                 onClick={handleMasuk}
                 disabled={sedangMasuk}
                 className="w-full flex items-center justify-center gap-2 brutal-btn !bg-[var(--color-primary)] !text-white !p-3 disabled:opacity-75 disabled:cursor-wait"
               >
-                {sedangMasuk ? 'Membuka Google...' : (
+                {sedangMasuk ? t('profile.openingGoogle') : (
                   <>
-                    <LogIn className="w-5 h-5" /> Masuk dengan Google
+                    <LogIn className="w-5 h-5" /> {t('profile.signInGoogle')}
                   </>
                 )}
               </button>
@@ -253,17 +255,17 @@ export default function Profile() {
 
       <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4">
         <h2 className="font-bold flex items-center gap-2 border-b pb-2">
-          <Award className="text-yellow-500" /> Statistik
+          <Award className="text-yellow-500" /> {t('profile.stats')}
         </h2>
         <div className="grid grid-cols-2 gap-4">
           <div className="bg-gray-50 p-4 rounded-lg text-center">
-            <div className="text-sm text-gray-500">Total XP</div>
+            <div className="text-sm text-gray-500">{t('profile.totalXp')}</div>
             <div className="text-2xl font-bold text-blue-600">
               {progress.xp}
             </div>
           </div>
           <div className="bg-gray-50 p-4 rounded-lg text-center">
-            <div className="text-sm text-gray-500">Streak Harian</div>
+            <div className="text-sm text-gray-500">{t('profile.dailyStreak')}</div>
             <div className="text-2xl font-bold text-orange-500">
               {streakHariIni} ⚡
             </div>
@@ -271,30 +273,54 @@ export default function Profile() {
         </div>
       </section>
 
+      <section className="bg-white rounded-xl border p-4 shadow-sm space-y-3" data-testid="pilih-bahasa">
+        <h2 className="font-bold flex items-center gap-2 border-b pb-2">
+          <Languages className="w-5 h-5" /> {t('profile.language')}
+        </h2>
+        <p className="text-sm text-gray-600">{t('profile.languageHint')}</p>
+        <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('profile.language')}>
+          {([['en', 'English'], ['id', 'Bahasa Indonesia']] as const).map(([kode, nama]) => {
+            const dipilih = currentLanguage() === kode;
+            return (
+              <button
+                key={kode}
+                type="button"
+                role="radio"
+                aria-checked={dipilih}
+                onClick={() => { if (!dipilih) setLanguage(kode); }}
+                className={`brutal-border rounded-lg py-3 px-2 font-bold text-sm ${dipilih ? 'bg-[var(--color-primary)]' : 'bg-white hover:bg-gray-50'}`}
+              >
+                {nama}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4">
       {isSupabaseConfigured && user && (
         <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4">
-          <h2 className="font-bold border-b pb-2">Notifikasi email</h2>
+          <h2 className="font-bold border-b pb-2">{t('profile.emailNotif')}</h2>
           <div className="space-y-4">
-            <p className="text-sm text-gray-600">Terhubung ke: <b>{user.email}</b></p>
+            <p className="text-sm text-gray-600">{t('profile.connectedTo')} <b>{user.email}</b></p>
             <label className="flex items-center justify-between cursor-pointer">
-              <span className="font-medium text-gray-700">Pengingat streak harian</span>
+              <span className="font-medium text-gray-700">{t('profile.streakReminder')}</span>
               <input type="checkbox" className="w-5 h-5 accent-[var(--color-primary)]" checked={notifPengingat} onChange={e => handleNotifChange("streak", e.target.checked)} disabled={savingNotif} />
             </label>
             <label className="flex items-center justify-between cursor-pointer">
-              <span className="font-medium text-gray-700">Info modul baru</span>
+              <span className="font-medium text-gray-700">{t('profile.newModuleInfo')}</span>
               <input type="checkbox" className="w-5 h-5 accent-[var(--color-primary)]" checked={notifModul} onChange={e => handleNotifChange("modul_baru", e.target.checked)} disabled={savingNotif} />
             </label>
           </div>
         </section>
       )}
 
-        <h2 className="font-bold border-b pb-2">Manajemen Progres</h2>
+        <h2 className="font-bold border-b pb-2">{t('profile.progressMgmt')}</h2>
         <div className="space-y-3">
           {isAdmin && (
             <label className="w-full flex items-center justify-between bg-yellow-50 text-yellow-800 p-3 rounded-lg border border-yellow-200 cursor-pointer">
               <div className="flex items-center gap-2 font-medium">
-                <Unlock className="w-5 h-5" /> Buka Semua Modul
+                <Unlock className="w-5 h-5" /> {t('profile.unlockAll')}
               </div>
               <input
                 type="checkbox"
@@ -309,11 +335,11 @@ export default function Profile() {
             onClick={handleExport}
             className="w-full flex items-center justify-center gap-2 bg-blue-50 text-blue-700 py-3 rounded-lg hover:bg-blue-100 transition-colors font-medium"
           >
-            <Download className="w-5 h-5" /> Export Progres (JSON)
+            <Download className="w-5 h-5" /> {t('profile.export')}
           </button>
 
           <label className="w-full flex items-center justify-center gap-2 bg-green-50 text-green-700 py-3 rounded-lg hover:bg-green-100 transition-colors font-medium cursor-pointer">
-            <Upload className="w-5 h-5" /> Import Progres
+            <Upload className="w-5 h-5" /> {t('profile.import')}
             <input
               type="file"
               accept=".json"
@@ -323,13 +349,13 @@ export default function Profile() {
           </label>
 
           <div className="mt-8 space-y-2" data-testid="reset-per-kelas">
-            <h3 className="font-bold text-gray-800">Reset per kelas atau per modul</h3>
-            <p className="text-sm text-gray-600">Mulai ulang satu kelas, atau buka "Per modul" untuk mengulang satu modul saja. XP, streak, sertifikat, dan kelas lain tidak berubah.</p>
+            <h3 className="font-bold text-gray-800">{t('profile.resetPerTitle')}</h3>
+            <p className="text-sm text-gray-600">{t('profile.resetPerHint')}</p>
             {kelasDimulai.length === 0 ? (
-              <p className="text-sm text-gray-500">Belum ada kelas yang dimulai.</p>
+              <p className="text-sm text-gray-500">{t('profile.noClassStarted')}</p>
             ) : (
               kelasDimulai.map((k) => {
-                const nama = k.course.title.replace(/^Kelas /, '');
+                const nama = courseName(k.course);
                 const terbuka = kelasTerbuka === k.course.id;
                 const modulDimulai = terbuka
                   ? (ringkasanKelas(k.course.id, progress)?.modul ?? []).filter((m) => m.jumlahSelesai > 0 || m.skorQuiz !== undefined)
@@ -339,47 +365,47 @@ export default function Profile() {
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
                       <div className="min-w-0 flex-1 basis-40">
                         <div className="font-medium text-gray-800">{nama}</div>
-                        <div className="text-xs text-gray-500">{k.totalSelesai} dari {k.totalMateri} materi · {k.persen}%</div>
+                        <div className="text-xs text-gray-500">{t('profile.lessonsOf', { done: k.totalSelesai, total: k.totalMateri })} · {k.persen}%</div>
                       </div>
                       <div className="shrink-0 flex items-center gap-2">
                         <button
                           onClick={() => setKelasTerbuka(terbuka ? null : k.course.id)}
                           className="flex items-center gap-1 text-sm font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg px-2.5 py-2"
                           aria-expanded={terbuka}
-                          aria-label={`Reset per modul ${nama}`}
+                          aria-label={t('profile.perModuleLabel', { name: nama })}
                         >
-                          Per modul <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? 'rotate-180' : ''}`} />
+                          {t('profile.perModule')} <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? 'rotate-180' : ''}`} />
                         </button>
                         <button
                           onClick={() => handleResetKelas(k.course.id, nama)}
                           className="flex items-center gap-1.5 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-3 py-2"
-                          aria-label={`Reset ${nama}`}
+                          aria-label={t('profile.resetLabel', { name: nama })}
                         >
-                          <RotateCcw className="w-4 h-4" /> Reset
+                          <RotateCcw className="w-4 h-4" /> {t('profile.reset')}
                         </button>
                       </div>
                     </div>
                     {terbuka && (
                       <ul className="border-t border-gray-200 divide-y divide-gray-100" data-testid={`modul-${k.course.id}`}>
                         {modulDimulai.length === 0 ? (
-                          <li className="p-3 text-sm text-gray-500">Belum ada modul yang dimulai.</li>
+                          <li className="p-3 text-sm text-gray-500">{t('profile.noModuleStarted')}</li>
                         ) : (
                           modulDimulai.map((m) => {
-                            const namaModul = `Modul ${m.nomor}: ${m.mod.title}`;
+                            const namaModul = t('common.moduleN', { n: m.nomor, title: m.mod.title });
                             return (
                               <li key={m.mod.id} className="flex items-center justify-between gap-3 p-3 pl-4">
                                 <div className="min-w-0">
                                   <div className="text-sm text-gray-800">{namaModul}</div>
                                   <div className="text-xs text-gray-500">
-                                    {m.jumlahSelesai} dari {m.jumlahMateri} materi{m.skorQuiz !== undefined ? ` · quiz ${m.skorQuiz}` : ''}
+                                    {t('profile.lessonsOf', { done: m.jumlahSelesai, total: m.jumlahMateri })}{m.skorQuiz !== undefined ? t('profile.quizScore', { score: m.skorQuiz }) : ''}
                                   </div>
                                 </div>
                                 <button
                                   onClick={() => handleResetModul(m.mod.id, namaModul)}
                                   className="shrink-0 flex items-center gap-1.5 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-3 py-1.5"
-                                  aria-label={`Reset ${namaModul}`}
+                                  aria-label={t('profile.resetLabel', { name: namaModul })}
                                 >
-                                  <RotateCcw className="w-4 h-4" /> Reset
+                                  <RotateCcw className="w-4 h-4" /> {t('profile.reset')}
                                 </button>
                               </li>
                             );
@@ -397,7 +423,7 @@ export default function Profile() {
             onClick={handleReset}
             className="w-full flex items-center justify-center gap-2 bg-red-50 text-red-700 py-3 rounded-lg hover:bg-red-100 transition-colors font-medium mt-8 border border-red-200"
           >
-            <Trash2 className="w-5 h-5" /> Reset Semua Progres
+            <Trash2 className="w-5 h-5" /> {t('profile.resetAll')}
           </button>
         </div>
       </section>
@@ -408,16 +434,16 @@ export default function Profile() {
           disabled={sedangKeluar}
           className="w-full flex items-center justify-center gap-2 brutal-btn !bg-red-400 !text-white !p-3 mt-6 disabled:opacity-75 disabled:cursor-wait"
         >
-          {sedangKeluar ? 'Menyimpan...' : (
+          {sedangKeluar ? t('profile.saving') : (
             <>
-              <LogOut className="w-5 h-5" /> Keluar
+              <LogOut className="w-5 h-5" /> {t('menu.logout')}
             </>
           )}
         </button>
       )}
 
       <p className="text-center text-xs text-gray-500 mt-8 font-mono">
-        Versi aplikasi: {typeof __VERSI_APP__ !== 'undefined' ? __VERSI_APP__ : 'lokal'} · {formatTanggalBuild(typeof __WAKTU_BUILD__ !== 'undefined' ? __WAKTU_BUILD__ : new Date().toISOString())}
+        {t('profile.appVersion')} {typeof __VERSI_APP__ !== 'undefined' ? __VERSI_APP__ : t('profile.local')} · {formatTanggalBuild(typeof __WAKTU_BUILD__ !== 'undefined' ? __WAKTU_BUILD__ : new Date().toISOString())}
       </p>
     </div>
   );
