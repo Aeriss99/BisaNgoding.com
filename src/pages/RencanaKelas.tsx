@@ -4,14 +4,12 @@ import { coursesData } from '../lib/content';
 import { pemakaianKelas } from '../lib/jalur';
 import { Lencana, warnaKelas } from '../components/kelas/KartuKelas';
 import type { Course } from '../types/schema';
-import { courseName } from '../lib/courseName';
-import { t } from '../i18n';
 
 /** Halaman rencana kelas baru (belum ada materi): daftar modul yang akan dibuat. */
 export function RencanaKelas({ course }: { course: Course }) {
   const bagian = course.rencana ?? [];
   const jumlah = bagian.reduce((t, b) => t + b.modul.length, 0);
-  const chips = [t('detail.nModules', { n: jumlah }), ...(course.infoRencana ?? [])];
+  const chips = [`${jumlah} modul`, ...(course.infoRencana ?? [])];
   const warna = warnaKelas(course.id);
   const jalur = pemakaianKelas(course.id);
   let no = 0;
@@ -29,10 +27,10 @@ export function RencanaKelas({ course }: { course: Course }) {
             </div>
             <div className="flex flex-col gap-1.5 min-w-0">
               <div className="self-start px-2.5 py-[3px] bg-[var(--color-text-main)] text-white font-mono text-[12px] font-bold rounded-md">
-                {t('plan.newSoon')}
+                KELAS BARU · SEGERA
               </div>
               <h1 className="m-0 font-space font-bold text-[30px] leading-[34px] lg:text-[52px] lg:leading-[56px]">
-                {courseName(course)}
+                {course.title.replace(/^Kelas /, '')}
               </h1>
             </div>
           </div>
@@ -67,7 +65,7 @@ export function RencanaKelas({ course }: { course: Course }) {
                     <div className="text-[14px] leading-5 lg:text-[15px] lg:leading-[22px] text-[#3d3d3d]">{m.isi}</div>
                   </div>
                   <div className="hidden sm:block shrink-0 px-2.5 py-1 border-2 border-[var(--color-text-main)] rounded-md bg-[var(--color-purple-light)] font-mono text-[12px] font-bold">
-                    {t('plan.planned')}
+                    RENCANA
                   </div>
                 </div>
               );
@@ -82,7 +80,7 @@ export function RencanaKelas({ course }: { course: Course }) {
             style={{ background: warna }}
             className="p-[22px] border-[3px] border-[var(--color-text-main)] rounded-[14px] shadow-[6px_6px_0_var(--color-text-main)] flex flex-col gap-2.5"
           >
-            <div className="font-mono text-[13px] font-bold tracking-[1px]">{t('detail.usedInPaths')}</div>
+            <div className="font-mono text-[13px] font-bold tracking-[1px]">DIPAKAI DI JALUR</div>
             {jalur.map((j) => (
               <div
                 key={j.judul}
@@ -95,9 +93,10 @@ export function RencanaKelas({ course }: { course: Course }) {
           </div>
         )}
         <div className="p-[22px] border-2 border-[var(--color-text-main)] rounded-xl flex flex-col gap-2 text-[15px] leading-[22px]">
-          <div className="font-mono text-[13px] font-bold tracking-[1px]">{t('detail.howToLearn')}</div>
+          <div className="font-mono text-[13px] font-bold tracking-[1px]">CARA BELAJAR</div>
           <span>
-            {t('plan.howBody')}
+            Teori singkat, contoh perintah beserta hasilnya, lalu latihan soal. Bisa diikuti tanpa memasang apa pun. Kalau punya komputer Linux
+            atau WSL, kamu bisa mencoba langsung.
           </span>
         </div>
       </aside>

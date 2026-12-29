@@ -2,8 +2,6 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Ikon } from '../ui/IkonDesain';
 import type { StatusKartu } from '../../lib/jalur';
-import { t } from '../../i18n';
-import { isIndonesianOnly } from '../../lib/content';
 
 /** Warna lencana kode kelas. */
 export const WARNA_KELAS: Record<string, string> = {
@@ -58,20 +56,6 @@ export function BarisStatus({ status, kecil = false }: { status: StatusKartu; ke
       <Ikon nama={hijau ? 'check' : 'clock'} ukuran={16} warna={warna} tebal={hijau ? 3 : 2.5} />
       <span>{status.teks}</span>
     </div>
-  );
-}
-
-/** Small label shown when the app is in English but the class lessons are still in Indonesian. */
-export function IndonesianOnlyBadge({ courseId, className = '' }: { courseId: string; className?: string }) {
-  if (!isIndonesianOnly(courseId)) return null;
-  return (
-    <span
-      title={t('badge.indonesianOnlyTitle')}
-      data-testid="badge-indonesian-only"
-      className={`inline-flex items-center self-start px-2 py-0.5 border-2 border-[var(--color-text-main)] rounded-md bg-[var(--color-bg-base)] font-mono text-[11px] font-bold whitespace-nowrap ${className}`}
-    >
-      {t('badge.indonesianOnly')}
-    </span>
   );
 }
 
