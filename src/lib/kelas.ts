@@ -1,7 +1,6 @@
 import type { Course, Lesson, Module, UserProgress } from '../types/schema';
 import { coursesData, modulesData, getVisibleLessons, getQuizQuestions, checkModuleUnlocked, syaratAkhir } from './content';
 import { pemakaianKelas } from './jalur';
-import { t } from '../i18n';
 
 export type StatusModul = 'selesai' | 'sedang' | 'terbuka' | 'terkunci';
 export type StatusMateri = 'selesai' | 'sekarang' | 'belum';
@@ -15,9 +14,9 @@ function teksSyaratAkhir(mod: Module, progress: UserProgress): string {
   const s = syaratAkhir(mod, progress);
   const min = mod.syaratAkhir?.rataQuizMinimal ?? 0;
   const bagian = [];
-  if (s.modulBelum > 0) bagian.push(t('req.otherModules', { n: s.modulBelum }));
-  if (s.rataQuiz < min) bagian.push(t('req.avgQuiz', { min, now: s.rataQuiz }));
-  return bagian.join(t('req.and')) || t('req.allOther');
+  if (s.modulBelum > 0) bagian.push(`${s.modulBelum} modul lain`);
+  if (s.rataQuiz < min) bagian.push(`rata-rata quiz minimal ${min} (sekarang ${s.rataQuiz})`);
+  return bagian.join(' dan ') || 'semua modul lain';
 }
 
 /** Nama kelulusan kalau modul Proyek Akhir kelas ini sudah selesai, misalnya "Lulus Proyek Git & GitHub". */
@@ -27,7 +26,7 @@ export function lulusProyekAkhir(ringkasan: RingkasanKelas): string | null {
 }
 
 export function formatDurasi(menit: number): string {
-  return menit < 90 ? t('dur.minutes', { n: menit }) : t('dur.hours', { n: Math.round(menit / 60) });
+  return menit < 90 ? `± ${menit} menit` : `± ${Math.round(menit / 60)} jam`;
 }
 
 export function ringkasanKelas(courseId: string, progress: UserProgress): RingkasanKelas | null {
@@ -83,7 +82,7 @@ export function ringkasanKelas(courseId: string, progress: UserProgress): Ringka
   if (sedang) {
     const s = sedang.materi.find((m) => m.status === 'sekarang');
     if (s) lanjut = { keterangan: `${s.nomor} · ${s.lesson.title}`, url: `/lesson/${s.lesson.id}` };
-    else if (sedang.quiz === 'siap' || sedang.quiz === 'gagal') lanjut = { keterangan: t('next.quiz', { title: sedang.mod.title }), url: `/quiz/${sedang.mod.id}` };
+    else if (sedang.quiz === 'siap' || sedang.quiz === 'gagal') lanjut = { keterangan: `Quiz ${sedang.mod.title}`, url: `/quiz/${sedang.mod.id}` };
   }
   return { course, modul, totalMateri, totalSelesai, persen: Math.round((totalSelesai / totalMateri) * 100), totalMenit: modul.reduce((t, m) => t + m.menit, 0), lanjut };
 }

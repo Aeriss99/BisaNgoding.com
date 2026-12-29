@@ -3,10 +3,8 @@ import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Ikon } from '../components/ui/IkonDesain';
 import { useProgress } from '../context/ProgressContext';
 import { WARNA_KELAS } from './SemuaKelas';
-import { IndonesianOnlyBadge } from '../components/kelas/KartuKelas';
 import { ringkasanKelas, jalurKelas, formatDurasi, lulusProyekAkhir, judulGrupEnglish } from '../lib/kelas';
 import type { StatusModul } from '../lib/kelas';
-import { t } from '../i18n';
 
 export default function CourseDetail() {
   const { courseId } = useParams<{ courseId: string }>();
@@ -83,21 +81,21 @@ export default function CourseDetail() {
   const lulus = lulusProyekAkhir(summary);
   const paths = courseId ? jalurKelas(courseId) : [];
 
-  let jenisKelas = t('kind.ownComputer');
+  let jenisKelas = 'Praktik di komputer sendiri';
   if (course.id === 'spring-boot' || course.language === 'devops' || course.language === 'react-native' || course.language === 'laravel') {
-    jenisKelas = t('kind.theoryOwn');
+    jenisKelas = 'Teori + praktik di komputer sendiri';
   } else if (['java', 'javascript', 'typescript', 'python', 'nodejs', 'php'].includes(course.language) || course.id === 'tailwind' || course.id === 'react') {
-    jenisKelas = t('kind.browser');
+    jenisKelas = 'Latihan jalan di browser';
   } else if (course.language === 'english') {
-    jenisKelas = t('kind.fiveMin');
+    jenisKelas = '5 menit sehari';
   } else if (course.language === 'karier' || course.language === 'microservices') {
-    jenisKelas = t('kind.scenario');
+    jenisKelas = 'Teori + skenario kerja';
   } else if (course.language === 'struktur-proyek') {
-    jenisKelas = t('kind.laptop');
+    jenisKelas = 'Teori + latihan + coba di laptop';
   } else if (course.language === 'ai') {
-    jenisKelas = t('kind.laptop');
+    jenisKelas = 'Teori + latihan + coba di laptop';
   } else if (course.language === 'bash') {
-    jenisKelas = t('kind.questions');
+    jenisKelas = 'Teori + latihan soal';
   }
 
   const courseColor = WARNA_KELAS[course.id as keyof typeof WARNA_KELAS] || 'var(--color-primary)';
@@ -108,7 +106,7 @@ export default function CourseDetail() {
       <div className="hidden lg:flex max-w-[1440px] mx-auto px-8 xl:px-16 pt-10 pb-16 flex-col gap-7 leading-[normal]">
         <Link to="/kelas" className="self-start flex items-center gap-1.5 text-[15px] font-semibold">
           <Ikon nama="back" ukuran={18} tebal={2.5} />
-          {t('detail.allClasses')}
+          Semua kelas
         </Link>
         
         <div className="flex gap-14 items-start">
@@ -123,11 +121,10 @@ export default function CourseDetail() {
                 </div>
                 <h1 className="m-0 font-space font-bold text-[52px] leading-[56px]">{course.title}</h1>
               </div>
-              <IndonesianOnlyBadge courseId={course.id} />
               <p className="m-0 text-[18px] leading-7 text-[#3d3d3d]">{course.description}</p>
               <div className="flex flex-wrap gap-2.5">
-                <div className="px-3.5 py-2 border-2 rounded-lg bg-white font-mono text-[14px] font-bold">{t('detail.nModules', { n: modul.length })}</div>
-                <div className="px-3.5 py-2 border-2 rounded-lg bg-white font-mono text-[14px] font-bold">{t('detail.nLessons', { n: totalMateri })}</div>
+                <div className="px-3.5 py-2 border-2 rounded-lg bg-white font-mono text-[14px] font-bold">{modul.length} modul</div>
+                <div className="px-3.5 py-2 border-2 rounded-lg bg-white font-mono text-[14px] font-bold">{totalMateri} materi</div>
                 <div className="px-3.5 py-2 border-2 rounded-lg bg-white font-mono text-[14px] font-bold">{formatDurasi(totalMenit)}</div>
                 <div className="px-3.5 py-2 border-2 rounded-lg bg-white font-mono text-[14px] font-bold">{jenisKelas}</div>
               </div>
@@ -136,8 +133,8 @@ export default function CourseDetail() {
             <section className="flex flex-col gap-4">
               {lulus && <BannerLulus nama={lulus} />}
               <div className="flex items-baseline justify-between pb-2.5 border-b-[3px]">
-                <h2 className="m-0 font-space text-[28px] font-bold">{t('detail.moduleList')}</h2>
-                <span className="text-[15px] text-[#5a5a5a]">{t('detail.clickHint')}</span>
+                <h2 className="m-0 font-space text-[28px] font-bold">Daftar modul</h2>
+                <span className="text-[15px] text-[#5a5a5a]">Klik modul untuk membuka materinya</span>
               </div>
               
               {modul.map((m) => {
@@ -167,10 +164,10 @@ export default function CourseDetail() {
           
           <aside className="w-[340px] xl:w-[380px] shrink-0 flex flex-col gap-[22px] sticky top-[100px]">
             <div className="p-[22px] border-[3px] rounded-[14px] bg-[#ffd93d] shadow-[6px_6px_0_#111111] flex flex-col gap-3.5">
-              <div className="font-mono text-[13px] font-bold tracking-[1px]">{t('detail.yourProgress')}</div>
+              <div className="font-mono text-[13px] font-bold tracking-[1px]">PROGRES KAMU</div>
               <div className="flex items-baseline gap-2">
                 <span className="font-space text-[44px] leading-[44px] font-bold">{persen}%</span>
-                <span className="text-[15px]">{t('detail.ofLessons', { done: totalSelesai, total: totalMateri })}</span>
+                <span className="text-[15px]">{totalSelesai} dari {totalMateri} materi</span>
               </div>
               <div className="h-3.5 border-2 rounded-full bg-white overflow-hidden">
                 <div className="h-full bg-[#111111]" style={{ width: `${persen}%` }}></div>
@@ -182,10 +179,10 @@ export default function CourseDetail() {
               >
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <div className="font-space text-[20px] font-bold">
-                    {lanjut ? t('detail.continue') : t('detail.classDone')}
+                    {lanjut ? 'Lanjutkan belajar' : 'Kelas selesai'}
                   </div>
                   <div className="text-[14px] leading-5 text-[#e8e4da]">
-                    {lanjut ? lanjut.keterangan : t('detail.restart')}
+                    {lanjut ? lanjut.keterangan : 'Ulangi dari materi pertama'}
                   </div>
                 </div>
                 <Ikon nama="arrow" ukuran={26} warna="#ffffff" tebal={2.5} />
@@ -194,7 +191,7 @@ export default function CourseDetail() {
 
             {paths.length > 0 && (
               <div className="p-5 border-2 rounded-xl bg-white flex flex-col gap-2.5">
-                <div className="font-mono text-[13px] font-bold tracking-[1px]">{t('detail.usedInPaths')}</div>
+                <div className="font-mono text-[13px] font-bold tracking-[1px]">DIPAKAI DI JALUR</div>
                 {paths.map((p, i) => (
                   <div key={i} className="flex justify-between gap-3 px-3 py-2.5 bg-[#fff3b8] border-2 rounded-lg text-[15px]">
                     <b>{p.judul}</b>
@@ -205,8 +202,8 @@ export default function CourseDetail() {
             )}
             
             <div className="p-5 border-2 rounded-xl flex flex-col gap-2 text-[15px] leading-[22px]">
-              <div className="font-mono text-[13px] font-bold tracking-[1px]">{t('detail.howToLearn')}</div>
-              <div>{t('detail.howToLearnBody')}</div>
+              <div className="font-mono text-[13px] font-bold tracking-[1px]">CARA BELAJAR</div>
+              <div>Buka modul, pilih materi, selesaikan latihannya. Modul berikutnya terbuka setelah semua materi dan quiz modul ini selesai.</div>
             </div>
           </aside>
         </div>
@@ -216,7 +213,7 @@ export default function CourseDetail() {
       <div className="lg:hidden px-4 pt-3 pb-[120px] flex flex-col gap-4 leading-[normal]">
         <Link to="/kelas" className="self-start flex items-center gap-1 min-h-[44px] text-[14px] font-semibold">
           <Ikon nama="back" ukuran={18} tebal={2.5} />
-          {t('detail.allClasses')}
+          Semua kelas
         </Link>
         
         <div className="flex items-center gap-3">
@@ -228,28 +225,27 @@ export default function CourseDetail() {
           </div>
           <div className="flex flex-col gap-0.5">
             <h1 className="m-0 font-space text-[28px] leading-8 font-bold">{course.title}</h1>
-            <IndonesianOnlyBadge courseId={course.id} />
             <div className="font-mono text-[12px] font-bold text-[#5a5a5a]">
-              {t('detail.mobileMeta', { m: modul.length, l: totalMateri, d: formatDurasi(totalMenit).toUpperCase() })}
+              {modul.length} MODUL · {totalMateri} MATERI · {formatDurasi(totalMenit).toUpperCase()}
             </div>
           </div>
         </div>
         
         <div className="p-3.5 border-[3px] rounded-xl bg-[#ffd93d] flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between">
-            <span className="font-mono text-[12px] font-bold tracking-[1px]">{t('detail.yourProgress')}</span>
+            <span className="font-mono text-[12px] font-bold tracking-[1px]">PROGRES KAMU</span>
             <span className="font-space text-[22px] font-bold">{persen}%</span>
           </div>
           <div className="h-3 border-2 rounded-full bg-white overflow-hidden">
             <div className="h-full bg-[#111111]" style={{ width: `${persen}%` }}></div>
           </div>
-          <div className="text-[13px]">{t('detail.ofLessonsDone', { done: totalSelesai, total: totalMateri })}</div>
+          <div className="text-[13px]">{totalSelesai} dari {totalMateri} materi selesai</div>
         </div>
 
         {lulus && <BannerLulus nama={lulus} />}
         <div className="flex items-baseline justify-between">
-          <h2 className="m-0 font-space text-[20px] font-bold">{t('detail.moduleList')}</h2>
-          <span className="text-[13px] text-[#5a5a5a]">{t('detail.tapHint')}</span>
+          <h2 className="m-0 font-space text-[20px] font-bold">Daftar modul</h2>
+          <span className="text-[13px] text-[#5a5a5a]">Ketuk untuk membuka</span>
         </div>
         
         <div className="flex flex-col gap-2.5">
@@ -285,10 +281,10 @@ export default function CourseDetail() {
         >
           <div className="flex flex-col gap-0.5 min-w-0">
             <div className="font-space text-[17px] font-bold">
-              {lanjut ? t('detail.continue') : t('detail.classDone')}
+              {lanjut ? 'Lanjutkan belajar' : 'Kelas selesai'}
             </div>
             <div className="text-[13px] text-[#e8e4da] truncate">
-              {lanjut ? lanjut.keterangan : t('detail.restart')}
+              {lanjut ? lanjut.keterangan : 'Ulangi dari materi pertama'}
             </div>
           </div>
           <Ikon nama="arrow" ukuran={24} warna="#ffffff" tebal={2.5} />
@@ -298,25 +294,13 @@ export default function CourseDetail() {
   );
 }
 
-/** "Finish <b>X</b> first" with X rendered as plain text. */
-function FinishFirst({ what }: { what: string }) {
-  const [before, after = ''] = t('detail.finishFirst', { what: '%%' }).split('<b>%%</b>');
-  return (
-    <>
-      {before}
-      <b>{what}</b>
-      {after}
-    </>
-  );
-}
-
 function BannerLulus({ nama }: { nama: string }) {
   return (
     <div role="status" className="flex items-center gap-3 p-4 border-2 rounded-xl bg-[#d7f5dd] shadow-[3px_3px_0_var(--color-text-main)]">
       <span aria-hidden="true" className="text-[28px] leading-none">🎓</span>
       <div className="flex flex-col gap-0.5">
         <b className="font-space text-[18px]">{nama}</b>
-        <span className="text-[13px] text-[#3d3d3d]">{t('detail.passedAll')}</span>
+        <span className="text-[13px] text-[#3d3d3d]">Semua tahap Proyek Akhir selesai. Selamat!</span>
       </div>
     </div>
   );
@@ -332,10 +316,10 @@ function DesktopModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded
         <div className="flex-1 flex flex-col gap-1">
           <div className="font-space text-[20px] font-bold">{mod.nomor}. {mod.mod.title}</div>
           <div className="text-[14px]">
-            {t('detail.nLessons', { n: mod.jumlahMateri })} &middot; {formatDurasi(mod.menit)} &middot; <span dangerouslySetInnerHTML={{__html: t('detail.finishFirst', { what: mod.syaratJudul || t('detail.prevModule') })}} />
+            {mod.jumlahMateri} materi &middot; {formatDurasi(mod.menit)} &middot; Selesaikan <b dangerouslySetInnerHTML={{__html: mod.syaratJudul || 'modul sebelumnya'}} /> dulu
           </div>
         </div>
-        <div className="px-2.5 py-1 border-2 border-soon-border rounded-full bg-[#e4dfd4] text-[#4d4a44] font-mono text-[12px] font-bold">{t('detail.locked')}</div>
+        <div className="px-2.5 py-1 border-2 border-soon-border rounded-full bg-[#e4dfd4] text-[#4d4a44] font-mono text-[12px] font-bold">TERKUNCI</div>
       </div>
     );
   }
@@ -357,15 +341,15 @@ function DesktopModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded
           <div className="flex-1 flex flex-col gap-2">
             <div className="flex items-center gap-3">
               <div className="font-space text-[22px] font-bold">{mod.mod.title}</div>
-              {mod.status === 'selesai' && <div className="px-2.5 py-1 border-2 border-[#1b7a3e] rounded-full bg-[#dff3e6] text-[#1b7a3e] font-mono text-[12px] font-bold">{t('detail.done')}</div>}
-              {isSedang && <div className="px-2.5 py-1 border-2 rounded-full bg-primary font-mono text-[12px] font-bold">{mod.jumlahSelesai > 0 ? t('detail.inProgress') : t('detail.start')}</div>}
+              {mod.status === 'selesai' && <div className="px-2.5 py-1 border-2 border-[#1b7a3e] rounded-full bg-[#dff3e6] text-[#1b7a3e] font-mono text-[12px] font-bold">SELESAI</div>}
+              {isSedang && <div className="px-2.5 py-1 border-2 rounded-full bg-primary font-mono text-[12px] font-bold">{mod.jumlahSelesai > 0 ? 'SEDANG' : 'MULAI'}</div>}
             </div>
             <div className="flex items-center gap-3.5">
               <div className="w-[260px] h-2.5 border-2 rounded-full bg-white overflow-hidden">
                 <div className="h-full bg-[#111111]" style={{ width: `${(mod.jumlahSelesai / mod.jumlahMateri) * 100}%` }}></div>
               </div>
               <div className="font-mono text-[13px] font-bold">
-                {t('detail.ratioLessons', { done: mod.jumlahSelesai, total: mod.jumlahMateri })} &middot; {formatDurasi(mod.menit)}
+                {mod.jumlahSelesai}/{mod.jumlahMateri} materi &middot; {formatDurasi(mod.menit)}
               </div>
             </div>
           </div>
@@ -396,14 +380,14 @@ function DesktopModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded
           <div className="flex-1 flex flex-col gap-2">
             <div className="flex items-center gap-3">
               <div className="font-space text-[22px] font-bold">{mod.mod.title}</div>
-              <div className="px-2.5 py-1 border-2 rounded-full bg-primary font-mono text-[12px] font-bold">{mod.jumlahSelesai > 0 ? t('detail.inProgress') : t('detail.start')}</div>
+              <div className="px-2.5 py-1 border-2 rounded-full bg-primary font-mono text-[12px] font-bold">{mod.jumlahSelesai > 0 ? 'SEDANG' : 'MULAI'}</div>
             </div>
             <div className="flex items-center gap-3.5">
               <div className="w-[260px] h-2.5 border-2 rounded-full bg-white overflow-hidden">
                 <div className="h-full bg-[#111111]" style={{ width: `${(mod.jumlahSelesai / mod.jumlahMateri) * 100}%` }}></div>
               </div>
               <div className="font-mono text-[13px] font-bold">
-                {t('detail.ratioLessons', { done: mod.jumlahSelesai, total: mod.jumlahMateri })} &middot; {formatDurasi(mod.menit)}
+                {mod.jumlahSelesai}/{mod.jumlahMateri} materi &middot; {formatDurasi(mod.menit)}
               </div>
             </div>
           </div>
@@ -423,11 +407,11 @@ function DesktopModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded
         <div className="font-space text-[20px] font-bold">{mod.nomor}. {mod.mod.title}</div>
         <div className="text-[14px] text-[#3d3d3d]">
           {mod.status === 'selesai' 
-            ? `${t('detail.nLessons', { n: mod.jumlahMateri })} · ${formatDurasi(mod.menit)}${mod.quiz === 'lulus' ? t('detail.quizPassed') : ''}`
-            : `${t('detail.nLessons', { n: mod.jumlahMateri })} · ${formatDurasi(mod.menit)} · ${t('detail.ratioDone', { done: mod.jumlahSelesai, total: mod.jumlahMateri })}`}
+            ? `${mod.jumlahMateri} materi · ${formatDurasi(mod.menit)}${mod.quiz === 'lulus' ? ' · Quiz lulus' : ''}`
+            : `${mod.jumlahMateri} materi · ${formatDurasi(mod.menit)} · ${mod.jumlahSelesai}/${mod.jumlahMateri} selesai`}
         </div>
       </div>
-      {mod.status === 'selesai' && <div className="px-2.5 py-1 border-2 border-[#1b7a3e] rounded-full bg-[#dff3e6] text-[#1b7a3e] font-mono text-[12px] font-bold">{t('detail.done')}</div>}
+      {mod.status === 'selesai' && <div className="px-2.5 py-1 border-2 border-[#1b7a3e] rounded-full bg-[#dff3e6] text-[#1b7a3e] font-mono text-[12px] font-bold">SELESAI</div>}
       <Ikon nama="right" ukuran={22} tebal={3} />
     </button>
   );
@@ -446,7 +430,7 @@ function DesktopMateriRow({ mat, isMobile = false }: { mat: any, isMobile?: bool
         </div>
         <div className="font-mono text-[13px] text-[#5a5a5a] w-[34px] shrink-0">{mat.nomor}</div>
         <div className={`flex-1 ${titleText} leading-[21px] font-medium`}>{mat.lesson.title}</div>
-        <div className={durasiClass}>{t('detail.min', { n: mat.lesson.estimatedMinutes || 5 })}</div>
+        <div className={durasiClass}>{mat.lesson.estimatedMinutes || 5} mnt</div>
       </Link>
     );
   }
@@ -463,7 +447,7 @@ function DesktopMateriRow({ mat, isMobile = false }: { mat: any, isMobile?: bool
           <Ikon nama="right" ukuran={20} tebal={3} />
         ) : (
           <div className="px-3.5 py-2 bg-[#111111] text-white rounded-lg font-space text-[14px] font-bold flex items-center gap-1.5 whitespace-nowrap">
-            {t('detail.continueShort')} <Ikon nama="arrow" ukuran={16} warna="#ffffff" tebal={2.5} />
+            Lanjutkan <Ikon nama="arrow" ukuran={16} warna="#ffffff" tebal={2.5} />
           </div>
         )}
       </Link>
@@ -476,7 +460,7 @@ function DesktopMateriRow({ mat, isMobile = false }: { mat: any, isMobile?: bool
       <div className="w-[28px] h-[28px] shrink-0 rounded-full flex items-center justify-center border-2 border-[#8a857a] bg-white"></div>
       <div className="font-mono text-[13px] text-[#5a5a5a] w-[34px] shrink-0">{mat.nomor}</div>
       <div className={`flex-1 ${titleText} leading-[21px] font-medium`}>{mat.lesson.title}</div>
-      <div className={durasiClass}>{t('detail.min', { n: mat.lesson.estimatedMinutes || 5 })}</div>
+      <div className={durasiClass}>{mat.lesson.estimatedMinutes || 5} mnt</div>
     </>
   );
 
@@ -484,7 +468,7 @@ function DesktopMateriRow({ mat, isMobile = false }: { mat: any, isMobile?: bool
   if (mat.bisaDibuka) {
     return <Link to={`/lesson/${mat.lesson.id}`} className={classes}>{content}</Link>;
   }
-  return <div className={`${classes} cursor-not-allowed`} title={t('detail.finishPrevLesson')}>{content}</div>;
+  return <div className={`${classes} cursor-not-allowed`} title="Selesaikan materi sebelumnya dulu">{content}</div>;
 }
 
 function DesktopQuizRow({ mod, isMobile = false }: { mod: any, isMobile?: boolean }) {
@@ -498,8 +482,8 @@ function DesktopQuizRow({ mod, isMobile = false }: { mod: any, isMobile?: boolea
           <Ikon nama="quiz" ukuran={22} warna="#4d4a44" tebal={2} />
         </div>
         <div className="flex-1 flex flex-col gap-0.5">
-          <div className="text-[15px] font-bold">{t('detail.finalQuiz')}</div>
-          <div className="text-[13px]">{t('detail.quizLocked')}</div>
+          <div className="text-[15px] font-bold">Quiz akhir modul</div>
+          <div className="text-[13px]">Terbuka setelah semua materi selesai</div>
         </div>
         <Ikon nama="lock" ukuran={18} warna="#6b665c" tebal={2.5} />
       </div>
@@ -513,11 +497,11 @@ function DesktopQuizRow({ mod, isMobile = false }: { mod: any, isMobile?: boolea
           <Ikon nama="quiz" ukuran={22} tebal={2} />
         </div>
         <div className="flex-1 flex flex-col gap-0.5">
-          <div className="text-[15px] font-bold">{t('detail.finalQuiz')}</div>
-          <div className="text-[13px]">{mod.quiz === 'gagal' ? t('detail.lastScore', { score: mod.skorQuiz }) : t('detail.quizReady')}</div>
+          <div className="text-[15px] font-bold">Quiz akhir modul</div>
+          <div className="text-[13px]">{mod.quiz === 'gagal' ? `Skor terakhir ${mod.skorQuiz}. Coba lagi.` : `Semua materi selesai. Saatnya uji pemahamanmu.`}</div>
         </div>
         <div className="px-3.5 py-2 bg-[#111111] text-white rounded-lg font-space text-[14px] font-bold flex items-center gap-1.5 whitespace-nowrap">
-          {mod.quiz === 'gagal' ? t('detail.tryAgain') : t('detail.startQuiz')} <Ikon nama="arrow" ukuran={16} warna="#ffffff" tebal={2.5} />
+          {mod.quiz === 'gagal' ? 'Coba lagi' : 'Mulai quiz'} <Ikon nama="arrow" ukuran={16} warna="#ffffff" tebal={2.5} />
         </div>
       </Link>
     );
@@ -530,10 +514,10 @@ function DesktopQuizRow({ mod, isMobile = false }: { mod: any, isMobile?: boolea
           <Ikon nama="check" ukuran={16} warna="#ffffff" tebal={3} />
         </div>
         <div className="flex-1 flex flex-col gap-0.5">
-          <div className="text-[15px] font-bold">{t('detail.finalQuiz')}</div>
-          <div className="text-[13px]">{t('detail.passedScore', { score: mod.skorQuiz })}</div>
+          <div className="text-[15px] font-bold">Quiz akhir modul</div>
+          <div className="text-[13px]">Lulus &middot; skor {mod.skorQuiz}</div>
         </div>
-        <div className="font-mono text-[13px] text-[#5a5a5a]">{t('detail.repeat')}</div>
+        <div className="font-mono text-[13px] text-[#5a5a5a]">Ulangi</div>
       </Link>
     );
   }
@@ -549,9 +533,9 @@ function MobileModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded:
         </div>
         <div className="flex-1 flex flex-col gap-0.5">
           <div className="font-space text-[16px] font-bold">{mod.nomor}. {mod.mod.title}</div>
-          <div className="text-[12px]">{t('detail.nLessons', { n: mod.jumlahMateri })} &middot; {t('detail.lockedLower')}</div>
+          <div className="text-[12px]">{mod.jumlahMateri} materi &middot; terkunci</div>
           {mod.mod.syaratAkhir && mod.syaratJudul && (
-            <div className="text-[12px]"><FinishFirst what={mod.syaratJudul} /></div>
+            <div className="text-[12px]">Selesaikan <b>{mod.syaratJudul}</b> dulu</div>
           )}
         </div>
       </div>
@@ -577,7 +561,7 @@ function MobileModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded:
               <div className="h-full bg-[#111111]" style={{ width: `${(mod.jumlahSelesai / mod.jumlahMateri) * 100}%` }}></div>
             </div>
             <div className="font-mono text-[12px] font-bold">
-              {t('detail.ratioLessons', { done: mod.jumlahSelesai, total: mod.jumlahMateri })}
+              {mod.jumlahSelesai}/{mod.jumlahMateri} materi
             </div>
           </div>
           <Ikon nama="down" ukuran={22} tebal={3} />
@@ -609,7 +593,7 @@ function MobileModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded:
               <div className="h-full bg-[#111111]" style={{ width: `${(mod.jumlahSelesai / mod.jumlahMateri) * 100}%` }}></div>
             </div>
             <div className="font-mono text-[12px] font-bold">
-              {t('detail.ratioLessons', { done: mod.jumlahSelesai, total: mod.jumlahMateri })}
+              {mod.jumlahSelesai}/{mod.jumlahMateri} materi
             </div>
           </div>
           <Ikon nama="right" ukuran={22} tebal={3} />
@@ -628,8 +612,8 @@ function MobileModuleCard({ mod, isExpanded, onToggle }: { mod: any, isExpanded:
         <div className="font-space text-[16px] font-bold">{mod.nomor}. {mod.mod.title}</div>
         <div className="text-[12px] text-[#3d3d3d]">
           {mod.status === 'selesai' 
-            ? `${t('detail.nLessons', { n: mod.jumlahMateri })} · ${t('detail.doneLower')}`
-            : t('detail.ratioLessons', { done: mod.jumlahSelesai, total: mod.jumlahMateri })}
+            ? `${mod.jumlahMateri} materi · selesai`
+            : `${mod.jumlahSelesai}/${mod.jumlahMateri} materi`}
         </div>
       </div>
       <Ikon nama="right" ukuran={20} tebal={3} />

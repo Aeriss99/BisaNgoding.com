@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { coursesData, modulesData, getVisibleLessons } from '../lib/content';
 import jalurKarierData from '../../content/jalur-karier.json';
-import { t } from '../i18n';
 
 interface StikerConfig {
   label: string;
@@ -29,13 +28,13 @@ export const STIKER_MAP: Record<string, StikerConfig> = {
   excel: { label: 'EXCEL', warna: '#7ee2a8', bentuk: 'kotak', rotasi: 5 },
   python: { label: 'PYTHON', warna: '#ffd43b', bentuk: 'pil', rotasi: -8 },
   php: { label: 'PHP', warna: '#b197fc', bentuk: 'pil', rotasi: 6 },
-  'kerja-se': { label: t('sticker.kerjaSe'), warna: '#ffa94d', bentuk: 'kotak', rotasi: -6 },
+  'kerja-se': { label: 'KERJA SE', warna: '#ffa94d', bentuk: 'kotak', rotasi: -6 },
   microservices: { label: 'MICROSERVICES', warna: '#63e6be', bentuk: 'pil', rotasi: 4 },
   uiux: { label: 'UI/UX', warna: '#ffa8d5', bentuk: 'bulat', rotasi: -3 },
   ai: { label: 'AI', warna: '#c0eb75', bentuk: 'kotak', rotasi: 7 },
   'react-native': { label: 'REACT NATIVE', warna: '#99e9f2', bentuk: 'pil', rotasi: -5 },
   laravel: { label: 'LARAVEL', warna: '#ff8787', bentuk: 'kotak', rotasi: 3 },
-  'struktur-proyek': { label: t('sticker.strukturProyek'), warna: '#ffe066', bentuk: 'pil', rotasi: -4 },
+  'struktur-proyek': { label: 'STRUKTUR PROYEK', warna: '#ffe066', bentuk: 'pil', rotasi: -4 },
 };
 
 const PREFERRED_STIKER_ORDER = [
@@ -67,24 +66,24 @@ const PREFERRED_STIKER_ORDER = [
 
 const FAQ_LIST = [
   {
-    q: t('faq.q1'),
-    a: t('faq.a1'),
+    q: 'Apakah gratis?',
+    a: 'Ya. Seluruh materi saat ini gratis.',
   },
   {
-    q: t('faq.q2'),
-    a: t('faq.a2'),
+    q: 'Perlu install software?',
+    a: 'Untuk kelas Java, JavaScript, dan HTML & CSS tidak: kodenya dijalankan langsung di browser. Kelas lain berisi teori dan latihan soal di sini, dan kelas Spring Boot serta DevOps dipraktikkan di komputermu sendiri.',
   },
   {
-    q: t('faq.q3'),
-    a: t('faq.a3'),
+    q: 'Bisa belajar di HP?',
+    a: 'Bisa. Progres tersimpan dan tersinkron antara HP dan laptop, dan website bisa dipasang seperti aplikasi.',
   },
   {
-    q: t('faq.q4'),
-    a: t('faq.a4'),
+    q: 'Kenapa harus login?',
+    a: 'Supaya progres, streak, dan nilai quiz tersimpan dan bisa dilanjutkan di perangkat lain.',
   },
   {
-    q: t('faq.q5'),
-    a: t('faq.a5'),
+    q: 'Kenapa progres bisa dihapus?',
+    a: 'Kalau 7 hari tidak membuka BisaNgoding, progres akunmu dihapus dan akun dibekukan 5 hari. Buka minimal sekali seminggu supaya progresmu aman.',
   },
 ];
 
@@ -179,14 +178,14 @@ export default function Landing() {
               onClick={scrollToKelas}
               className="no-underline text-[#111111] hover:text-[#2447f5]"
             >
-              {t('nav.classes')}
+              Kelas
             </a>
             <a
               href="#jalur"
               onClick={scrollToJalur}
               className="no-underline text-[#111111] hover:text-[#2447f5]"
             >
-              {t('nav.careerPaths')}
+              Jalur Karier
             </a>
             <a
               href="#faq"
@@ -199,7 +198,7 @@ export default function Landing() {
               to="/masuk"
               className="font-bungee text-[14px] no-underline bg-[#2fe6f0] text-[#111111] border-[3px] border-[#111111] shadow-[4px_4px_0_#111111] px-4 py-2.5 hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
             >
-              {t('landing.signInCaps')}
+              MASUK
             </Link>
           </div>
 
@@ -209,11 +208,11 @@ export default function Landing() {
               to="/masuk"
               className="font-bungee text-[13px] no-underline bg-[#2fe6f0] text-[#111111] border-[3px] border-[#111111] shadow-[3px_3px_0_#111111] px-3 h-[44px] flex items-center box-border"
             >
-              {t('landing.signInCaps')}
+              MASUK
             </Link>
             <button
               id="tombol-menu"
-              aria-label={t('menu.open')}
+              aria-label="Buka menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen(!menuOpen)}
               className="w-[44px] h-[44px] bg-white border-[3px] border-[#111111] shadow-[3px_3px_0_#111111] flex items-center justify-center p-0 cursor-pointer"
@@ -249,7 +248,7 @@ export default function Landing() {
             }}
             className="font-bungee text-[18px] no-underline px-4 py-3.5 border-b-[3px] border-[#111111] text-[#111111] hover:text-[#2447f5]"
           >
-            {t('landing.classesCaps')}
+            KELAS
           </a>
           <a
             href="#jalur"
@@ -259,7 +258,7 @@ export default function Landing() {
             }}
             className="font-bungee text-[18px] no-underline px-4 py-3.5 border-b-[3px] border-[#111111] text-[#111111] hover:text-[#2447f5]"
           >
-            {t('landing.pathsCaps')}
+            JALUR KARIER
           </a>
           <a
             href="#faq"
@@ -302,19 +301,19 @@ export default function Landing() {
           aria-hidden="true"
           className="hidden md:flex pointer-events-none select-none absolute right-[8%] bottom-[30px] -rotate-10 w-[112px] h-[112px] rounded-full bg-[#dff3e6] border-4 border-[#1b7a3e] items-center justify-center font-bungee text-[20px] text-[#1b7a3e]"
         >
-          {t('landing.passed')}
+          LULUS
         </div>
         <div
           aria-hidden="true"
           className="hidden md:block pointer-events-none select-none absolute left-[22%] top-[8px] rotate-4 bg-white border-[3px] border-[#111111] rounded-[14px] shadow-[4px_4px_0_#111111] px-3 py-2 font-mono font-bold text-[15px]"
         >
-          {t('landing.hello')}
+          Halo, dunia!
         </div>
         <div
           aria-hidden="true"
           className="hidden md:block pointer-events-none select-none absolute right-[22%] bottom-[40px] -rotate-5 bg-[#ffe7c7] border-4 border-[#111111] rounded-full shadow-[4px_4px_0_#111111] px-4 py-2 font-bungee text-[16px] text-[#c2410c]"
         >
-          {t('landing.streak7')}
+          STREAK 7 HARI
         </div>
 
         {/* Stiker Hiasan HP */}
@@ -343,20 +342,20 @@ export default function Landing() {
           aria-hidden="true"
           className="md:hidden pointer-events-none select-none absolute right-[14px] bottom-[10px] -rotate-10 w-[66px] h-[66px] rounded-full bg-[#dff3e6] border-[3px] border-[#1b7a3e] flex items-center justify-center font-bungee text-[12px] text-[#1b7a3e]"
         >
-          {t('landing.passed')}
+          LULUS
         </div>
 
         {/* Isi Hero */}
         <div className="relative flex flex-col items-center gap-[18px] md:gap-[24px]">
           <h1 className="m-0 font-bungee font-normal text-[40px] md:text-[84px] leading-none md:leading-[0.98] max-w-[900px]">
-            {t('landing.hero1')}{' '}
+            TEMPEL ILMUNYA,{' '}
             <span className="bg-[#ff3dcb] border-[3px] md:border-4 border-[#111111] shadow-[4px_4px_0_#111111] md:shadow-[6px_6px_0_#111111] px-2.5 md:px-3.5 py-0.5 md:py-0 inline-block -rotate-2 mt-2 md:mt-2.5">
-              {t('landing.hero2')}
+              SATU PER SATU.
             </span>
           </h1>
 
           <p className="m-0 text-[17px] md:text-[21px] leading-[1.5] max-w-[620px]">
-            {t('landing.heroSub')}
+            Kumpulkan kelasnya satu per satu. Belajar coding gratis, berbahasa Indonesia, langsung praktik.
           </p>
 
           {/* Tombol Laptop */}
@@ -365,14 +364,14 @@ export default function Landing() {
               to="/masuk"
               className="font-bungee text-[18px] no-underline bg-[#ffe838] text-[#111111] border-4 border-[#111111] shadow-[6px_6px_0_#111111] px-6 py-4 hover:translate-x-[1px] hover:translate-y-[1px]"
             >
-              {t('landing.startFree')}
+              MULAI GRATIS
             </Link>
             <a
               href="#kelas"
               onClick={scrollToKelas}
               className="font-bungee text-[18px] no-underline bg-white text-[#111111] border-4 border-[#111111] shadow-[6px_6px_0_#111111] px-6 py-4 hover:translate-x-[1px] hover:translate-y-[1px]"
             >
-              {t('landing.seeClasses')}
+              LIHAT KELAS
             </a>
           </div>
 
@@ -382,14 +381,14 @@ export default function Landing() {
               to="/masuk"
               className="font-bungee text-[17px] no-underline bg-[#ffe838] text-[#111111] border-4 border-[#111111] shadow-[5px_5px_0_#111111] py-[15px] px-4 text-center"
             >
-              {t('landing.startFree')}
+              MULAI GRATIS
             </Link>
             <a
               href="#kelas"
               onClick={scrollToKelas}
               className="font-bungee text-[17px] no-underline bg-white text-[#111111] border-4 border-[#111111] shadow-[5px_5px_0_#111111] py-[15px] px-4 text-center"
             >
-              {t('landing.seeClasses')}
+              LIHAT KELAS
             </a>
           </div>
 
@@ -398,7 +397,7 @@ export default function Landing() {
             aria-hidden="true"
             className="md:hidden pointer-events-none select-none -rotate-4 bg-[#ffe7c7] border-[3px] border-[#111111] rounded-full shadow-[3px_3px_0_#111111] px-3.5 py-1.5 font-bungee text-[13px] text-[#c2410c] mt-1"
           >
-            {t('landing.streak7')}
+            STREAK 7 HARI
           </div>
         </div>
       </section>
@@ -406,17 +405,17 @@ export default function Landing() {
       {/* 3. Pita miring */}
       <div className="bg-[#ffe838] border-t-4 border-b-4 border-[#111111] -rotate-[2deg] md:-rotate-[1.5deg] -mx-[30px] md:-mx-[40px] py-3 md:py-4 whitespace-nowrap overflow-hidden font-bungee text-[17px] md:text-[24px] select-none">
         <span className="pl-[30px] md:pl-[40px] inline-block">
-          {t('landing.ribbon', { c: readyCoursesCount, m: readyModulesCount, l: totalLessonsCount })}
+          GRATIS ✱ {readyCoursesCount} KELAS ✱ {readyModulesCount} MODUL ✱ {totalLessonsCount} MATERI ✱ QUIZ TIAP MODUL ✱ STREAK HARIAN ✱ BISA DI HP ✱ GRATIS ✱ {readyCoursesCount} KELAS ✱ {readyModulesCount} MODUL ✱ {totalLessonsCount} MATERI ✱
         </span>
       </div>
 
       {/* 4. LAPTOP STIKERMU */}
       <section id="kelas" className="max-w-[1280px] mx-auto px-4 md:px-6 py-[60px] pb-[40px] md:py-[88px] md:pb-[56px]">
         <h2 className="m-0 mb-1.5 md:mb-2 font-bungee font-normal text-[28px] md:text-[44px]">
-          {t('landing.laptop')}
+          LAPTOP STIKERMU
         </h2>
         <p className="m-0 mb-5 md:mb-7 text-[16px] md:text-[18px] leading-[1.5]">
-          {t('landing.laptopSub')}
+          Koleksi kelas yang bisa kamu kumpulkan. Yang bergaris putus-putus masih segera hadir.
         </p>
 
         <div className="bg-[#2b2b2b] border-4 border-[#111111] rounded-[20px] md:rounded-[28px] shadow-[6px_6px_0_#111111] md:shadow-[10px_10px_0_#111111] p-[22px_14px] md:p-[40px] flex flex-wrap justify-center items-center gap-[14px_12px] md:gap-[22px_26px] min-h-[380px] box-border">
@@ -437,7 +436,7 @@ export default function Landing() {
                   <Link
                     key={course.id}
                     to="/masuk"
-                    aria-label={t('landing.classLabel', { title: course.title })}
+                    aria-label={`Kelas ${course.title}`}
                     className="font-bungee text-[#111111] no-underline w-[76px] h-[76px] md:w-[118px] md:h-[118px] rounded-full flex items-center justify-center text-center p-1 md:p-2 box-border text-[11px] md:text-[15px] border-[3px] md:border-4 border-[#111111] shadow-[3px_3px_0_#000000] md:shadow-[5px_5px_0_#000000] select-none hover:scale-105 transition-transform"
                     style={{
                       background: config.warna,
@@ -466,7 +465,7 @@ export default function Landing() {
                   <Link
                     key={course.id}
                     to="/masuk"
-                    aria-label={t('landing.classLabel', { title: course.title })}
+                    aria-label={`Kelas ${course.title}`}
                     className="font-bungee text-[#111111] no-underline rounded-[8px] md:rounded-[10px] p-[9px_12px] md:p-[16px_20px] text-[15px] md:text-[22px] border-[3px] md:border-4 border-[#111111] shadow-[3px_3px_0_#000000] md:shadow-[5px_5px_0_#000000] select-none hover:scale-105 transition-transform inline-block"
                     style={{
                       background: config.warna,
@@ -494,7 +493,7 @@ export default function Landing() {
                 <Link
                   key={course.id}
                   to="/masuk"
-                  aria-label={t('landing.classLabel', { title: course.title })}
+                  aria-label={`Kelas ${course.title}`}
                   className="font-bungee text-[#111111] no-underline rounded-full p-[8px_14px] md:p-[14px_22px] text-[14px] md:text-[20px] border-[3px] md:border-4 border-[#111111] shadow-[3px_3px_0_#000000] md:shadow-[5px_5px_0_#000000] select-none hover:scale-105 transition-transform inline-block"
                   style={{
                     background: config.warna,
@@ -521,7 +520,7 @@ export default function Landing() {
       {/* 5. MAU JADI APA? */}
       <div id="jalur" className="max-w-[1280px] mx-auto px-4 md:px-6">
         <h2 className="m-0 font-bungee font-normal text-[28px] md:text-[44px]">
-          {t('landing.whatToBe')}
+          MAU JADI APA?
         </h2>
       </div>
       <section className="max-w-[1280px] mx-auto px-4 md:px-6 py-4 md:py-10 pb-12 md:pb-16 grid grid-cols-1 md:grid-cols-3 gap-[26px] md:gap-[30px]">
@@ -540,7 +539,7 @@ export default function Landing() {
             aria-hidden="true"
             className="absolute -right-[6px] md:-right-[14px] -top-[14px] md:-top-[16px] rotate-[8deg] md:rotate-[10deg] bg-[#ffe838] border-[3px] border-[#111111] px-2 md:px-2.5 py-0.5 md:py-1 font-bungee text-[11px] md:text-[13px] select-none"
           >
-            {t('landing.stages', { n: backendTahap })}
+            {backendTahap} TAHAP
           </span>
         </Link>
 
@@ -553,13 +552,13 @@ export default function Landing() {
             FRONTEND
           </h3>
           <p className="m-0 text-[15px] md:text-[16px] leading-[1.5]">
-            {t('landing.frontendPath')}
+            HTML &amp; CSS → JavaScript → ambil data → React.
           </p>
           <span
             aria-hidden="true"
             className="absolute -right-[6px] md:-right-[14px] -top-[14px] md:-top-[16px] -rotate-[7deg] md:-rotate-[8deg] bg-[#2fe6f0] border-[3px] border-[#111111] px-2 md:px-2.5 py-0.5 md:py-1 font-bungee text-[11px] md:text-[13px] select-none"
           >
-            {t('landing.stages', { n: frontendTahap })}
+            {frontendTahap} TAHAP
           </span>
         </Link>
 
@@ -578,7 +577,7 @@ export default function Landing() {
             aria-hidden="true"
             className="absolute -right-[6px] md:-right-[14px] -top-[14px] md:-top-[16px] rotate-[6deg] md:rotate-[7deg] bg-[#a78bfa] border-[3px] border-[#111111] px-2 md:px-2.5 py-0.5 md:py-1 font-bungee text-[11px] md:text-[13px] select-none"
           >
-            {t('landing.stages', { n: devopsTahap })}
+            {devopsTahap} TAHAP
           </span>
         </Link>
       </section>
@@ -621,19 +620,19 @@ export default function Landing() {
       <section className="max-w-[1280px] mx-auto px-4 md:px-6 py-2 md:py-2 pb-14 md:pb-20">
         <div className="relative bg-[#2fe6f0] border-4 border-[#111111] shadow-[6px_6px_0_#111111] md:shadow-[10px_10px_0_#111111] p-[36px_18px_22px] md:p-[48px_36px] flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center justify-between gap-[18px] md:gap-6">
           <h2 className="m-0 font-bungee font-normal text-[28px] md:text-[46px] leading-[1.05] md:flex-[1_1_480px]">
-            {t('landing.firstSticker')}
+            STIKER PERTAMAMU: JAVA.
           </h2>
           <Link
             to="/masuk"
             className="font-bungee text-[17px] md:text-[18px] no-underline bg-[#111111] text-white border-4 border-[#111111] shadow-[5px_5px_0_#ff3dcb] md:shadow-[6px_6px_0_#ff3dcb] p-[15px_16px] md:p-[16px_24px] text-center inline-block hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
           >
-            {t('landing.signInFree')}
+            MASUK GRATIS
           </Link>
           <span
             aria-hidden="true"
             className="absolute -left-2 md:-left-[18px] -top-[18px] md:-top-[22px] -rotate-[10deg] md:-rotate-[12deg] bg-[#ff3dcb] border-[3px] md:border-4 border-[#111111] px-2.5 md:px-3.5 py-1 md:py-2 font-bungee text-[14px] md:text-[18px] shadow-[3px_3px_0_#111111] md:shadow-[4px_4px_0_#111111] select-none text-[#111111]"
           >
-            {t('landing.free')}
+            GRATIS!
           </span>
         </div>
       </section>
@@ -648,14 +647,14 @@ export default function Landing() {
               onClick={scrollToKelas}
               className="no-underline text-[#111111] hover:text-[#2447f5]"
             >
-              {t('nav.classes')}
+              Kelas
             </a>
             <a
               href="#jalur"
               onClick={scrollToJalur}
               className="no-underline text-[#111111] hover:text-[#2447f5]"
             >
-              {t('nav.careerPaths')}
+              Jalur Karier
             </a>
             <a
               href="#faq"

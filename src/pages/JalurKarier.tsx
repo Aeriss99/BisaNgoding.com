@@ -4,14 +4,13 @@ import { Ikon } from '../components/ui/IkonDesain';
 import { BarisStatus, BungkusKartu, KartuKelasJalur, Lencana, warnaKelas } from '../components/kelas/KartuKelas';
 import { WARNA_JALUR, cariJalur, dataJalur, statusKartu } from '../lib/jalur';
 import type { JalurKarier as TipeJalur, TahapJalur } from '../types/schema';
-import { t } from '../i18n';
 
 /* ───────────────────────── potongan kecil */
 function Atau({ hp = false }: { hp?: boolean }) {
   return hp ? (
-    <div className="self-start px-2.5 py-1 border-2 border-[var(--color-text-main)] rounded-full font-mono text-[12px] font-bold">{t('paths.or')}</div>
+    <div className="self-start px-2.5 py-1 border-2 border-[var(--color-text-main)] rounded-full font-mono text-[12px] font-bold">ATAU</div>
   ) : (
-    <div className="self-center px-3 py-1.5 border-2 border-[var(--color-text-main)] rounded-full bg-[var(--color-bg-base)] font-mono text-[13px] font-bold">{t('paths.or')}</div>
+    <div className="self-center px-3 py-1.5 border-2 border-[var(--color-text-main)] rounded-full bg-[var(--color-bg-base)] font-mono text-[13px] font-bold">ATAU</div>
   );
 }
 
@@ -46,11 +45,13 @@ function KotakFondasi() {
   return (
     <aside className="box-border w-full lg:w-[380px] border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[6px_6px_0_var(--color-text-main)] overflow-hidden flex flex-col">
       <div className="px-5 py-[18px] bg-[var(--color-landing-magenta)] border-b-[3px] border-[var(--color-text-main)]">
-        <div className="font-mono text-[13px] font-bold tracking-[1px]">{t('paths.forAll')}</div>
-        <div className="font-space text-[26px] leading-8 font-bold">{t('path.foundation')}</div>
+        <div className="font-mono text-[13px] font-bold tracking-[1px]">UNTUK SEMUA JALUR</div>
+        <div className="font-space text-[26px] leading-8 font-bold">Fondasi</div>
       </div>
       <div className="p-5 flex flex-col gap-3.5">
-        <p className="m-0 text-[15px] leading-[22px] text-[#3d3d3d]" dangerouslySetInnerHTML={{ __html: t('paths.foundationBody') }} />
+        <p className="m-0 text-[15px] leading-[22px] text-[#3d3d3d]">
+          Tidak masuk jalur mana pun karena dipakai di <b>semua</b> jalur. Pelajari pelan-pelan, sambil jalan.
+        </p>
         {dataJalur.fondasi.map((item) => {
           const st = statusKartu(item);
           const ada = st.jenis === 'tersedia' || st.jenis === 'sebagian';
@@ -78,21 +79,21 @@ function CaraMembaca() {
   const baris = [
     {
       contoh: <div className="w-7 h-5 box-border border-[3px] border-[var(--color-text-main)] rounded bg-white shadow-[2px_2px_0_var(--color-text-main)]" />,
-      teks: t('paths.legendAvailable'),
+      teks: 'Kelas sudah tersedia',
     },
     {
       contoh: <div className="w-7 h-5 box-border border-[3px] border-dashed border-[var(--color-soon-border)] rounded bg-[var(--color-soon)]" />,
-      teks: t('status.soon'),
+      teks: 'Segera hadir',
     },
     {
-      contoh: <div className="px-1.5 py-0.5 border-2 border-[var(--color-text-main)] rounded-full font-mono text-[11px] font-bold">{t('paths.or')}</div>,
-      teks: t('paths.legendOr'),
+      contoh: <div className="px-1.5 py-0.5 border-2 border-[var(--color-text-main)] rounded-full font-mono text-[11px] font-bold">ATAU</div>,
+      teks: 'Pilih salah satu',
     },
-    { contoh: <div className="w-7 text-center font-space text-[22px] font-bold">+</div>, teks: t('paths.legendPlus') },
+    { contoh: <div className="w-7 text-center font-space text-[22px] font-bold">+</div>, teks: 'Pelajari keduanya' },
   ];
   return (
     <div className="box-border w-[380px] p-5 border-2 border-[var(--color-text-main)] rounded-xl flex flex-col gap-3">
-      <div className="font-mono text-[13px] font-bold tracking-[1px]">{t('paths.howToRead')}</div>
+      <div className="font-mono text-[13px] font-bold tracking-[1px]">CARA MEMBACA</div>
       {baris.map((b) => (
         <div key={b.teks} className="flex items-center gap-3 text-[15px]">
           {b.contoh}
@@ -100,7 +101,7 @@ function CaraMembaca() {
         </div>
       ))}
       <Link to="/kelas" className="mt-1.5 self-start font-space font-bold text-[16px] flex items-center gap-2 underline text-[var(--color-text-main)]">
-        {t('paths.seeAll')} <Ikon nama="arrow" ukuran={18} tebal={2} />
+        Lihat semua kelas <Ikon nama="arrow" ukuran={18} tebal={2} />
       </Link>
     </div>
   );
@@ -123,7 +124,7 @@ function KartuPilihJalur({ j, dipilih, onPilih }: { j: TipeJalur; dipilih: boole
     >
       {dipilih && (
         <span className="absolute -top-3.5 right-4 px-2.5 py-1 bg-[var(--color-text-main)] text-white font-mono text-[12px] font-bold rounded-md">
-          {t('paths.selected')}
+          DIPILIH
         </span>
       )}
       <span className="flex items-center gap-3">
@@ -134,7 +135,7 @@ function KartuPilihJalur({ j, dipilih, onPilih }: { j: TipeJalur; dipilih: boole
       </span>
       <span className="text-[16px] leading-6">{j.ringkas}</span>
       <span className="flex items-center gap-2 font-mono text-[14px] font-bold">
-        {j.bebas ? t('paths.topicsN', { n: j.tahap.length }) : t('paths.stagesN', { n: j.tahap.length })} <Ikon nama="arrow" ukuran={18} tebal={2} />
+        {j.tahap.length} {j.bebas ? 'topik' : 'tahap'} <Ikon nama="arrow" ukuran={18} tebal={2} />
       </span>
     </button>
   );
@@ -170,12 +171,12 @@ function Desktop({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => vo
     <div className="hidden lg:flex flex-col">
       <main className="px-8 xl:px-16 pt-16 flex flex-col gap-12">
         <section className="flex flex-col gap-3.5">
-          <h1 className="m-0 font-space text-[64px] leading-[68px] font-bold">{t('paths.title')}</h1>
+          <h1 className="m-0 font-space text-[64px] leading-[68px] font-bold">Mau jadi apa?</h1>
           <p className="m-0 text-[20px] leading-[30px] text-[#3d3d3d] max-w-[820px]">
-            {t('paths.subtitle')}
+            Pilih jalur karier. Kami susun urutan belajarnya dari nol, dan kelas mana yang dipakai di setiap tahap.
           </p>
         </section>
-        <section className="grid grid-cols-2 xl:grid-cols-4 gap-5 xl:gap-6" aria-label={t('paths.pick')}>
+        <section className="grid grid-cols-2 xl:grid-cols-4 gap-5 xl:gap-6" aria-label="Pilih jalur karier">
           {dataJalur.jalur.map((j) => (
             <KartuPilihJalur key={j.id} j={j} dipilih={j.id === jalur.id} onPilih={() => pilih(j.id)} />
           ))}
@@ -187,8 +188,8 @@ function Desktop({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => vo
               <p className="m-0 text-[18px] leading-7">{jalur.intro}</p>
             </div>
             <div className="flex flex-col">
-              {jalur.tahap.map((tahapItem, i) => (
-                <TahapDesktop key={tahapItem.judul} tahap={tahapItem} nomor={i + 1} warna={warna.utama} terakhir={i === jalur.tahap.length - 1} label={jalur.bebas ? t('paths.topicCaps') : t('paths.stageCaps')} />
+              {jalur.tahap.map((t, i) => (
+                <TahapDesktop key={t.judul} tahap={t} nomor={i + 1} warna={warna.utama} terakhir={i === jalur.tahap.length - 1} label={jalur.bebas ? 'TOPIK' : 'TAHAP'} />
               ))}
             </div>
           </div>
@@ -199,7 +200,7 @@ function Desktop({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => vo
         </section>
       </main>
       <footer className="mt-16 px-8 xl:px-16 py-6 border-t-[3px] border-[var(--color-text-main)] text-[14px] text-[#5a5a5a]">
-        {t('paths.footer')}
+        BisaNgoding.com · belajar coding gratis dalam bahasa Indonesia
       </footer>
     </div>
   );
@@ -212,10 +213,10 @@ function Hp({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => void })
     <div className="lg:hidden flex flex-col">
       <main className="px-4 pt-7 pb-10 flex flex-col gap-6">
         <div className="flex flex-col gap-2">
-          <h1 className="m-0 font-space text-[36px] leading-10 font-bold">{t('paths.title')}</h1>
-          <p className="m-0 text-[15px] leading-[22px] text-[#3d3d3d]">{t('paths.subtitleShort')}</p>
+          <h1 className="m-0 font-space text-[36px] leading-10 font-bold">Mau jadi apa?</h1>
+          <p className="m-0 text-[15px] leading-[22px] text-[#3d3d3d]">Pilih jalur karier, lalu ikuti tahapnya dari atas.</p>
         </div>
-        <div className="flex flex-col gap-2.5" aria-label={t('paths.pick')}>
+        <div className="flex flex-col gap-2.5" aria-label="Pilih jalur karier">
           {dataJalur.jalur.map((j) => {
             const dipilih = j.id === jalur.id;
             return (
@@ -243,8 +244,8 @@ function Hp({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => void })
           {jalur.intro}
         </div>
         <div className="flex flex-col">
-          {jalur.tahap.map((tahapItem, i) => (
-            <div key={tahapItem.judul} className="flex gap-3.5">
+          {jalur.tahap.map((t, i) => (
+            <div key={t.judul} className="flex gap-3.5">
               <div className="w-9 shrink-0 flex flex-col items-center">
                 <div
                   style={{ background: warna.utama }}
@@ -255,11 +256,11 @@ function Hp({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => void })
                 {i < jalur.tahap.length - 1 && <div className="w-[3px] grow bg-[var(--color-text-main)] mt-1.5" />}
               </div>
               <div className="grow min-w-0 pb-8 flex flex-col gap-2">
-                <div className="font-mono text-[11px] font-bold tracking-[1px] text-[#5a5a5a] pt-0.5">{jalur.bebas ? t('paths.topicCaps') : t('paths.stageCaps')} {i + 1}</div>
-                <h3 className="m-0 font-space text-[22px] leading-[26px] font-bold">{tahapItem.judul}</h3>
-                <p className="m-0 text-[14px] leading-5 text-[#3d3d3d]">{tahapItem.deskripsi}</p>
+                <div className="font-mono text-[11px] font-bold tracking-[1px] text-[#5a5a5a] pt-0.5">{jalur.bebas ? 'TOPIK' : 'TAHAP'} {i + 1}</div>
+                <h3 className="m-0 font-space text-[22px] leading-[26px] font-bold">{t.judul}</h3>
+                <p className="m-0 text-[14px] leading-5 text-[#3d3d3d]">{t.deskripsi}</p>
                 <div className="flex flex-col gap-2.5 mt-1.5">
-                  <KartuTahap tahap={tahapItem} hp />
+                  <KartuTahap tahap={t} hp />
                 </div>
               </div>
             </div>
@@ -267,7 +268,7 @@ function Hp({ jalur, pilih }: { jalur: TipeJalur; pilih: (id: string) => void })
         </div>
         <KotakFondasi />
         <Link to="/kelas" className="self-start py-3 font-space font-bold text-[16px] flex items-center gap-2 underline text-[var(--color-text-main)]">
-          {t('paths.seeAll')} <Ikon nama="arrow" ukuran={18} tebal={2} />
+          Lihat semua kelas <Ikon nama="arrow" ukuran={18} tebal={2} />
         </Link>
       </main>
     </div>
