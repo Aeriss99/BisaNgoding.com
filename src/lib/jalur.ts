@@ -1,8 +1,10 @@
 import type { Course, DataJalurKarier, ItemJalur, JalurKarier } from '../types/schema';
 import { coursesData, modulesData, getVisibleLessons } from './content';
 import dataMentah from '../../content/jalur-karier.json';
+import dataEn from '../../content-en/jalur-karier.json';
+import { t, currentLanguage } from '../i18n';
 
-export const dataJalur = dataMentah as DataJalurKarier;
+export const dataJalur = (currentLanguage() === 'en' ? dataEn : dataMentah) as DataJalurKarier;
 
 /** Warna utama dan warna muda tiap jalur (sesuai desain). */
 export const WARNA_JALUR: Record<JalurKarier['warna'], { utama: string; muda: string }> = {
@@ -46,25 +48,25 @@ export function statusKartu(item: Pick<ItemJalur, 'kelas' | 'nama' | 'meta' | 's
   const nama = item.nama ?? namaKelas(c, item.kelas);
   const kode = c?.short ?? item.kelas.slice(0, 3).toUpperCase();
   const n = jumlahModulTersedia(item.kelas);
-  if (item.segera) return { jenis: 'segera', teks: 'Segera hadir', nama, kode };
+  if (item.segera) return { jenis: 'segera', teks: t('status.soon'), nama, kode };
   if (c && c.status !== 'soon' && n > 0) {
     const url = item.modul ? `/kelas/${c.id}?modul=${item.modul}` : `/kelas/${c.id}`;
-    if (item.sebagian) return { jenis: 'sebagian', teks: `${n} modul · ${item.sebagian}`, url, nama, kode };
-    const meta = item.meta ? item.meta.replace('{n}', String(n)) : `${n} modul`;
-    return { jenis: 'tersedia', teks: `Tersedia · ${meta}`, url, nama, kode };
+    if (item.sebagian) return { jenis: 'sebagian', teks: `${t('status.modules', { n })} · ${item.sebagian}`, url, nama, kode };
+    const meta = item.meta ? item.meta.replace('{n}', String(n)) : t('status.modules', { n });
+    return { jenis: 'tersedia', teks: t('status.available', { meta }), url, nama, kode };
   }
-  if (c?.baru) return { jenis: 'baru', teks: 'Segera · Kelas baru', url: c.rencana ? `/kelas/${c.id}` : undefined, nama, kode };
-  return { jenis: 'segera', teks: 'Segera hadir', nama, kode };
+  if (c?.baru) return { jenis: 'baru', teks: t('status.newClass'), url: c.rencana ? `/kelas/${c.id}` : undefined, nama, kode };
+  return { jenis: 'segera', teks: t('status.soon'), nama, kode };
 }
 
 /** "tahap 1", "tahap 1 dan 2", "tahap 3 sampai 6", "tahap 3, 5 dan 6". */
 export function formatTahap(nomor: number[]): string {
   const n = [...new Set(nomor)].sort((a, b) => a - b);
   if (n.length === 0) return '';
-  if (n.length === 1) return `tahap ${n[0]}`;
+  if (n.length === 1) return t('path.stage1', { n: n[0] });
   const berurutan = n.every((x, i) => i === 0 || x === n[i - 1] + 1);
-  if (berurutan && n.length >= 3) return `tahap ${n[0]} sampai ${n[n.length - 1]}`;
-  return `tahap ${n.slice(0, -1).join(', ')} dan ${n[n.length - 1]}`;
+  if (berurutan && n.length >= 3) return t('path.stageRange', { a: n[0], b: n[n.length - 1] });
+  return t('path.stageList', { list: n.slice(0, -1).join(', '), last: n[n.length - 1] });
 }
 
 /**
@@ -75,7 +77,7 @@ export function pemakaianKelas(courseId: string): { judul: string; keterangan: s
   const hasil: { judul: string; keterangan: string; urut: number }[] = [];
   const fondasi = dataJalur.fondasi.find((f) => f.kelas === courseId);
   if (fondasi) {
-    hasil.push({ judul: 'Fondasi', keterangan: fondasi.bagian ? `semua jalur, bagian ${fondasi.bagian}` : 'semua jalur', urut: 0 });
+    hasil.push({ judul: t('path.foundation'), keterangan: fondasi.bagian ? t('path.allPathsPart', { part: fondasi.bagian }) : t('path.allPaths'), urut: 0 });
   }
   for (const j of dataJalur.jalur.filter((x) => !x.bebas)) {
     const nomor = j.tahap

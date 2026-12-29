@@ -1,6 +1,8 @@
 import type { Lesson, Module, QuizQuestion, Course } from '../types/schema';
 import { acakPilihanPelajaran } from './quizLogic';
 import coursesJson from '../../content/courses.json';
+import coursesEn from '../../content-en/courses.json';
+import { currentLanguage } from '../i18n';
 import javaModules from '../../content/java/modules.json';
 import jsModules from '../../content/javascript/modules.json';
 import englishModules from '../../content/english/modules.json';
@@ -26,8 +28,34 @@ import reactNativeModules from '../../content/react-native/modules.json';
 import laravelModules from '../../content/laravel/modules.json';
 import strukturProyekModules from '../../content/struktur-proyek/modules.json';
 
-export const modulesData = [...javaModules, ...jsModules, ...englishModules, ...gitModules, ...mysqlModules, ...linuxModules, ...htmlCssModules, ...restApiModules, ...springBootModules, ...devopsModules, ...tailwindModules, ...reactModules, ...excelModules, ...pythonModules, ...typescriptModules, ...nodejsModules, ...phpModules, ...kerjaSeModules, ...microservicesModules, ...uiuxModules, ...aiModules, ...reactNativeModules, ...laravelModules, ...strukturProyekModules] as Module[];
-export const coursesData = coursesJson as Course[];
+const allModules = [...javaModules, ...jsModules, ...englishModules, ...gitModules, ...mysqlModules, ...linuxModules, ...htmlCssModules, ...restApiModules, ...springBootModules, ...devopsModules, ...tailwindModules, ...reactModules, ...excelModules, ...pythonModules, ...typescriptModules, ...nodejsModules, ...phpModules, ...kerjaSeModules, ...microservicesModules, ...uiuxModules, ...aiModules, ...reactNativeModules, ...laravelModules, ...strukturProyekModules] as Module[];
+
+/** Classes hidden when the app is in English (English for IT teaches English to Indonesian speakers). */
+export const HIDDEN_IN_ENGLISH = new Set(['english-it']);
+
+/** Classes whose lessons are already available in English (content-en/<id>/modules.json). */
+const englishModuleFiles = import.meta.glob('../../content-en/*/modules.json', { eager: true });
+export const ENGLISH_COURSES = new Set(
+  Object.keys(englishModuleFiles).map((p) => p.split('/').slice(-2, -1)[0]),
+);
+
+/** True when the class is shown in Indonesian while the app is in English. */
+export function isIndonesianOnly(courseId: string): boolean {
+  return currentLanguage() === 'en' && !ENGLISH_COURSES.has(courseId);
+}
+
+function buildCourses(): Course[] {
+  const base = coursesJson as Course[];
+  if (currentLanguage() !== 'en') return base;
+  const overlay = coursesEn as Record<string, Partial<Course>>;
+  return base
+    .filter((c) => !HIDDEN_IN_ENGLISH.has(c.id))
+    .map((c) => ({ ...c, ...(overlay[c.id] ?? {}) }));
+}
+
+export const coursesData = buildCourses();
+export const modulesData =
+  currentLanguage() === 'en' ? allModules.filter((m) => !HIDDEN_IN_ENGLISH.has(m.courseId ?? '')) : allModules;
 
 /**
  * Alias resmi: moduleId yang dipakai di file pelajaran -> id modul di modules.json.
@@ -106,7 +134,7 @@ Object.keys(lessonFiles).forEach((path) => {
 
 // Peringatan dini kalau ada pelajaran yang moduleId-nya tidak terdaftar di modules.json
 {
-  const idResmi = new Set(modulesData.map((m) => m.id));
+  const idResmi = new Set(allModules.map((m) => m.id));
   const yatim = new Set<string>();
   Object.values(lessonsCache).forEach((l) => {
     if (!idResmi.has(canonicalModuleId(l.moduleId))) yatim.add(l.moduleId);

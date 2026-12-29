@@ -4,6 +4,7 @@ import { Ikon } from '../ui/IkonDesain';
 import { useProgress } from '../../context/ProgressContext';
 import { BATAS_SEGMEN } from '../../lib/materi';
 import { Avatar, KartuPengguna, KotakStreakXp, Garis, MenuAkun, ItemMenu, useKeluar } from './MenuAtas';
+import { t } from '../../i18n';
 
 interface MenuRampingProps {
   kembaliKe: string;     // alamat tombol kembali, contoh infoMateri(lesson).kembaliKe
@@ -73,11 +74,11 @@ export default function MenuRamping({ kembaliKe, kembaliLabel, judul, posisi, to
     <>
       {/* Desktop (>= 1024px) */}
       <header className="hidden lg:flex sticky top-0 z-40 h-16 shrink-0 items-center gap-5 px-8 bg-[var(--color-bg-base)] border-b-[3px] border-[var(--color-text-main)] leading-[normal]">
-        <Link to={kembaliKe} title={`Kembali ke ${kembaliLabel}`} className="flex items-center gap-2 h-11 pl-2.5 pr-3.5 border-2 rounded-[10px] bg-white font-bold text-[15px] shrink-0 max-w-[260px] text-[var(--color-text-main)] no-underline transition-[transform,background-color] duration-150 hover:bg-[var(--color-primary-light)] motion-safe:active:translate-y-[2px] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-main)]">
+        <Link to={kembaliKe} title={t('menu.backTo', { label: kembaliLabel })} className="flex items-center gap-2 h-11 pl-2.5 pr-3.5 border-2 rounded-[10px] bg-white font-bold text-[15px] shrink-0 max-w-[260px] text-[var(--color-text-main)] no-underline transition-[transform,background-color] duration-150 hover:bg-[var(--color-primary-light)] motion-safe:active:translate-y-[2px] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-main)]">
           <Ikon nama="back" ukuran={18} tebal={2.5} />
           <span className="truncate">{kembaliLabel}</span>
         </Link>
-        <Link to="/" title="Ke beranda" className="font-bungee text-[16px] px-1 bg-[var(--color-primary)] shrink-0 no-underline text-[var(--color-text-main)] transition-transform duration-150 motion-safe:hover:-rotate-2 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-main)]">
+        <Link to="/" title={t('menu.toHome')} className="font-bungee text-[16px] px-1 bg-[var(--color-primary)] shrink-0 no-underline text-[var(--color-text-main)] transition-transform duration-150 motion-safe:hover:-rotate-2 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-main)]">
           BISANGODING
         </Link>
         <div className="flex-1 min-w-0 max-w-[640px] mx-auto flex flex-col gap-1.5">
@@ -87,14 +88,14 @@ export default function MenuRamping({ kembaliKe, kembaliLabel, judul, posisi, to
           </div>
           {barProgresDesktop}
         </div>
-        <div title="Streak belajar" className="flex items-center gap-1.5 h-10 px-2.5 border-2 rounded-[10px] bg-[var(--color-streak-bg)] font-space font-bold shrink-0">
+        <div title={t('menu.streakTitle')} className="flex items-center gap-1.5 h-10 px-2.5 border-2 rounded-[10px] bg-[var(--color-streak-bg)] font-space font-bold shrink-0">
           <Ikon nama="flame" ukuran={18} warna="var(--color-streak)" tebal={2.2} />
           {streakHariIni}
         </div>
         <div className="relative shrink-0" ref={profilRef}>
           <button 
             type="button" 
-            aria-label="Menu profil" 
+            aria-label={t('menu.profileMenu')} 
             aria-haspopup="menu" 
             aria-expanded={menuProfilBuka}
             className="w-11 h-11 rounded-full flex items-center justify-center border-none p-0 cursor-pointer transition-transform duration-150 motion-safe:hover:scale-105 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-main)]"
@@ -104,13 +105,13 @@ export default function MenuRamping({ kembaliKe, kembaliLabel, judul, posisi, to
           </button>
           
           {menuProfilBuka && (
-            <div role="menu" aria-label="Menu profil" className="leading-[normal] absolute right-0 top-[62px] w-80 z-50 border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[8px_8px_0_var(--color-text-main)] py-1.5">
+            <div role="menu" aria-label={t('menu.profileMenu')} className="leading-[normal] absolute right-0 top-[62px] w-80 z-50 border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[8px_8px_0_var(--color-text-main)] py-1.5">
               <KartuPengguna />
               <KotakStreakXp />
               <Garis />
               <MenuAkun />
               <Garis />
-              <ItemMenu ikon="logout" teks="Keluar" bahaya onClick={() => { setMenuProfilBuka(false); keluar(); }} />
+              <ItemMenu ikon="logout" teks={t('menu.logout')} bahaya onClick={() => { setMenuProfilBuka(false); keluar(); }} />
             </div>
           )}
         </div>
@@ -118,7 +119,7 @@ export default function MenuRamping({ kembaliKe, kembaliLabel, judul, posisi, to
 
       {/* Mobile/Tablet (< 1024px) */}
       <header className="lg:hidden flex sticky top-0 z-40 h-[60px] shrink-0 items-center gap-2.5 px-3 bg-[var(--color-bg-base)] border-b-[3px] border-[var(--color-text-main)] leading-[normal]">
-        <Link to={kembaliKe} aria-label={`Kembali ke ${kembaliLabel}`} className="w-11 h-11 shrink-0 border-2 rounded-[10px] bg-white flex items-center justify-center text-[var(--color-text-main)] transition-[transform,background-color] duration-150 hover:bg-[var(--color-primary-light)] motion-safe:active:translate-y-[2px] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-main)]">
+        <Link to={kembaliKe} aria-label={t('menu.backTo', { label: kembaliLabel })} className="w-11 h-11 shrink-0 border-2 rounded-[10px] bg-white flex items-center justify-center text-[var(--color-text-main)] transition-[transform,background-color] duration-150 hover:bg-[var(--color-primary-light)] motion-safe:active:translate-y-[2px] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-text-main)]">
           <Ikon nama="close" ukuran={22} tebal={2.2} />
         </Link>
         <div className="flex-1 min-w-0">

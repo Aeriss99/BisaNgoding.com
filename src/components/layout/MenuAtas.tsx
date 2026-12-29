@@ -9,11 +9,12 @@ import { useNotifikasi } from '../../lib/useNotifikasi';
 import type { Notifikasi } from '../../lib/notifikasi';
 import { useKonfirmasi } from '../ui/DialogKonfirmasi';
 import { daftarAktif } from '../../lib/latihanUlang';
+import { t, formatNumber } from '../../i18n';
 
 const NAV = [
-  { to: '/', label: 'Beranda' },
-  { to: '/kelas', label: 'Kelas' },
-  { to: '/jalur', label: 'Jalur Karier' },
+  { to: '/', label: t('nav.home') },
+  { to: '/kelas', label: t('nav.classes') },
+  { to: '/jalur', label: t('nav.careerPaths') },
 ];
 
 function navAktif(to: string, pathname: string): boolean {
@@ -22,14 +23,14 @@ function navAktif(to: string, pathname: string): boolean {
   return pathname === to || pathname.startsWith(to + '/');
 }
 
-const formatAngka = (n: number) => n.toLocaleString('id-ID');
+const formatAngka = (n: number) => formatNumber(n);
 
 /* ───────────────────────── identitas pengguna */
 function usePengguna() {
   const { user } = useAuth();
   const meta = (user?.user_metadata ?? {}) as Record<string, string | undefined>;
   const email = user?.email ?? '';
-  const nama = meta.full_name || meta.name || (email ? email.split('@')[0] : 'Pengguna');
+  const nama = meta.full_name || meta.name || (email ? email.split('@')[0] : t('user.defaultName'));
   const avatar = meta.avatar_url || meta.picture || '';
   const inisial = (nama.trim().charAt(0) || 'P').toUpperCase();
   return { nama, email, avatar, inisial };
@@ -70,13 +71,13 @@ export function useKeluar() {
     let percobaan = 0;
     while (!tersimpan) {
       const keluarSaja = await konfirmasi({
-        judul: percobaan === 0 ? 'Progres belum tersimpan' : 'Masih belum tersimpan',
+        judul: percobaan === 0 ? t('logout.notSavedTitle') : t('logout.stillNotSavedTitle'),
         pesan:
           percobaan === 0
-            ? 'Koneksi sedang bermasalah. Progres tetap aman di perangkat ini dan dikirim otomatis saat kamu masuk lagi di perangkat yang sama.'
-            : 'Percobaan tadi juga gagal. Progres tetap aman di perangkat ini dan dikirim otomatis saat kamu masuk lagi di perangkat yang sama.',
-        teksYa: 'KELUAR SAJA',
-        teksBatal: 'COBA LAGI',
+            ? t('logout.notSavedBody')
+            : t('logout.stillNotSavedBody'),
+        teksYa: t('logout.anyway'),
+        teksBatal: t('common.tryAgainCaps'),
         bahaya: true,
       });
       if (keluarSaja) {
@@ -94,7 +95,7 @@ export function useKeluar() {
 }
 
 /* ───────────────────────── kotak cari */
-const LABEL_JENIS: Record<HasilCari['jenis'], string> = { kelas: 'KELAS', modul: 'MODUL', materi: 'MATERI' };
+const LABEL_JENIS: Record<HasilCari['jenis'], string> = { kelas: t('search.kind.kelas'), modul: t('search.kind.modul'), materi: t('search.kind.materi') };
 
 function KotakCari({ lebar, otomatisFokus = false, onPilih }: { lebar: string; otomatisFokus?: boolean; onPilih?: () => void }) {
   const [kueri, setKueri] = useState('');
@@ -147,17 +148,17 @@ function KotakCari({ lebar, otomatisFokus = false, onPilih }: { lebar: string; o
               setBuka(false);
             }
           }}
-          placeholder="Cari materi atau kelas…"
-          aria-label="Cari materi atau kelas"
+          placeholder={t('search.placeholder')}
+          aria-label={t('search.label')}
           className="w-full bg-transparent outline-none border-0 text-[15px] text-[var(--color-text-main)] placeholder:text-[#8a857a]"
         />
       </label>
       {buka && kueri.trim().length >= 2 && (
         <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 min-w-[320px] border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[6px_6px_0_var(--color-text-main)] overflow-hidden">
           {hasil.length === 0 ? (
-            <div className="px-4 py-3 text-[14px] text-[#5a5a5a]">Tidak ada kelas atau materi yang cocok.</div>
+            <div className="px-4 py-3 text-[14px] text-[#5a5a5a]">{t('search.empty')}</div>
           ) : (
-            <ul role="listbox" aria-label="Hasil pencarian">
+            <ul role="listbox" aria-label={t('search.results')}>
               {hasil.map((h, i) => (
                 <li key={`${h.jenis}-${h.id}`} role="option" aria-selected={i === aktif}>
                   <button
@@ -204,7 +205,7 @@ export function KotakStreakXp({ ringkas = false }: { ringkas?: boolean }) {
     <div className={`mx-4 ${ringkas ? 'mb-3' : 'mb-2.5'} px-3 py-2.5 bg-[var(--color-primary-light)] border-2 border-[var(--color-text-main)] rounded-[10px] flex justify-between text-[14px]`}>
       <span className="flex items-center gap-1.5">
         <Ikon nama="flame" ukuran={16} warna="var(--color-streak)" />
-        <b>{streakHariIni} hari</b>
+        <b>{t('streak.days', { n: streakHariIni })}</b>
         {!ringkas && ' streak'}
       </span>
       <span>
@@ -237,7 +238,7 @@ export function ItemMenu({ to, ikon, teks, segera, badge, bahaya, onClick }: {
       )}
       {segera && (
         <span className="ml-auto px-2 py-0.5 border-2 border-[var(--color-text-main)] rounded-md bg-[var(--color-purple-light)] font-mono text-[11px] font-bold">
-          SEGERA
+          {t('menu.soon')}
         </span>
       )}
     </>
@@ -269,16 +270,16 @@ export function MenuAkun() {
 
   return (
     <>
-      <ItemMenu to="/profile" ikon="user" teks="Profil saya" />
-      <ItemMenu to="/progres" ikon="chart" teks="Progres belajar" />
+      <ItemMenu to="/profile" ikon="user" teks={t('menu.myProfile')} />
+      <ItemMenu to="/progres" ikon="chart" teks={t('menu.progress')} />
       <ItemMenu
         to="/latihan-ulang"
         ikon="quiz"
-        teks="Latihan Ulang"
+        teks={t('menu.review')}
         badge={soalAktif > 0 ? soalAktif : undefined}
       />
-      <ItemMenu to="/sertifikat" ikon="award" teks="Sertifikat" />
-      <ItemMenu to="/profile" ikon="gear" teks="Pengaturan" />
+      <ItemMenu to="/sertifikat" ikon="award" teks={t('menu.certificates')} />
+      <ItemMenu to="/profile" ikon="gear" teks={t('menu.settings')} />
     </>
   );
 }
@@ -286,7 +287,7 @@ export function MenuAkun() {
 /* ───────────────────────── notifikasi */
 export function DaftarNotifikasi({ daftar, dibaca, onBuka }: { daftar: Notifikasi[]; dibaca: string[]; onBuka: (n: Notifikasi) => void }) {
   if (daftar.length === 0) {
-    return <div className="px-4 py-6 text-[15px] text-[#5a5a5a] border-t border-[#d9d3c6]">Belum ada notifikasi.</div>;
+    return <div className="px-4 py-6 text-[15px] text-[#5a5a5a] border-t border-[#d9d3c6]">{t('notif.empty')}</div>;
   }
   return (
     <ul>
@@ -328,18 +329,18 @@ export function DaftarNotifikasi({ daftar, dibaca, onBuka }: { daftar: Notifikas
 function PanelNotifikasi({ className, batas = 5 }: { className: string; batas?: number }) {
   const { daftar, dibaca, tandaiDibaca, tandaiSemua } = useNotifikasi();
   return (
-    <div role="dialog" aria-label="Notifikasi" className={`z-50 leading-[normal] border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[8px_8px_0_var(--color-text-main)] overflow-hidden ${className}`}>
+    <div role="dialog" aria-label={t('notif.title')} className={`z-50 leading-[normal] border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[8px_8px_0_var(--color-text-main)] overflow-hidden ${className}`}>
       <div className="flex items-center justify-between px-4 py-3.5">
-        <span className="font-space text-[20px] font-bold">Notifikasi</span>
+        <span className="font-space text-[20px] font-bold">{t('notif.title')}</span>
         {daftar.length > 0 && (
           <button type="button" onClick={tandaiSemua} className="text-[14px] font-semibold underline">
-            Tandai semua dibaca
+            {t('notif.markAll')}
           </button>
         )}
       </div>
       <DaftarNotifikasi daftar={daftar.slice(0, batas)} dibaca={dibaca} onBuka={(n) => tandaiDibaca(n.id)} />
       <Link to="/notifikasi" className="block px-4 py-3.5 border-t-2 border-[var(--color-text-main)] text-center font-bold text-[15px] underline text-[var(--color-text-main)]">
-        Lihat semua notifikasi
+        {t('notif.seeAll')}
       </Link>
     </div>
   );
@@ -347,7 +348,7 @@ function PanelNotifikasi({ className, batas = 5 }: { className: string; batas?: 
 
 function TombolNotifikasi({ onClick, ukuran }: { onClick: () => void; ukuran: 'besar' | 'kecil' }) {
   const { belumDibaca } = useNotifikasi();
-  const label = belumDibaca > 0 ? `Notifikasi, ${belumDibaca} belum dibaca` : 'Notifikasi';
+  const label = belumDibaca > 0 ? t('notif.unreadLabel', { n: belumDibaca }) : t('notif.title');
   return (
     <button
       type="button"
@@ -425,10 +426,10 @@ export default function MenuAtas() {
     <>
       {/* ── Desktop (≥1024px) */}
       <header className="leading-[normal] hidden lg:flex sticky top-0 z-40 h-[76px] shrink-0 items-center gap-6 px-8 xl:px-12 bg-[var(--color-bg-base)] border-b-[5px] border-[var(--color-landing-cyan)]">
-        <Link to="/" aria-label="BisaNgoding - Beranda" className="font-bungee text-[22px] leading-[30px] px-1.5 bg-[var(--color-primary)] text-[var(--color-text-main)] shrink-0 no-underline">
+        <Link to="/" aria-label={t('menu.homeLabel')} className="font-bungee text-[22px] leading-[30px] px-1.5 bg-[var(--color-primary)] text-[var(--color-text-main)] shrink-0 no-underline">
           BISANGODING.COM
         </Link>
-        <nav aria-label="Menu utama" className="flex items-center gap-1">
+        <nav aria-label={t('menu.mainNav')} className="flex items-center gap-1">
           {NAV.map((n) => {
             const aktif = navAktif(n.to, pathname);
             return (
@@ -436,7 +437,7 @@ export default function MenuAtas() {
                 key={n.to}
                 to={n.to}
                 aria-current={aktif ? 'page' : undefined}
-                className={`font-space font-bold text-[16px] px-3 py-2 rounded-lg border-2 no-underline text-[var(--color-text-main)] ${aktif ? 'bg-[var(--color-primary)] border-[var(--color-text-main)]' : 'border-transparent hover:border-[var(--color-text-main)]'}`}
+                className={`whitespace-nowrap font-space font-bold text-[16px] px-3 py-2 rounded-lg border-2 no-underline text-[var(--color-text-main)] ${aktif ? 'bg-[var(--color-primary)] border-[var(--color-text-main)]' : 'border-transparent hover:border-[var(--color-text-main)]'}`}
               >
                 {n.label}
               </Link>
@@ -449,7 +450,7 @@ export default function MenuAtas() {
           <div className="relative xl:hidden">
             <button
               type="button"
-              aria-label="Cari materi atau kelas"
+              aria-label={t('search.label')}
               onClick={() => ganti('cari')}
               className="w-11 h-11 border-2 border-[var(--color-text-main)] rounded-[10px] bg-white flex items-center justify-center"
             >
@@ -461,11 +462,11 @@ export default function MenuAtas() {
               </div>
             )}
           </div>
-          <div title="Streak belajar" className="flex items-center gap-1.5 h-11 px-3 border-2 border-[var(--color-text-main)] rounded-[10px] bg-[var(--color-streak-bg)] font-space font-bold">
+          <div title={t('menu.streakTitle')} className="flex items-center gap-1.5 h-11 px-3 border-2 border-[var(--color-text-main)] rounded-[10px] bg-[var(--color-streak-bg)] font-space font-bold">
             <Ikon nama="flame" ukuran={20} warna="var(--color-streak)" />
             {streakHariIni}
           </div>
-          <div title="XP" className="hidden xl:flex items-center gap-1.5 h-11 px-3 border-2 border-[var(--color-text-main)] rounded-[10px] bg-[var(--color-primary-light)] font-space font-bold">
+          <div title="XP" className="hidden xl:flex whitespace-nowrap items-center gap-1.5 h-11 px-3 border-2 border-[var(--color-text-main)] rounded-[10px] bg-[var(--color-primary-light)] font-space font-bold">
             <Ikon nama="star" ukuran={18} />
             {formatAngka(progress.xp)} XP
           </div>
@@ -476,7 +477,7 @@ export default function MenuAtas() {
           <div className="relative">
             <button
               type="button"
-              aria-label="Menu profil"
+              aria-label={t('menu.profileMenu')}
               aria-haspopup="menu"
               aria-expanded={panel === 'profil'}
               onClick={() => ganti('profil')}
@@ -486,13 +487,13 @@ export default function MenuAtas() {
               <Ikon nama="down" ukuran={18} />
             </button>
             {panel === 'profil' && (
-              <div role="menu" aria-label="Menu profil" className="leading-[normal] absolute right-0 top-[70px] w-80 z-50 border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[8px_8px_0_var(--color-text-main)] py-1.5">
+              <div role="menu" aria-label={t('menu.profileMenu')} className="leading-[normal] absolute right-0 top-[70px] w-80 z-50 border-[3px] border-[var(--color-text-main)] rounded-[14px] bg-white shadow-[8px_8px_0_var(--color-text-main)] py-1.5">
                 <KartuPengguna />
                 <KotakStreakXp />
                 <Garis />
                 <MenuAkun />
                 <Garis />
-                <ItemMenu ikon="logout" teks="Keluar" bahaya onClick={keluar} />
+                <ItemMenu ikon="logout" teks={t('menu.logout')} bahaya onClick={keluar} />
               </div>
             )}
           </div>
@@ -503,18 +504,18 @@ export default function MenuAtas() {
       <header className="leading-[normal] lg:hidden sticky top-0 z-40 h-[60px] shrink-0 flex items-center gap-2 px-3 bg-[var(--color-bg-base)] border-b-4 border-[var(--color-landing-cyan)]">
         <button
           type="button"
-          aria-label="Buka menu"
+          aria-label={t('menu.open')}
           aria-expanded={laci}
           onClick={() => setLaci(true)}
           className="w-11 h-11 shrink-0 border-2 border-[var(--color-text-main)] rounded-[10px] bg-white flex items-center justify-center"
         >
           <Ikon nama="menu" ukuran={22} />
         </button>
-        <Link to="/" aria-label="BisaNgoding - Beranda" className="font-bungee text-[15px] px-1 bg-[var(--color-primary)] text-[var(--color-text-main)] no-underline">
+        <Link to="/" aria-label={t('menu.homeLabel')} className="font-bungee text-[15px] px-1 bg-[var(--color-primary)] text-[var(--color-text-main)] no-underline">
           BISANGODING
         </Link>
         <div className="flex-1" />
-        <div title="Streak belajar" className="flex items-center gap-1 h-9 px-2 border-2 border-[var(--color-text-main)] rounded-lg bg-[var(--color-streak-bg)] font-space font-bold text-[14px]">
+        <div title={t('menu.streakTitle')} className="flex items-center gap-1 h-9 px-2 border-2 border-[var(--color-text-main)] rounded-lg bg-[var(--color-streak-bg)] font-space font-bold text-[14px]">
           <Ikon nama="flame" ukuran={16} warna="var(--color-streak)" />
           {streakHariIni}
         </div>
@@ -532,12 +533,12 @@ export default function MenuAtas() {
       {laci && (
         <div className="lg:hidden fixed inset-0 z-[60]">
           <div className="absolute inset-0 bg-black/50" onClick={() => setLaci(false)} />
-          <nav aria-label="Menu" className="leading-[normal] absolute inset-y-0 left-0 w-[310px] max-w-[85vw] bg-white border-r-[3px] border-[var(--color-text-main)] flex flex-col py-2 overflow-y-auto">
+          <nav aria-label={t('menu.menu')} className="leading-[normal] absolute inset-y-0 left-0 w-[310px] max-w-[85vw] bg-white border-r-[3px] border-[var(--color-text-main)] flex flex-col py-2 overflow-y-auto">
             <div className="flex items-center justify-between pl-4 pr-3 py-2">
               <span className="font-bungee text-[15px] px-1 bg-[var(--color-primary)]">BISANGODING</span>
               <button
                 type="button"
-                aria-label="Tutup menu"
+                aria-label={t('menu.close')}
                 onClick={() => setLaci(false)}
                 className="w-11 h-11 border-2 border-[var(--color-text-main)] rounded-[10px] bg-white flex items-center justify-center"
               >
@@ -565,7 +566,7 @@ export default function MenuAtas() {
             <Garis />
             <MenuAkun />
             <div className="flex-1" />
-            <ItemMenu ikon="logout" teks="Keluar" bahaya onClick={keluar} />
+            <ItemMenu ikon="logout" teks={t('menu.logout')} bahaya onClick={keluar} />
           </nav>
         </div>
       )}

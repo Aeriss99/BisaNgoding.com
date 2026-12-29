@@ -25,6 +25,7 @@ import { KonfirmasiProvider } from './components/ui/DialogKonfirmasi';
 import { Loader2 } from 'lucide-react';
 import { useEffect } from 'react';
 import NotifVersiBaru from './components/NotifVersiBaru';
+import { t } from './i18n';
 
 export function LayarMemuat() {
   return (
@@ -32,7 +33,7 @@ export function LayarMemuat() {
       <div className="flex flex-col items-center gap-4">
         <Loader2 className="w-12 h-12 animate-spin text-[var(--color-primary)]" />
         <p className="font-bold text-gray-500 font-barlow text-lg">
-          Memuat BisaNgoding...
+          {t('app.loading')}
         </p>
       </div>
     </div>
