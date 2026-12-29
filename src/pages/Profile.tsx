@@ -12,6 +12,7 @@ import {
   RotateCcw,
   ChevronDown,
   Languages,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useKonfirmasi } from '../components/ui/DialogKonfirmasi';
@@ -22,6 +23,22 @@ import { isiKelas } from '../lib/resetKelas';
 import { ringkasanKelas } from '../lib/kelas';
 import { t, currentLanguage, setLanguage } from '../i18n';
 import { courseName } from '../lib/courseName';
+
+const PILIHAN_BAHASA = [
+  { kode: 'en', nama: 'English', keterangan: 'Bahasa Inggris' },
+  { kode: 'id', nama: 'Bahasa Indonesia', keterangan: 'Indonesian' },
+] as const;
+
+/** Progress sync status from ProgressContext (Indonesian) shown in the chosen language. */
+const KUNCI_SINKRON: Record<string, string> = {
+  Tersimpan: 'sync.saved',
+  'Menyimpan...': 'sync.saving',
+  'Offline, tersimpan di perangkat ini': 'sync.offline',
+  'Mode lokal: progres tidak disimpan ke akun': 'sync.local',
+};
+function teksSinkron(status: string): string {
+  return KUNCI_SINKRON[status] ? t(KUNCI_SINKRON[status]) : status;
+}
 
 export default function Profile() {
   const { progress, importProgress, toggleUnlockAll, resetKelas, resetModul, syncStatus, streakHariIni } =
@@ -200,8 +217,8 @@ export default function Profile() {
   return (
     <div className="space-y-6 max-w-lg mx-auto px-4 md:px-6 py-6">
       <header>
-        <h1 className="text-2xl font-bold mb-2">{t('profile.title')}</h1>
-        <p className="text-gray-600">{t('profile.subtitle')}</p>
+        <h1 className="font-space text-[32px] leading-9 font-bold mb-1.5">{t('profile.title')}</h1>
+        <p className="text-[#3d3d3d]">{t('profile.subtitle')}</p>
       </header>
 
       {message && (
@@ -211,8 +228,8 @@ export default function Profile() {
       )}
 
       {isSupabaseConfigured && (
-        <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4 brutal-card">
-          <h2 className="font-bold border-b pb-2">{t('profile.account')}</h2>
+        <section className="bg-white rounded-xl border-[3px] border-[var(--color-text-main)] shadow-[4px_4px_0_var(--color-text-main)] p-5 space-y-4">
+          <h2 className="font-space text-[18px] font-bold flex items-center gap-2 pb-2 border-b-2 border-[var(--color-text-main)]">{t('profile.account')}</h2>
           {user ? (
             <div className="space-y-4">
               <div className="flex items-center gap-4">
@@ -226,8 +243,8 @@ export default function Profile() {
                     {user.user_metadata?.full_name || user.email}
                   </div>
                   <div className="text-gray-500 text-sm">{user.email}</div>
-                  <div className="text-xs font-medium text-[var(--color-primary)] mt-1">
-                    {syncStatus}
+                  <div className="text-xs font-semibold text-[var(--color-success)] mt-1">
+                    {teksSinkron(syncStatus)}
                   </div>
                 </div>
               </div>
@@ -253,69 +270,81 @@ export default function Profile() {
         </section>
       )}
 
-      <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4">
-        <h2 className="font-bold flex items-center gap-2 border-b pb-2">
-          <Award className="text-yellow-500" /> {t('profile.stats')}
+      <section className="bg-white rounded-xl border-[3px] border-[var(--color-text-main)] shadow-[4px_4px_0_var(--color-text-main)] p-5 space-y-4">
+        <h2 className="font-space text-[18px] font-bold flex items-center gap-2 pb-2 border-b-2 border-[var(--color-text-main)]">
+          <Award className="w-5 h-5" /> {t('profile.stats')}
         </h2>
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-gray-50 p-4 rounded-lg text-center">
-            <div className="text-sm text-gray-500">{t('profile.totalXp')}</div>
-            <div className="text-2xl font-bold text-blue-600">
+          <div className="bg-[var(--color-primary-light)] border-2 border-[var(--color-text-main)] p-4 rounded-lg text-center">
+            <div className="text-sm text-[#3d3d3d]">{t('profile.totalXp')}</div>
+            <div className="font-space text-2xl font-bold">
               {progress.xp}
             </div>
           </div>
-          <div className="bg-gray-50 p-4 rounded-lg text-center">
-            <div className="text-sm text-gray-500">{t('profile.dailyStreak')}</div>
-            <div className="text-2xl font-bold text-orange-500">
-              {streakHariIni} ⚡
+          <div className="bg-[var(--color-streak-bg)] border-2 border-[var(--color-text-main)] p-4 rounded-lg text-center">
+            <div className="text-sm text-[#3d3d3d]">{t('profile.dailyStreak')}</div>
+            <div className="font-space text-2xl font-bold text-[var(--color-streak)]">
+              {streakHariIni}
             </div>
           </div>
         </div>
       </section>
 
-      <section className="bg-white rounded-xl border p-4 shadow-sm space-y-3" data-testid="pilih-bahasa">
-        <h2 className="font-bold flex items-center gap-2 border-b pb-2">
-          <Languages className="w-5 h-5" /> {t('profile.language')}
+      <section className="bg-white rounded-xl border-[3px] border-[var(--color-text-main)] shadow-[4px_4px_0_var(--color-text-main)] p-5 space-y-4" data-testid="pilih-bahasa">
+        <h2 className="font-space text-[18px] font-bold flex items-center gap-2 pb-2 border-b-2 border-[var(--color-text-main)]">
+          <Languages className="w-5 h-5" /> Language · Bahasa
         </h2>
-        <p className="text-sm text-gray-600">{t('profile.languageHint')}</p>
-        <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('profile.language')}>
-          {([['en', 'English'], ['id', 'Bahasa Indonesia']] as const).map(([kode, nama]) => {
-            const dipilih = currentLanguage() === kode;
+        <p className="text-sm text-[#3d3d3d]">{t('profile.languageHint')}</p>
+        <div className="flex flex-col gap-3" role="radiogroup" aria-label="Language · Bahasa">
+          {PILIHAN_BAHASA.map((b) => {
+            const dipilih = currentLanguage() === b.kode;
             return (
               <button
-                key={kode}
+                key={b.kode}
                 type="button"
                 role="radio"
                 aria-checked={dipilih}
-                onClick={() => { if (!dipilih) setLanguage(kode); }}
-                className={`brutal-border rounded-lg py-3 px-2 font-bold text-sm ${dipilih ? 'bg-[var(--color-primary)]' : 'bg-white hover:bg-gray-50'}`}
+                aria-label={b.nama}
+                onClick={() => { if (!dipilih) setLanguage(b.kode); }}
+                className={`w-full flex items-center gap-3 p-3.5 rounded-lg border-[3px] border-[var(--color-text-main)] text-left ${dipilih ? 'bg-[var(--color-primary-light)] shadow-[3px_3px_0_var(--color-text-main)]' : 'bg-white hover:bg-[var(--color-bg-base)]'}`}
               >
-                {nama}
+                <span className={`w-6 h-6 shrink-0 rounded-full border-[3px] border-[var(--color-text-main)] flex items-center justify-center ${dipilih ? 'bg-[var(--color-text-main)]' : 'bg-white'}`}>
+                  {dipilih && <Check className="w-3.5 h-3.5 text-white" strokeWidth={4} />}
+                </span>
+                <span className="flex flex-col min-w-0">
+                  <span className="font-space font-bold text-[16px]">{b.nama}</span>
+                  <span className="text-[13px] text-[#5a5a5a]">{b.keterangan}</span>
+                </span>
+                {dipilih && (
+                  <span className="ml-auto shrink-0 px-2 py-0.5 rounded-md bg-[var(--color-text-main)] text-white font-mono text-[11px] font-bold">
+                    {t('profile.languageInUse')}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
       </section>
 
-      <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4">
       {isSupabaseConfigured && user && (
-        <section className="bg-white rounded-xl border p-4 shadow-sm space-y-4">
-          <h2 className="font-bold border-b pb-2">{t('profile.emailNotif')}</h2>
+        <section className="bg-white rounded-xl border-[3px] border-[var(--color-text-main)] shadow-[4px_4px_0_var(--color-text-main)] p-5 space-y-4">
+          <h2 className="font-space text-[18px] font-bold flex items-center gap-2 pb-2 border-b-2 border-[var(--color-text-main)]">{t('profile.emailNotif')}</h2>
           <div className="space-y-4">
-            <p className="text-sm text-gray-600">{t('profile.connectedTo')} <b>{user.email}</b></p>
+            <p className="text-sm text-[#3d3d3d]">{t('profile.connectedTo')} <b>{user.email}</b></p>
             <label className="flex items-center justify-between cursor-pointer">
-              <span className="font-medium text-gray-700">{t('profile.streakReminder')}</span>
+              <span className="font-medium">{t('profile.streakReminder')}</span>
               <input type="checkbox" className="w-5 h-5 accent-[var(--color-primary)]" checked={notifPengingat} onChange={e => handleNotifChange("streak", e.target.checked)} disabled={savingNotif} />
             </label>
             <label className="flex items-center justify-between cursor-pointer">
-              <span className="font-medium text-gray-700">{t('profile.newModuleInfo')}</span>
+              <span className="font-medium">{t('profile.newModuleInfo')}</span>
               <input type="checkbox" className="w-5 h-5 accent-[var(--color-primary)]" checked={notifModul} onChange={e => handleNotifChange("modul_baru", e.target.checked)} disabled={savingNotif} />
             </label>
           </div>
         </section>
       )}
 
-        <h2 className="font-bold border-b pb-2">{t('profile.progressMgmt')}</h2>
+      <section className="bg-white rounded-xl border-[3px] border-[var(--color-text-main)] shadow-[4px_4px_0_var(--color-text-main)] p-5 space-y-4">
+        <h2 className="font-space text-[18px] font-bold flex items-center gap-2 pb-2 border-b-2 border-[var(--color-text-main)]">{t('profile.progressMgmt')}</h2>
         <div className="space-y-3">
           {isAdmin && (
             <label className="w-full flex items-center justify-between bg-yellow-50 text-yellow-800 p-3 rounded-lg border border-yellow-200 cursor-pointer">
